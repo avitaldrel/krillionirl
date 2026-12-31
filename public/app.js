@@ -25,7 +25,12 @@ let photo,
   polling = false,
   epoch = 0,
   lastView,
-  messageTimer
+  messageTimer,
+  failures = 0,
+  pressedAt = 0
+const offline = 'Connection lost. Reconnecting…'
+const canShare = navigator.share && matchMedia('(pointer: coarse)').matches
+const say = (text) => ($('#live').textContent = text)
 function toast(text) {
   $('#notice').textContent = text
   clearTimeout(messageTimer)
@@ -38,10 +43,11 @@ function modal(html) {
 function home() {
   state = credentials = photo = lastView = null
   sessionStorage.removeItem('finders')
+  main.classList.remove('urgent')
   main.innerHTML = `<section class="hero">
     <div><span class="tag">1–8 players</span>
     <h1>Find it.<br> <span>Snap it.</span></h1>
-    <p>A photo scavenger hunt. Grab a prompt and snap the funniest thing you can find.</p>
+    <p>Get a silly prompt. Snap something nearby. Vote for the best.</p>
     <div class="row">${button('create', 'Host a game', 'primary')}${button(
     'join',
     'Join a game'
@@ -72,7 +78,7 @@ function setup(type, code = '') {
     <h2>${join ? 'Join a game' : solo ? 'Solo hunt' : 'Host a game'}</h2>
     ${
       join
-        ? `<label>Room code<input name="code" placeholder="ABCD" maxlength="4" minlength="4" required value="${escape(
+        ? `<label>Room code<input name="code" placeholder="ABCD" maxlength="4" minlength="4" required autocomplete="off" spellcheck="false" value="${escape(
             code
           )}" style="text-transform:uppercase" autocapitalize="characters"></label>`
         : ''
@@ -133,20 +139,19 @@ function render(s) {
   const host = s.me === s.host,
     me = s.players.find((p) => p.id === s.me)
   const count = s.players.filter((p) => p.submitted).length
+  const hostName = escape(s.players.find((p) => p.id === s.host).name)
   let heading = `<div class="between"><strong>${s.solo ? 'Solo' : s.code}${
     s.round ? ' · Round ' + s.round + ' / ' + s.rounds : ''
   }</strong>${button('leave', 'Leave', 'plain small')}</div>`
-  const wait = '<p class="center">Waiting for the host…</p>'
+  const wait = '<p class="center hint">Waiting for ' + hostName + ' to continue…</p>'
   let body = ''
   if (s.phase === 'lobby') {
     body = `<div class="center"><h3>${s.solo ? 'Solo hunt' : 'Room code'}</h3>${
       s.solo
         ? ''
-        : `<div class="code">${s.code}</div>${button(
-            'copy',
-            'Copy invite link',
-            'plain solo'
-          )}`
+        : `<div class="code">${s.code}</div><div class="invite">${
+            canShare ? button('share', 'Invite friends') : ''
+          }${button('copy', 'Copy invite link', 'plain solo')}</div>`
     }</div>
       <p class="center">${places[s.location]} · ${modes[s.mode]} · ${
       s.rounds
@@ -155,7 +160,7 @@ function render(s) {
       ${
         s.solo
           ? ''
-          : '<small>2 players race for the first photo. With 3–8 players, vote for the best find.</small>'
+          : '<small>2 players: first photo wins. 3 or more: vote for the best.</small>'
       }
       ${
         host
@@ -172,14 +177,22 @@ function render(s) {
   } else if (s.phase === 'end') {
     const best = Math.max(...s.players.map((p) => p.score))
     const winners = s.players.filter((p) => p.score === best)
-    body = `<h2 class="center">${
+    body = `<div class="reveal"><h2 class="center">${
       s.solo
         ? `${me.score} of ${s.rounds} found!`
+        : !best
+        ? 'No points this time!'
         : winners.length > 1
         ? 'It’s a tie!'
         : escape(winners[0].name) + ' wins!'
-    }</h2>
-    ${scoreboard(s)}${
+    }</h2>${
+      !s.solo && best && winners.length > 1
+        ? `<p class="center">${winners
+            .map((p) => escape(p.name))
+            .join(' and ')}</p>`
+        : ''
+    }
+    <div class="podium">${scoreboard(s)}</div></div>${
       host ? button('next', 'Play again', 'primary') : wait
     }${button('exit', 'Back home')}`
   } else {
@@ -192,7 +205,13 @@ function render(s) {
       }" value="${s.remaining}"></progress>${prompt}
         ${
           me.submitted
-            ? '<h3>Photo locked in!</h3>'
+            ? `<h3>${s.speed ? 'You got there first!' : 'Photo locked in!'}</h3>${
+                photo ? `<img id="preview" src="${photo}" alt="Your find">` : ''
+              }${
+                s.solo
+                  ? ''
+                  : '<p class="center hint">Sit tight while the others finish.</p>'
+              }`
             : `
         <img id="preview" alt="Your find" ${
           photo ? `src="${photo}"` : 'hidden'
@@ -206,7 +225,9 @@ function render(s) {
         <small>Walk safely. Leave objects in place.</small>`
         }
         ${
-          !s.solo
+          s.speed && count && !me.submitted
+            ? '<p class="center hint">Your friend was first, but you can still show off your find.</p>'
+            : !s.solo
             ? `<p class="center">${count} of ${s.players.length} photos in</p>`
             : ''
         }
@@ -214,7 +235,8 @@ function render(s) {
     } else {
       const voting = s.phase === 'vote'
       const top = Math.max(0, ...s.entries.map((e) => e.votes))
-      const tied = s.entries.filter((e) => e.votes === top).length > 1
+      const best = s.entries.filter((e) => e.votes === top)
+      const tied = best.length > 1
       const gallery = `<div class="gallery">${[...s.entries]
         .sort((a, b) =>
           voting ? Number(a.mine) - Number(b.mine) : b.votes - a.votes
@@ -222,7 +244,13 @@ function render(s) {
         .map((e, i) => {
           const img = button(
             'zoom',
-            `<img src="${e.photo}" alt="Enlarge find ${i + 1}">`,
+            `<img src="${e.photo}" alt="Enlarge ${
+              e.mine
+                ? 'your photo'
+                : e.name
+                ? escape(e.name) + '’s photo'
+                : 'photo ' + (i + 1)
+            }">`,
             'zoom',
             `data-target="${e.id}"`
           )
@@ -231,7 +259,7 @@ function render(s) {
               'vote',
               'Vote',
               'selected',
-              `data-target="${e.id}"`
+              `data-target="${e.id}" aria-label="Vote for photo ${i + 1}"`
             )}</div>`
           const win =
             !voting &&
@@ -268,13 +296,19 @@ function render(s) {
           }" value="${s.remaining}"></progress>${prompt}${gallery}<p>${
             s.players.filter((p) => p.voted).length
           } of ${s.players.length} votes in</p>`
-        : `<h2>${
+        : `<h2 class="reveal">${
             !s.entries.length
               ? 'Time’s up!'
               : s.solo
               ? 'Found it!'
               : s.speed
-              ? 'Fastest find!'
+              ? escape(s.entries[0].name) + ' got there first!'
+              : s.entries.length === 1
+              ? escape(s.entries[0].name) + ' wins the round!'
+              : top && !tied
+              ? escape(best[0].name) + ' wins the round!'
+              : top
+              ? 'It’s a tie!'
               : 'The reveal'
           }</h2>${prompt}${gallery}${s.rounds > 1 ? scoreboard(s) : ''}
         ${
@@ -288,7 +322,31 @@ function render(s) {
         }`
     }
   }
+  // Every update rebuilds the panel, so put keyboard focus back where it was.
+  const old = main.contains(document.activeElement)
+    ? document.activeElement.dataset
+    : null
   main.innerHTML = panel(heading + body)
+  if (!old || dialog.open) return
+  const next = [...main.querySelectorAll('[data-do]')].find(
+    (b) => b.dataset.do === old.do && b.dataset.target === old.target
+  )
+  const title = main.querySelector('h2, h3')
+  if (!next && title) title.tabIndex = -1
+  ;(next || title)?.focus({ preventScroll: true })
+}
+function announce(s) {
+  say(
+    s.phase === 'lobby'
+      ? s.solo
+        ? 'Solo hunt'
+        : `Room ${s.code}`
+      : s.phase === 'hunt'
+      ? `Round ${s.round}. ${s.prompt}. ${s.remaining} seconds.`
+      : s.phase === 'vote'
+      ? 'Time to vote for the best photo.'
+      : $('main h2').textContent
+  )
 }
 async function request(action, extra = {}) {
   const poll = action === 'state'
@@ -309,7 +367,11 @@ async function request(action, extra = {}) {
       signal: AbortSignal.timeout(12000),
     })
     const s = await response.json()
+    failures = 0
+    if ($('#notice').textContent === offline) toast('Back online.')
     if (id !== epoch) return
+    // Rebuilding the page mid-tap would swallow the tap. The next poll catches up.
+    if (poll && state && !s.error && Date.now() - pressedAt < 500) return
     if (s.error) {
       if (
         credentials &&
@@ -339,28 +401,47 @@ async function request(action, extra = {}) {
       return
     }
     if (lastView !== key) {
+      const moved = state?.phase !== s.phase || state?.huntId !== s.huntId
       if (state?.phase !== s.phase) {
         window.scrollTo(0, 0)
         if ($('#content .full')) dialog.close()
       }
       render(s)
       lastView = key
+      if (moved) announce(s)
     }
+    main.classList.toggle('urgent', !!$('#clock') && s.remaining <= 10)
     if ($('#clock')) {
       $('#clock').textContent = s.remaining + 's'
       $('progress').value = s.remaining
-      main.classList.toggle('urgent', s.remaining <= 10)
+      if (s.remaining <= 10 && state?.remaining > 10) say('10 seconds left')
     }
     state = s
     return s
   } catch (err) {
-    if (id === epoch) toast('Connection interrupted. Please try again.')
+    if (!poll) toast('No connection. Nothing was lost, so try again.')
+    else if (++failures > 1 && $('#notice').textContent !== offline) {
+      clearTimeout(messageTimer)
+      $('#notice').textContent = offline
+    }
     console.error(err)
   } finally {
     if (poll) polling = false
     else pending = false
   }
 }
+// Shows progress on the tapped button and restores it if the request fails.
+async function act(b, label, ...args) {
+  if (pending) return
+  const before = b.innerHTML
+  b.textContent = label
+  b.setAttribute('aria-busy', 'true')
+  const s = await request(...args)
+  b.innerHTML = before
+  b.removeAttribute('aria-busy')
+  return s
+}
+document.addEventListener('pointerdown', () => (pressedAt = Date.now()))
 document.addEventListener('click', async (event) => {
   const b = event.target.closest('[data-do]')
   if (!b) return
@@ -406,6 +487,7 @@ document.addEventListener('click', async (event) => {
       const entry = state.entries.find((e) => e.id === target)
       return modal(`<img class="full" alt="Full photo" src="${entry.photo}">`)
     }
+    case 'share':
     case 'copy': {
       const link = new URL('/?join=' + state.code, location.origin)
       if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
@@ -418,6 +500,17 @@ document.addEventListener('click', async (event) => {
         }
       }
       const url = link.href
+      if (action === 'share') {
+        try {
+          return await navigator.share({
+            title: 'Finders',
+            text: `Join my Finders game. Room code: ${state.code}`,
+            url,
+          })
+        } catch (err) {
+          if (err.name === 'AbortError') return
+        }
+      }
       try {
         await navigator.clipboard.writeText(url)
         toast('Link copied!')
@@ -430,9 +523,16 @@ document.addEventListener('click', async (event) => {
       return
     }
     case 'submit':
-      return request(action, { photo, huntId: state.huntId })
+      return act(b, 'Sending…', action, { photo, huntId: state.huntId })
     case 'vote':
-      return request(action, { target })
+      return act(b, 'Voting…', action, { target })
+    case 'next': {
+      const rematch = state.phase === 'end'
+      const s = await act(b, 'Loading…', action)
+      if (rematch && s?.phase === 'lobby' && (s.solo || s.players.length > 1))
+        await request('start')
+      return
+    }
     default:
       return request(action)
   }
@@ -442,7 +542,7 @@ main.addEventListener('submit', async (event) => {
   const form = event.target,
     type = form.dataset.type
   const data = Object.fromEntries(new FormData(form))
-  const s = await request(type === 'join' ? 'join' : 'create', {
+  const s = await act(form.querySelector('.primary'), 'Loading…', type === 'join' ? 'join' : 'create', {
     ...choices,
     ...data,
     solo: type === 'solo',
@@ -462,7 +562,8 @@ $('#file').addEventListener('change', async (event) => {
     canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close()
-    if (state?.phase !== 'hunt' || state.huntId !== hunt) return
+    if (state?.phase !== 'hunt' || state.huntId !== hunt)
+      return toast('That prompt is over, so the photo wasn’t used.')
     photo = canvas.toDataURL('image/jpeg', 0.78)
     if (photo.length > 470000) photo = canvas.toDataURL('image/jpeg', 0.52)
     render(state)
@@ -471,6 +572,7 @@ $('#file').addEventListener('change', async (event) => {
   }
 })
 const invite = new URLSearchParams(location.search).get('join')
+if (invite && invite.toUpperCase() !== credentials?.code) credentials = null
 if (credentials) {
   main.innerHTML = panel('Rejoining game…')
   request('state')
