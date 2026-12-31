@@ -110,11 +110,9 @@ const decks = {
   ],
 }
 
-// Initials and endings shared by many ordinary object names. No "Ends with S",
-// since any plural would qualify. The server parses these two exact forms.
+// Initials shared by many ordinary object names. The server parses this form.
 const letterDeck = [
   ...Array.from('ABCDFGHKLMNPRSTW', (letter) => `Starts with ${letter}`),
-  ...Array.from('DEGHKLMNPRTY', (letter) => `Ends with ${letter}`),
 ]
 
 const LETTER_CHANCE = 1 / 3

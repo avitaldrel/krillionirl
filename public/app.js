@@ -19,7 +19,7 @@ const button = (action, label, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-do="${action}" ${attrs}>${label}</button>`
 const panel = (html) => `<section class="panel stack">${html}</section>`
 let state,
-  credentials = JSON.parse(sessionStorage.finders || 'null')
+  credentials = JSON.parse(sessionStorage.krillionirl || 'null')
 let photo,
   objectName = '',
   endsAt = 0,
@@ -45,7 +45,7 @@ function modal(html) {
 }
 function home() {
   state = credentials = photo = lastView = null
-  sessionStorage.removeItem('finders')
+  sessionStorage.removeItem('krillionirl')
   main.classList.remove('urgent')
   const example = [
     ['Door', 'Common', 10],
@@ -382,7 +382,7 @@ async function request(action, extra = {}) {
       return
     }
     credentials = { code: s.code, token: s.token }
-    sessionStorage.finders = JSON.stringify(credentials)
+    sessionStorage.krillionirl = JSON.stringify(credentials)
     if (state?.huntId !== s.huntId || s.phase !== 'hunt') {
       photo = null
       objectName = ''
@@ -515,8 +515,8 @@ document.addEventListener('click', async (event) => {
       if (action === 'share') {
         try {
           return await navigator.share({
-            title: 'Finders',
-            text: `Join my Finders game. Room code: ${state.code}`,
+            title: 'KrillionIRL',
+            text: `Join my KrillionIRL game. Room code: ${state.code}`,
             url,
           })
         } catch (err) {

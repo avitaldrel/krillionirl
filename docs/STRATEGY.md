@@ -1,15 +1,15 @@
-# Finders strategy
+# KrillionIRL strategy
 
 December 31, 2026. Items marked **Fact** come from this repo or a linked page. Everything else is judgment and should be tested.
 
 ## What it really is
 
-Finders is an excuse to defend a stupid object in front of friends. The hunt supplies motion, the photo supplies the evidence, and the reveal supplies the laugh. **The reveal is the product.**
+KrillionIRL is an excuse to defend a stupid object in front of friends. The hunt supplies motion, the photo supplies the evidence, and the reveal supplies the laugh. **The reveal is the product.**
 
 ## The strongest case against it
 
 - **It already exists.** Fact: [Photo Hunt](https://yooo.games/games/photohunt) advertises browser play for 2-10, funny-shot voting with no names shown, a kids' set and a closing collage. [Photo Scavenger](https://photoscavenger.uk) advertises 2-8 player photo races, solo practice, voting and shareable highlights. I read search excerpts and have not played either.
-- **Friends can do it free in a group chat.** Finders must beat "everyone text me a photo" on timing, anonymity and payoff.
+- **Friends can do it free in a group chat.** KrillionIRL must beat "everyone text me a photo" on timing, anonymity and payoff.
 - **The object may not be funny.** A mug is a mug. The joke often lives in the explanation, which the game does not capture.
 
 ## Riskiest assumptions, in order

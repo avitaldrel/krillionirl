@@ -80,7 +80,7 @@ function nameObject(value, prompt) {
   const object = typeof value === 'string' ? clean(value) : ''
   check(object, 'Type what it is.')
   check(object.length <= 40, 'Keep the name under 40 characters.')
-  const [, edge, letter] = /^(Starts|Ends) with ([A-Z])$/.exec(prompt) || []
+  const letter = /^Starts with ([A-Z])$/.exec(prompt)?.[1]
   if (letter) {
     const letters = object
       .normalize('NFD')
@@ -88,8 +88,8 @@ function nameObject(value, prompt) {
       .replace(/^(THE|AN|A|MY) (?=.)/, '')
       .replace(/[^A-Z]/g, '')
     check(
-      letters.at(edge === 'Starts' ? 0 : -1) === letter,
-      `That doesn’t ${edge === 'Starts' ? 'start' : 'end'} with ${letter}.`
+      letters.startsWith(letter),
+      `That doesn’t start with ${letter}.`
     )
   }
   return object
@@ -455,6 +455,6 @@ export function createServer() {
 if (import.meta.main) {
   const port = Number(process.env.PORT || 3177)
   createServer().listen(port, () =>
-    console.log(`Finders is running at http://localhost:${port}`)
+    console.log(`KrillionIRL is running at http://localhost:${port}`)
   )
 }
