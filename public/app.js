@@ -1,14 +1,14 @@
 const $ = (s) => document.querySelector(s)
 const main = $('main')
 const dialog = $('dialog')
-const choices = { location: 'anywhere', mode: 'funny', rounds: 3, seconds: 90 }
+const choices = { location: 'anywhere', rounds: 3, seconds: 90 }
 const places = {
   anywhere: 'Anywhere',
   home: 'Home',
   store: 'Store',
   school: 'School',
 }
-const modes = { funny: 'Funny', letter: 'Letters', mixed: 'Mixed' }
+const tiers = { 10: 'Common', 40: 'Uncommon', 70: 'Rare', 100: 'One of a kind' }
 const escape = (value) =>
   String(value)
     .replaceAll('&', '&amp;')
@@ -21,6 +21,9 @@ const panel = (html) => `<section class="panel stack">${html}</section>`
 let state,
   credentials = JSON.parse(sessionStorage.finders || 'null')
 let photo,
+  objectName = '',
+  endsAt = 0,
+  polledAt = 0,
   pending = false,
   polling = false,
   epoch = 0,
@@ -44,16 +47,25 @@ function home() {
   state = credentials = photo = lastView = null
   sessionStorage.removeItem('finders')
   main.classList.remove('urgent')
+  const example = [
+    ['Door', 'Common', 10],
+    ['Laptop', 'Uncommon', 40],
+    ['Pill box', 'Rare', 70],
+    ['Locket', 'One of a kind', 100],
+  ]
   main.innerHTML = `<section class="hero">
-    <div><span class="tag">1–8 players</span>
-    <h1>Find it.<br> <span>Snap it.</span></h1>
-    <p>Get a silly prompt. Snap something nearby. Vote for the best.</p>
-    <div class="row">${button('create', 'Host a game', 'primary')}${button(
+    <div class="pitch"><div class="words"><h1>Most niche object wins.</h1>
+    <p>Get a prompt. Photograph something near you that nobody else would pick.</p></div>
+    <figure class="frame example"><figcaption>Has a hinge</figcaption><ol>${example
+      .map(
+        ([name, tier, points]) =>
+          `<li data-tier="${points}"><span>${name}</span><span class="tier">${tier}</span><b>${points}</b></li>`
+      )
+      .join('')}</ol></figure></div>
+    <div class="start">${button('create', 'Host a game', 'primary')}${button(
     'join',
     'Join a game'
-  )}</div>
-    ${button('solo', 'Play solo →', 'plain solo')}</div>
-    <img class="art" src="/hunt.svg" alt="A snapshot of a rubber duck in sunglasses"></section>`
+  )}${button('solo', 'Play solo →', 'plain solo')}</div></section>`
 }
 function group(key, label, values) {
   return `<fieldset class="${
@@ -78,7 +90,7 @@ function setup(type, code = '') {
     <h2>${join ? 'Join a game' : solo ? 'Solo hunt' : 'Host a game'}</h2>
     ${
       join
-        ? `<label>Room code<input name="code" placeholder="ABCD" maxlength="4" minlength="4" required autocomplete="off" spellcheck="false" value="${escape(
+        ? `<label>Room code<input name="code" placeholder="ABCDE" maxlength="5" minlength="5" required autocomplete="off" spellcheck="false" value="${escape(
             code
           )}" style="text-transform:uppercase" autocapitalize="characters"></label>`
         : ''
@@ -93,7 +105,6 @@ function setup(type, code = '') {
         ? ''
         : group('location', 'Where are you?', places) +
           '<details><summary></summary>' +
-          group('mode', 'Prompt style', modes) +
           group('rounds', 'Rounds', { 1: 1, 3: 3, 5: 5 }) +
           group('seconds', 'Time per round', {
             60: '1 min',
@@ -106,7 +117,7 @@ function setup(type, code = '') {
       join ? 'Join room' : solo ? 'Start hunt' : 'Create room'
     }</button>
     <small>${
-      solo ? 'One point per photo.' : 'Your room can see your photos.'
+      solo ? 'Rarer objects score more.' : 'Your room can see your photos.'
     } Objects only.</small>
   </form>`
   updateSummary()
@@ -114,7 +125,7 @@ function setup(type, code = '') {
 function updateSummary() {
   const summary = $('summary')
   if (summary)
-    summary.innerHTML = `${modes[choices.mode]} · ${choices.rounds} round${
+    summary.innerHTML = `${choices.rounds} round${
       choices.rounds === 1 ? '' : 's'
     } · ${choices.seconds}s <b>Change</b>`
 }
@@ -130,11 +141,13 @@ function scoreboard(s) {
             ? p.id === s.host
               ? 'Host'
               : 'Ready'
-            : p.score + ' pt' + (p.score === 1 ? '' : 's')
+            : p.score
         }</b></div>`
     )
     .join('')}</div>`
 }
+const countText = (s) =>
+  `${s.players.filter((p) => p.submitted).length} of ${s.players.length} in`
 function render(s) {
   const host = s.me === s.host,
     me = s.players.find((p) => p.id === s.me)
@@ -143,7 +156,7 @@ function render(s) {
   let heading = `<div class="between"><strong>${s.solo ? 'Solo' : s.code}${
     s.round ? ' · Round ' + s.round + ' / ' + s.rounds : ''
   }</strong>${button('leave', 'Leave', 'plain small')}</div>`
-  const wait = '<p class="center hint">Waiting for ' + hostName + ' to continue…</p>'
+  const wait = '<p class="center hint">Waiting for ' + hostName + ' to start…</p>'
   let body = ''
   if (s.phase === 'lobby') {
     body = `<div class="center"><h3>${s.solo ? 'Solo hunt' : 'Room code'}</h3>${
@@ -153,14 +166,18 @@ function render(s) {
             canShare ? button('share', 'Invite friends') : ''
           }${button('copy', 'Copy invite link', 'plain solo')}</div>`
     }</div>
-      <p class="center">${places[s.location]} · ${modes[s.mode]} · ${
+      <p class="center">${places[s.location]} · ${
       s.rounds
     } round${s.rounds === 1 ? '' : 's'} · ${s.seconds}s</p>
       ${scoreboard(s)}
       ${
         s.solo
           ? ''
-          : '<small>2 players: first photo wins. 3 or more: vote for the best.</small>'
+          : `<small>${
+              s.players.length < 3
+                ? 'Two players: the rarer your object, the more points.'
+                : 'Vote for the most niche object. Each vote is 100 points.'
+            }</small>`
       }
       ${
         host
@@ -179,147 +196,125 @@ function render(s) {
     const winners = s.players.filter((p) => p.score === best)
     body = `<div class="reveal"><h2 class="center">${
       s.solo
-        ? `${me.score} of ${s.rounds} found!`
+        ? `${me.score} of ${s.rounds * 100} points`
         : !best
-        ? 'No points this time!'
+        ? 'No points this time'
         : winners.length > 1
-        ? 'It’s a tie!'
-        : escape(winners[0].name) + ' wins!'
-    }</h2>${
-      !s.solo && best && winners.length > 1
-        ? `<p class="center">${winners
-            .map((p) => escape(p.name))
-            .join(' and ')}</p>`
-        : ''
-    }
-    <div class="podium">${scoreboard(s)}</div></div>${
-      host ? button('next', 'Play again', 'primary') : wait
-    }${button('exit', 'Back home')}`
+        ? 'It’s a tie'
+        : escape(winners[0].name) + ' wins'
+    }</h2>${s.solo ? '' : `<div class="podium">${scoreboard(s)}</div>`}</div>${button(
+      'next',
+      'Play again',
+      'primary'
+    )}${button('exit', 'Back home')}`
   } else {
     const timer = `<strong id="clock">${s.remaining}s</strong>`
+    const bar = `<progress aria-label="Time left" max="${
+      s.phase === 'vote' ? 30 : s.seconds
+    }" value="${s.remaining}"></progress>`
     const prompt = `<h3 class="prompt">${escape(s.prompt)}</h3>`
     if (s.phase === 'hunt') {
       heading = heading.replace('</strong>', '</strong>' + timer)
-      body = `<progress aria-label="Time left" max="${
-        s.phase === 'vote' ? 30 : s.seconds
-      }" value="${s.remaining}"></progress>${prompt}
+      body = `${bar}${prompt}<p class="goal">Most niche object wins.</p>
         ${
           me.submitted
-            ? `<h3>${s.speed ? 'You got there first!' : 'Photo locked in!'}</h3>${
+            ? `<h3 class="center">Locked in</h3>${
                 photo ? `<img id="preview" src="${photo}" alt="Your find">` : ''
-              }${
-                s.solo
-                  ? ''
-                  : '<p class="center hint">Sit tight while the others finish.</p>'
               }`
-            : `
-        <img id="preview" alt="Your find" ${
-          photo ? `src="${photo}"` : 'hidden'
-        }>
+            : `<img id="preview" alt="Your find" ${
+                photo ? `src="${photo}"` : 'hidden'
+              }>
+        ${
+          photo
+            ? `<label>What is it?<input id="object" maxlength="40" autocomplete="off" enterkeyhint="done" value="${escape(
+                objectName
+              )}"></label>`
+            : ''
+        }
         ${button(
           'file',
           photo ? 'Change photo' : 'Take or upload photo',
           photo ? '' : 'primary'
         )}
-        ${button('submit', 'Submit photo', 'primary', photo ? '' : 'hidden')}
-        <small>Walk safely. Leave objects in place.</small>`
+        ${button('submit', 'Submit', 'primary', photo ? '' : 'hidden')}
+        <small>Leave things where they are. No photos of people.</small>`
         }
-        ${
-          s.speed && count && !me.submitted
-            ? '<p class="center hint">Your friend was first, but you can still show off your find.</p>'
-            : !s.solo
-            ? `<p class="center">${count} of ${s.players.length} photos in</p>`
-            : ''
-        }
-        ${host && !count ? button('skip', '↻ Swap prompt', 'plain swap') : ''}`
+        ${s.solo ? '' : `<p id="count" class="center hint">${countText(s)}</p>`}
+        ${host && !count ? button('skip', 'Swap prompt', 'plain swap') : ''}`
     } else {
       const voting = s.phase === 'vote'
-      const top = Math.max(0, ...s.entries.map((e) => e.votes))
-      const best = s.entries.filter((e) => e.votes === top)
-      const tied = best.length > 1
+      const top = Math.max(1, ...s.entries.map((e) => e.points))
+      const best = voting ? [] : s.entries.filter((e) => e.points === top)
       const gallery = `<div class="gallery">${[...s.entries]
         .sort((a, b) =>
-          voting ? Number(a.mine) - Number(b.mine) : b.votes - a.votes
+          voting ? Number(a.mine) - Number(b.mine) : b.points - a.points
         )
-        .map((e, i) => {
-          const img = button(
+        .map((e) => {
+          const object = escape(e.object)
+          const win = !s.solo && best.includes(e)
+          return `<div class="entry ${win ? 'winner' : ''}">${button(
             'zoom',
-            `<img src="${e.photo}" alt="Enlarge ${
-              e.mine
-                ? 'your photo'
-                : e.name
-                ? escape(e.name) + '’s photo'
-                : 'photo ' + (i + 1)
-            }">`,
+            `<img src="${e.photo}" alt="Enlarge photo of ${object}">`,
             'zoom',
             `data-target="${e.id}"`
-          )
-          if (voting && !me.voted && !e.mine)
-            return `<div class="entry">${img}${button(
-              'vote',
-              'Vote',
-              'selected',
-              `data-target="${e.id}" aria-label="Vote for photo ${i + 1}"`
-            )}</div>`
-          const win =
-            !voting &&
-            !s.solo &&
-            (s.speed || s.entries.length === 1
-              ? i === 0
-              : top > 0 && e.votes === top)
-          const award = win
-            ? '<span class="award">' +
-              (s.speed ? 'First' : tied ? 'Tied' : 'Winner') +
-              '</span>'
-            : ''
-          return `<div class="entry ${
-            win ? 'winner' : ''
-          }">${img}${award}<span>${
+          )}${
+            win
+              ? `<span class="award">${best.length > 1 ? 'Tied' : 'Winner'}</span>`
+              : voting && e.mine
+              ? '<span class="badge">Yours</span>'
+              : ''
+          }<span class="object">${object}</span>${
             voting
-              ? e.mine
-                ? '<span class="badge">Yours</span>'
-                : ''
-              : escape(e.name) +
-                (s.speed || s.entries.length === 1
-                  ? i === 0
-                    ? ' +1'
+              ? me.voted || e.mine
+                ? ''
+                : button(
+                    'vote',
+                    'Vote',
+                    'selected',
+                    `data-target="${e.id}" aria-label="Vote for ${object}"`
+                  )
+              : `${
+                  s.solo
+                    ? ''
+                    : `<span class="by">${escape(e.name)}${
+                        e.votes === null
+                          ? ''
+                          : ` · ${e.votes} vote${e.votes === 1 ? '' : 's'}`
+                      }</span>`
+                }<span class="points">${e.points}</span>${
+                  e.votes === null
+                    ? `<span class="tier" data-tier="${e.points}">${
+                        tiers[e.points]
+                      }</span>`
                     : ''
-                  : ` · ${e.votes} vote${e.votes === 1 ? '' : 's'}`)
-          }</span></div>`
+                }`
+          }</div>`
         })
         .join('')}</div>`
       body = voting
         ? `<div class="between"><h3>${
-            me.voted ? 'Vote locked in!' : 'Vote for the best'
-          }</h3>${timer}</div><progress aria-label="Time left" max="${
-            s.phase === 'vote' ? 30 : s.seconds
-          }" value="${s.remaining}"></progress>${prompt}${gallery}<p>${
+            me.voted ? 'Vote locked in' : 'Which is most niche?'
+          }</h3>${timer}</div>${bar}${prompt}${gallery}<p class="center hint">${
             s.players.filter((p) => p.voted).length
           } of ${s.players.length} votes in</p>`
         : `<h2 class="reveal">${
             !s.entries.length
-              ? 'Time’s up!'
+              ? 'Time’s up'
               : s.solo
-              ? 'Found it!'
-              : s.speed
-              ? escape(s.entries[0].name) + ' got there first!'
-              : s.entries.length === 1
-              ? escape(s.entries[0].name) + ' wins the round!'
-              : top && !tied
-              ? escape(best[0].name) + ' wins the round!'
-              : top
-              ? 'It’s a tie!'
-              : 'The reveal'
-          }</h2>${prompt}${gallery}${s.rounds > 1 ? scoreboard(s) : ''}
-        ${
-          host
-            ? button(
-                'next',
-                s.round === s.rounds ? 'Final scores' : 'Next round',
-                'primary'
-              )
-            : wait
-        }`
+              ? tiers[s.entries[0].points]
+              : !best.length
+              ? 'No votes'
+              : best.length > 1
+              ? 'It’s a tie'
+              : escape(best[0].name) + ' wins the round'
+          }</h2>${prompt}${gallery}${
+            s.rounds > 1 && !s.solo ? scoreboard(s) : ''
+          }
+        ${button(
+          'next',
+          s.round === s.rounds ? 'Final score' : 'Next round',
+          'primary'
+        )}`
     }
   }
   // Every update rebuilds the panel, so put keyboard focus back where it was.
@@ -344,7 +339,7 @@ function announce(s) {
       : s.phase === 'hunt'
       ? `Round ${s.round}. ${s.prompt}. ${s.remaining} seconds.`
       : s.phase === 'vote'
-      ? 'Time to vote for the best photo.'
+      ? 'Vote for the most niche object.'
       : $('main h2').textContent
   )
 }
@@ -353,6 +348,7 @@ async function request(action, extra = {}) {
   if (pending || (poll && polling)) return
   if (poll) polling = true
   else pending = true
+  polledAt = Date.now()
   const id = ++epoch
   try {
     const response = await fetch('/api', {
@@ -387,7 +383,13 @@ async function request(action, extra = {}) {
     }
     credentials = { code: s.code, token: s.token }
     sessionStorage.finders = JSON.stringify(credentials)
-    if (state?.huntId !== s.huntId || s.phase !== 'hunt') photo = null
+    if (state?.huntId !== s.huntId || s.phase !== 'hunt') {
+      photo = null
+      objectName = ''
+    }
+    const ends = Date.now() + s.remaining * 1000
+    if (state?.phase !== s.phase || state?.huntId !== s.huntId) endsAt = ends
+    else endsAt = Math.min(endsAt, ends)
     const key = JSON.stringify({
       ...s,
       remaining: 0,
@@ -400,7 +402,15 @@ async function request(action, extra = {}) {
       lastView = null
       return
     }
-    if (lastView !== key) {
+    const typing =
+      document.activeElement?.id === 'object' &&
+      state?.phase === s.phase &&
+      state?.huntId === s.huntId &&
+      poll
+    // Never rebuild the form under someone's keyboard. Update the count only.
+    if (typing) {
+      if ($('#count')) $('#count').textContent = countText(s)
+    } else if (lastView !== key) {
       const moved = state?.phase !== s.phase || state?.huntId !== s.huntId
       if (state?.phase !== s.phase) {
         window.scrollTo(0, 0)
@@ -410,13 +420,8 @@ async function request(action, extra = {}) {
       lastView = key
       if (moved) announce(s)
     }
-    main.classList.toggle('urgent', !!$('#clock') && s.remaining <= 10)
-    if ($('#clock')) {
-      $('#clock').textContent = s.remaining + 's'
-      $('progress').value = s.remaining
-      if (s.remaining <= 10 && state?.remaining > 10) say('10 seconds left')
-    }
     state = s
+    tick()
     return s
   } catch (err) {
     if (!poll) toast('No connection. Nothing was lost, so try again.')
@@ -441,6 +446,13 @@ async function act(b, label, ...args) {
   b.removeAttribute('aria-busy')
   return s
 }
+document.addEventListener('input', (event) => {
+  if (event.target.id === 'object') objectName = event.target.value
+})
+document.addEventListener('keydown', (event) => {
+  if (event.target.id === 'object' && event.key === 'Enter')
+    $('[data-do=submit]').click()
+})
 document.addEventListener('pointerdown', () => (pressedAt = Date.now()))
 document.addEventListener('click', async (event) => {
   const b = event.target.closest('[data-do]')
@@ -449,10 +461,10 @@ document.addEventListener('click', async (event) => {
   switch (action) {
     case 'help':
       return modal(`<h3>How to play</h3>
-      <p><b>1. Pick a setting.</b> Play solo or invite up to seven friends with a room code. Pick Anywhere if you’re in different places.</p>
-      <p><b>2. Hunt.</b> Find an object that fits the joke or starts with the letter. Snap it and submit before time runs out.</p>
-      <p><b>3. Score.</b> Solo? Get a point per find. In a pair, the first photo earns a point. With three or more, choose Vote below your favorite photo. Each vote earns a point. A lone submission wins one point.</p>
-      <small>Play on the honor system. Only take pictures of objects where photography is allowed. Everyone in the room can see your photo.</small>`)
+      <p><b>1. Read the prompt.</b> It’s short and open on purpose. Any object that fits counts.</p>
+      <p><b>2. Find something niche.</b> Photograph a real object near you and type its name before time runs out. Skip the obvious one.</p>
+      <p><b>3. Score.</b> With three or more players, everyone votes for the most niche object, and each vote is worth 100. With one or two, rarity scores it: common 10, uncommon 40, rare 70, one of a kind 100.</p>
+      <small>Play on the honor system. Photograph objects only, and only where it’s allowed. Everyone in the room can see your photo.</small>`)
     case 'home':
       return home()
     case 'solo':
@@ -523,16 +535,19 @@ document.addEventListener('click', async (event) => {
       return
     }
     case 'submit':
-      return act(b, 'Sending…', action, { photo, huntId: state.huntId })
+      if (!objectName.trim()) {
+        $('#object').focus()
+        return toast('Type what it is.')
+      }
+      return act(b, 'Sending…', action, {
+        photo,
+        object: objectName,
+        huntId: state.huntId,
+      })
     case 'vote':
       return act(b, 'Voting…', action, { target })
-    case 'next': {
-      const rematch = state.phase === 'end'
-      const s = await act(b, 'Loading…', action)
-      if (rematch && s?.phase === 'lobby' && (s.solo || s.players.length > 1))
-        await request('start')
-      return
-    }
+    case 'next':
+      return act(b, 'Loading…', action, { from: state.phase + state.round })
     default:
       return request(action)
   }
@@ -545,6 +560,7 @@ main.addEventListener('submit', async (event) => {
   const s = await act(form.querySelector('.primary'), 'Loading…', type === 'join' ? 'join' : 'create', {
     ...choices,
     ...data,
+    key: (form.dataset.key ??= crypto.randomUUID?.()),
     solo: type === 'solo',
   })
   if (s?.solo) await request('start')
@@ -579,9 +595,30 @@ if (credentials) {
 } else if (invite) setup('join', invite)
 else home()
 history.replaceState(null, '', '/')
+// The clock runs locally, so the server only hears from us when it matters.
+function tick() {
+  const clock = $('#clock')
+  const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+  main.classList.toggle('urgent', !!clock && left <= 10)
+  if (!clock) return
+  if (left === 10 && clock.textContent === '11s') say('10 seconds left')
+  clock.textContent = left + 's'
+  $('progress').value = left
+}
+function pollDelay() {
+  if (!state) return 1200
+  const timed = ['hunt', 'vote'].includes(state.phase)
+  if (timed && Date.now() >= endsAt) return 900
+  if (state.solo) return 20000
+  const me = state.players.find((p) => p.id === state.me)
+  if (state.phase === 'hunt') return me.submitted ? 1500 : 3000
+  return state.phase === 'vote' ? 1500 : 2200
+}
 setInterval(() => {
-  if (credentials && !document.hidden) request('state')
-}, 1100)
+  tick()
+  if (credentials && !document.hidden && Date.now() - polledAt > pollDelay())
+    request('state')
+}, 250)
 document.addEventListener('visibilitychange', () => {
   if (credentials && !document.hidden) request('state')
 })

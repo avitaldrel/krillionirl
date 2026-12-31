@@ -3,31 +3,33 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#fff9ed" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="Get a silly prompt, snap something nearby and vote for the best."
+      content="One prompt, one photo. The most niche object near you wins."
     />
-    <title>Finders • Photo scavenger hunt</title>
+    <title>Finders • Most niche object wins</title>
+    <link
+      rel="preload"
+      href="/martian-mono/files/martian-mono-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <header>
       <div class="brand">
-        <svg viewBox="0 0 48 48" width="44" aria-hidden="true">
-          <g stroke="currentColor" stroke-width="3.5">
-            <rect x="3" y="10" width="42" height="32" rx="9" fill="#b3a0ff" />
-            <path d="M13 10l4-6h14l4 6" fill="#b3a0ff" />
-            <circle cx="24" cy="26" r="11" fill="white" />
-            <path d="M19 26q5 9 10 0" fill="none" stroke-linecap="round" />
-            <circle cx="38" cy="17" r="1" />
-          </g></svg
+        <svg viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <path d="M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6" />
+          <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></svg
         >Finders
       </div>
-      <button class="plain" data-do="help">
-        <span class="question">?</span>How to play
-      </button>
+      <button class="plain" data-do="help">How to play</button>
     </header>
     <main><noscript>Finders needs JavaScript to run.</noscript></main>
     <div
