@@ -185,7 +185,7 @@ function snapshot(room, me, now, knownRound) {
   }
 }
 
-function play(rooms, data) {
+export function play(rooms, data) {
   const now = Date.now()
   const { action, token, photo, target } = data
   const code =

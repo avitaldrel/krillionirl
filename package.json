@@ -7,6 +7,6 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test --test-isolation=none server.test.mjs"
+    "test": "node --test --test-isolation=none *.test.mjs"
   }
 }
