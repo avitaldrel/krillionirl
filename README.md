@@ -1,30 +1,26 @@
 # Finders
 
-A photo scavenger hunt for one to eight players with a local Node server or a Vercel deployment. Requires Node.js 24. No install or API keys needed.
+Get a short prompt, find a real object near you, photograph it and type its name. The most niche object wins. One to eight players, in a browser.
 
-Run `npm start` here, then open http://localhost:3177. Set PORT to change the port. Keep the process running during the game. Stop it with Ctrl+C.
+Play at https://avitaldrel-finders.vercel.app
 
-## Play together
+## Who wins
 
-1. Host a game. Choose a setting, prompt style, number of rounds and timer. Use Anywhere when people are in different settings.
-2. Copy the invite link and share it with friends on the same Wi-Fi. When hosting from localhost, the game suggests a private network address. If the computer has multiple network adapters, check the address against the Wi-Fi IPv4 address in ipconfig. Guest networks and firewalls can block access.
-3. Everyone joins before the first round. Submit a photo before time runs out. Tap photos to enlarge them. The host advances between rounds. Refresh in the same tab to reconnect. Use Leave to transfer hosting before closing the tab.
+- **Three or more players:** everyone votes for the most niche object. Each vote is 100 points. A round with a single entry scores by rarity instead.
+- **One or two players:** the typed name is scored by rarity in `objects.mjs`. Common 10, uncommon 40, rare 70, anything unlisted 100.
 
-Solo earns one point per submission. In pairs the first submission scores. Larger groups have 30 seconds to vote anonymously, one point per vote. A sole entry earns one point. Players judge whether photos match. There is no automated verification.
+"Starts with" and "Ends with" prompts are checked against the typed name. Everything else is judged by the players. Nothing checks that the photo matches the name.
 
-## Local privacy and limits
+## Run locally
 
-Use nicknames and photograph objects only. The browser scales images down and re-encodes them as JPEG. Room members see entries. The server keeps photos in memory for the current round, clearing them when advancing or ending the game. Rooms expire after an hour without activity. A server restart clears all games.
+Requires Node.js 24 or newer. Run `npm start`, then open http://localhost:3177. Local games live in memory. Friends on the same Wi-Fi can join with the invite link. Use a trusted network.
 
-This prototype serves HTTP on local network interfaces. Use a trusted network. Do not expose it directly to the public internet. Room codes are invitations, not strong authentication. There is no public matchmaking or moderation. Closing a tab without leaving can strand a host until they reconnect or the group creates another room.
+## Hosting
 
-## Vercel hosting
+Vercel project `finders` serves `public/` and runs `api/game.mjs`. Rooms and photos are in the Neon Postgres database `finders-db` through `db.mjs`, using `DATABASE_URL`. For a new database, run `vercel env pull .env.local`, then `npm run setup-db`. Never commit an environment file. Deploy with `vercel deploy --prod`.
 
-Use the Other preset with public as the static output directory and Node 24. The /api endpoint rewrites to api/game.mjs. Connect a dedicated Upstash Redis database via Vercel Marketplace before deploying. The function expects KV_REST_API_URL and KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. Keep these server-side. Never commit an environment file.
-
-The hosted game uses the same rules as local play. Players can join over the internet. Room state expires after an hour without a game change. Photos are separate from room metadata, deleted on round change or departure, and have an independent 3,700-second expiration. The hosted service limits each encoded photo to 480,000 characters. Share codes only with friends. This prototype has no account verification, automated moderation or anti-abuse protections for broad public matchmaking.
+Rooms expire an hour after the last move. Photos are deleted when the round changes and stop being readable after an hour. Expired rows are removed when someone next creates a game. Creating, joining and submitting are limited per address per hour, and at most 150 rooms can be open. There are no accounts and no moderation, so share codes only with friends.
 
 ## Checks
 
-Run `npm test` for server integration tests. The frontend is plain JavaScript and CSS. Fredoka and DM Sans are bundled under their respective OFL licenses in public.
-
+`npm test` runs the game rules and the hosted concurrency test with a stand-in database. Martian Mono and DM Sans are bundled under their OFL licenses in `public`.

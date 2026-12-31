@@ -7,6 +7,10 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "setup-db": "node --env-file=.env.local setup-db.mjs",
     "test": "node --test --test-isolation=none *.test.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
   }
 }

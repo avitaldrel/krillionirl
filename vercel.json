@@ -1,4 +1,8 @@
 {
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "regions": ["iad1"],
   "rewrites": [{ "source": "/api", "destination": "/api/game" }],
   "headers": [
     {
