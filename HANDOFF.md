@@ -10,7 +10,7 @@ Avi paused development and deployment for sign-in and progress recording. Resume
 
 ## Deployment status
 
-Vercel CLI sign-in was requested. This checkout has no linked Vercel project. No deployed URL or provisioned database has been confirmed.
+Vercel CLI sign-in succeeded on December 31, 2026. A separate `vercel whoami` check returned `avitaldrel`. This checkout has no linked Vercel project. No deployed URL or provisioned database has been confirmed.
 
 ## Resume here
 
