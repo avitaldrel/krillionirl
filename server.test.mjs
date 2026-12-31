@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
+import { rarity } from './objects.mjs'
 import { createServer } from './server.mjs'
 
 const photo =
@@ -10,6 +11,8 @@ const photo =
 async function game(t, count, settings = {}) {
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
+  // Always draws an attribute prompt, or a letter prompt when set to 0.
+  t.mock.method(Math, 'random', () => settings.random ?? 0.99)
   const server = createServer().listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise((resolve) => server.close(resolve)))
@@ -22,6 +25,7 @@ async function game(t, count, settings = {}) {
         action,
         code: player?.code,
         token: player?.token,
+        object: action === 'submit' ? 'mug' : undefined,
         ...options,
       }),
     })
@@ -66,7 +70,8 @@ test('solo awards one find and rejects photos from skipped or previous hunts', a
   await move(a, 'submit', { photo, huntId: first.huntId }, 409)
   const result = await move(a, 'submit', { photo, huntId: skipped.huntId })
   assert.equal(result.phase, 'results')
-  assert.equal(result.players[0].score, 1)
+  assert.equal(result.players[0].score, rarity('mug'))
+  assert.equal(result.entries[0].object, 'mug')
   assert.equal(result.entries[0].photo, photo)
   const second = await move(a, 'next')
   assert.equal(second.round, 2)
@@ -74,32 +79,47 @@ test('solo awards one find and rejects photos from skipped or previous hunts', a
   await move(a, 'submit', { photo, huntId: skipped.huntId }, 409)
 })
 
-test('two players race, first submission wins and replay resets scores', async (t) => {
+test('letter prompts and blank names are checked before a photo counts', async (t) => {
+  const {
+    players: [a],
+    move,
+  } = await game(t, 1, { random: 0 })
+  assert.equal((await move(a, 'start')).prompt, 'Starts with A')
+  await move(a, 'submit', { photo, object: ' ' }, 400)
+  await move(a, 'submit', { photo, object: 'a mug' }, 400)
+  const result = await move(a, 'submit', { photo, object: ' An  abacus ' })
+  assert.equal(result.phase, 'results')
+  assert.equal(result.entries[0].object, 'An abacus')
+})
+
+test('two players score by rarity, anyone continues and replay resets scores', async (t) => {
   const {
     players: [a, b],
     move,
   } = await game(t, 2)
   await move(b, 'start', {}, 403)
   const hunt = await move(a, 'start')
-  assert.equal(hunt.speed, true)
-  await move(b, 'submit', { photo })
+  await move(b, 'submit', { photo, object: 'slide rule' })
   await move(b, 'submit', { photo }, 409)
   await move(a, 'skip', {}, 409)
   const result = await move(a, 'submit', { photo })
   assert.equal(result.phase, 'results')
   assert.deepEqual(
     result.players.map((p) => p.score),
-    [0, 1]
+    [rarity('mug'), rarity('slide rule')]
   )
-  assert.equal(result.entries[0].playerId, b.me)
-  assert.equal((await move(a, 'next')).phase, 'end')
-  const lobby = await move(a, 'next')
-  assert.equal(lobby.phase, 'lobby')
+  assert.ok(rarity('slide rule') > rarity('mug'))
+  const from = 'results1'
+  assert.equal((await move(b, 'next', { from })).phase, 'end')
+  assert.equal((await move(a, 'next', { from })).phase, 'end')
+  const again = await move(b, 'next', { from: 'end1' })
+  assert.equal(again.phase, 'hunt')
+  assert.equal(again.round, 1)
   assert.deepEqual(
-    lobby.players.map((p) => p.score),
+    again.players.map((p) => p.score),
     [0, 0]
   )
-  assert.deepEqual(lobby.entries, [])
+  assert.deepEqual(again.entries, [])
 })
 
 test('group voting hides names, blocks self and repeat votes, then reveals scores', async (t) => {
@@ -115,7 +135,13 @@ test('group voting hides names, blocks self and repeat votes, then reveals score
   assert.equal(vote.phase, 'vote')
   assert.ok(
     vote.entries.every(
-      (e) => !e.name && !e.playerId && e.votes === undefined && e.photo
+      (e) =>
+        !e.name &&
+        !e.playerId &&
+        e.votes === undefined &&
+        e.points === undefined &&
+        e.object &&
+        e.photo
     )
   )
   assert.ok(vote.players.every((p) => !p.token))
@@ -132,7 +158,7 @@ test('group voting hides names, blocks self and repeat votes, then reveals score
   assert.equal(result.phase, 'results')
   assert.deepEqual(
     result.players.map((p) => p.score),
-    [2, 0, 1]
+    [200, 0, 100]
   )
   assert.equal(result.entries.find((e) => e.id === target).votes, 2)
   assert.equal(result.entries.find((e) => e.id === target).name, 'Host')

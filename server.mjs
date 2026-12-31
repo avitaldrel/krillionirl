@@ -4,6 +4,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { pickPrompt } from './prompts.mjs'
+import { clean, rarity } from './objects.mjs'
 
 const maxPhoto = 1_500_000
 const maxBody = maxPhoto + 2048
@@ -16,12 +17,11 @@ function check(condition, message, status = 400) {
 
 function makeRoom(rooms, data) {
   check(rooms.size < 32, 'All rooms are busy. Try again later.', 503)
-  const { location = 'anywhere', mode = 'mixed', solo = false } = data
+  const { location = 'anywhere', solo = false } = data
   const rounds = Number(data.rounds ?? 3)
   const seconds = Number(data.seconds ?? 90)
   check(
     ['home', 'store', 'school', 'anywhere'].includes(location) &&
-      ['funny', 'letter', 'mixed'].includes(mode) &&
       [1, 3, 5].includes(rounds) &&
       [60, 90, 120].includes(seconds) &&
       typeof solo === 'boolean',
@@ -30,14 +30,13 @@ function makeRoom(rooms, data) {
   let code
   do {
     code = Array.from(
-      { length: 4 },
+      { length: 5 },
       () => alphabet[randomInt(alphabet.length)]
     ).join('')
   } while (rooms.has(code))
   return {
     code,
     location,
-    mode,
     rounds,
     seconds,
     solo,
@@ -51,7 +50,7 @@ function makeRoom(rooms, data) {
   }
 }
 
-function addPlayer(room, name) {
+function addPlayer(room, name, key) {
   check(
     room.phase === 'lobby' && (!room.solo || !room.players.length),
     'This room is already playing or private.',
@@ -69,12 +68,31 @@ function addPlayer(room, name) {
   const player = {
     id: randomUUID(),
     name,
-    token: randomUUID(),
+    token: key || randomUUID(),
     score: 0,
     vote: null,
   }
   room.players.push(player)
   return player
+}
+
+function nameObject(value, prompt) {
+  const object = typeof value === 'string' ? clean(value) : ''
+  check(object, 'Type what it is.')
+  check(object.length <= 40, 'Keep the name under 40 characters.')
+  const [, edge, letter] = /^(Starts|Ends) with ([A-Z])$/.exec(prompt) || []
+  if (letter) {
+    const letters = object
+      .normalize('NFD')
+      .toUpperCase()
+      .replace(/^(THE|AN|A|MY) (?=.)/, '')
+      .replace(/[^A-Z]/g, '')
+    check(
+      letters.at(edge === 'Starts' ? 0 : -1) === letter,
+      `That doesn’t ${edge === 'Starts' ? 'start' : 'end'} with ${letter}.`
+    )
+  }
+  return object
 }
 
 function clearRound(room) {
@@ -86,7 +104,7 @@ function clearRound(room) {
 }
 
 function hunt(room, now) {
-  const prompt = pickPrompt(room.location, room.mode, room.used)
+  const prompt = pickPrompt(room.location, room.used)
   clearRound(room)
   room.huntId = randomUUID()
   room.prompt = prompt
@@ -94,7 +112,6 @@ function hunt(room, now) {
   if (room.used.length > 100) room.used.shift()
   room.phase = 'hunt'
   room.deadline = now + room.seconds * 1000
-  room.speed = !room.solo && room.players.length === 2
 }
 
 // Called before and after moves so a late request can never beat the timer.
@@ -104,9 +121,10 @@ function advance(room, now) {
     room.phase === 'hunt' &&
     (now >= room.deadline || entries.length === players.length)
   ) {
-    if (room.speed || entries.length < 2) {
-      if (entries.length)
-        players.find((p) => p.id === entries[0].playerId).score++
+    // Two players would only ever vote for each other, so rarity decides.
+    if (players.length < 3 || entries.length < 2) {
+      for (const e of entries)
+        players.find((p) => p.id === e.playerId).score += e.points
       room.phase = 'results'
       room.deadline = 0
       return
@@ -124,7 +142,8 @@ function advance(room, now) {
   ) {
     for (const e of entries) {
       e.votes = players.filter((p) => p.vote === e.id).length
-      players.find((p) => p.id === e.playerId).score += e.votes
+      e.points = e.votes * 100
+      players.find((p) => p.id === e.playerId).score += e.points
     }
     room.phase = 'results'
     room.deadline = 0
@@ -140,7 +159,6 @@ function snapshot(room, me, now, knownRound) {
     rounds,
     seconds,
     location,
-    mode,
     solo,
     prompt,
     entries,
@@ -156,11 +174,9 @@ function snapshot(room, me, now, knownRound) {
     rounds,
     seconds,
     location,
-    mode,
     solo,
     prompt,
     huntId: room.huntId ?? null,
-    speed: room.speed ?? false,
     remaining: Math.max(0, Math.ceil((room.deadline - now) / 1000)),
     players: players.map(({ id, name, score, vote }) => ({
       id,
@@ -174,11 +190,13 @@ function snapshot(room, me, now, knownRound) {
         ? entries.map((e) => ({
             id: e.id,
             mine: e.playerId === me.id,
+            object: e.object,
             photo: knownRound === round ? undefined : e.photo,
             ...(reveal && {
               playerId: e.playerId,
               name: e.name,
               votes: e.votes,
+              points: e.points,
             }),
           }))
         : [],
@@ -195,13 +213,17 @@ export function play(rooms, data) {
   advance(room, now)
   let me
   if (action === 'create' || action === 'join') {
-    me = addPlayer(room, data.name)
+    // The client picks its token, so retrying a lost reply rejoins as itself.
+    const key = /^[\da-f-]{36}$/.test(data.key) ? data.key : null
+    me =
+      (key && room.players.find((p) => p.token === key)) ||
+      addPlayer(room, data.name, key)
     rooms.set(room.code, room)
   } else {
     me = room.players.find((p) => p.token === token)
     check(me, 'You are no longer in this room.', 403)
     const { players, entries, phase } = room
-    if (['start', 'next', 'skip'].includes(action)) {
+    if (['start', 'skip'].includes(action)) {
       check(me === players[0], 'Only the host can do that.', 403)
     }
     switch (action) {
@@ -224,7 +246,7 @@ export function play(rooms, data) {
         )
         hunt(room, now)
         break
-      case 'submit':
+      case 'submit': {
         check(
           data.huntId === undefined || data.huntId === room.huntId,
           'The prompt has changed. Choose a new photo.',
@@ -243,14 +265,18 @@ export function play(rooms, data) {
             ),
           'Choose a smaller JPEG, PNG or WebP photo.'
         )
+        const object = nameObject(data.object, room.prompt)
         entries.push({
           id: randomUUID(),
           playerId: me.id,
           name: me.name,
+          object,
           photo,
-          votes: 0,
+          votes: null,
+          points: rarity(object),
         })
         break
+      }
       case 'vote':
         check(
           phase === 'vote' && !me.vote,
@@ -264,17 +290,22 @@ export function play(rooms, data) {
         me.vote = target
         break
       case 'next':
-        check(
-          phase === 'results' || phase === 'end',
-          'This round is still running.',
-          409
+        // Anyone can continue, so a missing host never strands the room. A
+        // second tap on the same screen changes nothing.
+        if (
+          !['results', 'end'].includes(phase) ||
+          (data.from && data.from !== phase + room.round)
         )
+          break
         if (phase === 'end') {
-          clearRound(room)
-          room.phase = 'lobby'
-          room.round = 0
-          room.speed = false
           for (const player of players) player.score = 0
+          if (room.solo || players.length > 1) {
+            hunt(room, now)
+            room.round = 1
+          } else {
+            room.phase = 'lobby'
+            room.round = 0
+          }
         } else if (
           room.round === room.rounds ||
           (!room.solo && players.length < 2)
