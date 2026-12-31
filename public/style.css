@@ -380,3 +380,168 @@ h2 {
     padding: 10px 6px;
   }
 }
+
+.hero p {
+  margin-top: 34px;
+  text-wrap: balance;
+}
+details {
+  border-radius: 14px;
+  background: #f5f2ff;
+  padding: 13px;
+}
+details fieldset {
+  margin: 16px 0 6px;
+}
+summary {
+  cursor: pointer;
+  font-size: 16px;
+  list-style: none;
+}
+summary b {
+  float: right;
+  color: #5532af;
+  text-decoration: underline;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.stack small {
+  font-size: 14px;
+  text-align: center;
+  color: #565263;
+  text-wrap: balance;
+}
+.prompt {
+  font-size: clamp(29px, 4vw, 38px);
+  text-wrap: balance;
+  line-height: 1.07;
+  padding: 30px 14px;
+}
+.swap {
+  box-shadow: none;
+  border: 2px solid;
+  margin: auto;
+  padding: 8px 18px;
+  min-height: 44px;
+}
+#clock {
+  font: 700 34px Fredoka;
+}
+progress {
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  margin-top: -10px !important;
+  border: none;
+  background: #eee9fa;
+  border-radius: 8px;
+  overflow: hidden;
+  --fill: #7951df;
+}
+progress::-webkit-progress-bar {
+  background: #eee9fa;
+}
+progress::-webkit-progress-value {
+  background: var(--fill);
+}
+progress::-moz-progress-bar {
+  background: var(--fill);
+}
+.urgent progress {
+  --fill: #ff6652;
+}
+.urgent #clock {
+  color: #bf3428;
+}
+.gallery {
+  gap: 16px 12px;
+}
+.entry {
+  align-content: start;
+  padding: 0;
+  position: relative;
+}
+.entry img {
+  object-fit: cover;
+  border: 2px solid;
+  display: block;
+}
+.entry .selected {
+  min-height: 40px;
+  padding: 8px;
+}
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: white;
+  padding: 3px 10px;
+  font-size: 14px;
+  border-radius: 12px;
+  border: 2px solid;
+  pointer-events: none;
+}
+.gallery:has(.entry:only-child) {
+  grid-template-columns: 1fr;
+}
+.gallery .entry:only-child img {
+  object-fit: contain;
+  max-height: 30vh;
+}
+@media (max-width: 760px) {
+  .hero {
+    min-height: calc(100svh - 108px);
+    justify-content: center;
+    gap: 2vh;
+  }
+  .hero p {
+    margin: 18px auto 24px;
+  }
+  .hero > div {
+    width: min(92%, 405px);
+  }
+  .art {
+    width: min(84vw, 42vh, 360px);
+  }
+  .stack {
+    gap: 16px;
+  }
+}
+
+.entry img {
+  object-fit: contain;
+  aspect-ratio: 3/4;
+  background: #f2effb;
+}
+.gallery .entry:last-child:nth-child(odd):not(:only-child) {
+  grid-column: 1 / -1;
+  width: calc(50% - 6px);
+  justify-self: center;
+}
+.winner img {
+  outline: 4px solid var(--gold);
+}
+.award {
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  pointer-events: none;
+  background: var(--gold);
+  font-size: 14px;
+  border-radius: 20px;
+  justify-self: center;
+  padding: 2px 12px;
+  margin-top: 4px;
+}
+.plain.swap {
+  font-size: 16px;
+  margin: auto;
+}
+.panel:has(.gallery) .prompt {
+  padding: 14px;
+  font-size: 24px;
+}
+.entry {
+  font-size: 16px;
+}
