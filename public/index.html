@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fff9ed" />
+    <title>Finders • Photo scavenger hunt</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 48" width="44" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="3.5">
+            <rect x="3" y="10" width="42" height="32" rx="9" fill="#b3a0ff" />
+            <path d="M13 10l4-6h14l4 6" fill="#b3a0ff" />
+            <circle cx="24" cy="26" r="11" fill="white" />
+            <path d="M19 26q5 9 10 0" fill="none" stroke-linecap="round" />
+            <circle cx="38" cy="17" r="1" />
+          </g></svg
+        >Finders
+      </div>
+      <button class="plain" data-do="help">
+        <span class="question">?</span>How to play
+      </button>
+    </header>
+    <main></main>
+    <input hidden type="file" id="file" accept="image/*" />
+    <div id="notice" role="alert"></div>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close" class="plain">✕</button>
+      </form>
+      <div id="content"></div>
+    </dialog>
+  </body>
+</html>
