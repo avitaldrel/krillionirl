@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finders: three art directions</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1b1d1f;background:#e9ebec}
+.wrap{max-width:1120px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;letter-spacing:-.02em;max-width:18ch;text-wrap:balance}
+h2{font-size:clamp(25px,3.4vw,34px);line-height:1.15;letter-spacing:-.015em}
+.lead{max-width:66ch;margin-top:16px}
+.dir{margin-top:64px;padding-top:24px;border-top:1px solid #aab0b4}
+.idea{max-width:62ch;margin-top:8px;font-size:18px}
+.sw{display:flex;flex-wrap:wrap;gap:8px 18px;margin:18px 0 0;padding:0;list-style:none;font-size:14px}
+.sw li{display:flex;align-items:center;gap:8px}
+.sw i{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003}
+.trade{max-width:66ch;margin-top:16px}
+.screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:28px}
+figure{min-width:0}
+figcaption{font-size:14px;margin-bottom:8px;color:#454b50}
+.ph{height:600px;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.ph p,.ph b,.ph span{overflow-wrap:break-word}
+.pic{position:relative;display:grid;place-items:center;overflow:hidden;min-height:0}
+.pic svg{width:62%;height:82%}
+.pic small{position:absolute;left:6px;bottom:5px;font:11px/1.3 system-ui,sans-serif;background:#fff;color:#222;padding:1px 5px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
+.btn{display:block;text-align:center;padding:14px;font-weight:700;margin-top:auto}
+@media(max-width:860px){.screens{grid-template-columns:1fr;max-width:358px;margin-left:auto;margin-right:auto}}
+
+/* 1 museum */
+.m{background:#1f5a4c;color:#f4f6f1;padding:24px 20px 20px;font-family:"Helvetica Neue",Arial,sans-serif}
+.m .r{font-size:14px;display:flex;justify-content:space-between}
+.m .big{font-size:33px;line-height:1.12;font-weight:500;letter-spacing:-.02em;margin-top:40px}
+.m .time{font-size:92px;line-height:1;font-weight:300;letter-spacing:-.05em;margin-top:auto;font-variant-numeric:tabular-nums}
+.m .btn{background:#f4f6f1;color:#17231f;margin-top:20px}
+.m .pic{background:#c3cbc4;color:#3a4742;height:142px;box-shadow:0 8px 14px #0a261f73}
+.m .lab{background:#f4f6f1;color:#17231f;font-size:13px;line-height:1.35;padding:7px 9px;margin-top:9px;width:88%;position:relative}
+.dot{width:26px;height:26px;border-radius:50%;background:#e0392b;position:absolute;right:-13px;top:8px}
+.m .hero{height:290px;margin-top:22px}
+.m .plaque{background:#f4f6f1;color:#17231f;padding:14px 16px;margin-top:20px;width:86%;position:relative}
+.m .plaque b{font-size:20px;line-height:1.2;display:block}
+
+/* 2 circular */
+.s{background:#fff;color:#14172b;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;font-stretch:condensed}
+.s .top{background:#d3131b;color:#fff;padding:14px 16px;font-weight:700;font-size:17px;display:flex;justify-content:space-between}
+.s .deal{background:#ffe000;flex:1;padding:22px 18px;display:flex;flex-direction:column}
+.s .big{font-size:43px;line-height:.98;font-weight:900;letter-spacing:-.02em}
+.burst{align-self:center;margin:auto;width:210px;height:210px;background:#d3131b;color:#fff;display:grid;place-content:center;text-align:center;font-weight:700;clip-path:polygon(50% 0,60% 12%,75% 6%,79% 21%,94% 25%,88% 40%,100% 50%,88% 60%,94% 75%,79% 79%,75% 94%,60% 88%,50% 100%,40% 88%,25% 94%,21% 79%,6% 75%,12% 60%,0 50%,12% 40%,6% 25%,21% 21%,25% 6%,40% 12%)}
+.burst b{font-size:70px;line-height:.9;font-weight:900}
+.s .btn{background:#14318f;color:#fff;font-size:19px;margin-top:0}
+.s .g{padding:14px;gap:12px}
+.s .item{border:2px dashed #14172b;padding:6px}
+.s .item.on{background:#ffe000;border-color:#d3131b}
+.s .pic{height:122px;background:#dfe7f5;color:#14318f}
+.s .item b{font-size:21px;line-height:1.1;display:block;margin-top:5px}
+.s .item span{font-size:14px}
+
+/* 3 evidence */
+.e{background:#14171a;color:#eef0f1;padding:22px 18px 18px;font-family:Consolas,"SF Mono",Menlo,monospace}
+.e .big{font-size:27px;line-height:1.25;font-weight:700;margin-top:34px}
+.e .r{font-size:14px;color:#b9c0c5}
+.tape{background:#ffc400;color:#14171a;font-weight:700;font-size:15px;padding:9px 40px;margin:26px -40px 0;transform:rotate(-4deg);white-space:nowrap;text-align:center}
+.e .time{font-size:78px;font-weight:700;margin-top:auto;color:#ffc400;line-height:1}
+.e .btn{border:2px solid #ffc400;color:#ffc400;margin-top:20px}
+.e .pic{height:158px;background:radial-gradient(circle at 50% 42%,#f3f5f5,#929a9f 58%,#3b4247);color:#22282c}
+.tent{position:absolute;right:8px;bottom:0;width:42px;height:46px;background:#ffc400;color:#14171a;font-weight:700;font-size:24px;display:grid;place-items:center;clip-path:polygon(14% 0,86% 0,100% 100%,0 100%)}
+.e .on{outline:3px solid #ffc400;outline-offset:3px}
+.e .ruler{height:16px;background:repeating-linear-gradient(90deg,#eef0f1 0 14px,#14171a 14px 28px);border:1px solid #eef0f1}
+
+.end{margin-top:64px;background:#1f5a4c;color:#f4f6f1;padding:clamp(24px,5vw,48px)}
+.end p,.end ul{max-width:64ch;margin-top:14px}
+.end ul{padding-left:20px}.end li{margin-top:6px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="sock" viewBox="0 0 100 100"><path fill="currentColor" d="M34 8h30v42c0 8 4 12 14 18 12 7 10 24-4 24H56C42 92 34 82 34 66z"/><path stroke="#fff" stroke-width="5" d="M34 21h30M34 32h30"/></symbol>
+<symbol id="plant" viewBox="0 0 100 100"><path fill="currentColor" d="M34 62h34l-5 32H39z"/><path fill="none" stroke="currentColor" stroke-width="5" d="M50 62C50 30 40 16 20 34M51 62C52 24 70 14 82 42"/><path fill="currentColor" d="M22 28c-14 6-14 24-8 34 10-8 16-22 8-34zM80 36c14 8 12 24 6 34-10-8-14-22-6-34z"/></symbol>
+<symbol id="mug" viewBox="0 0 100 100"><path fill="currentColor" d="M20 28h48v50c0 8-4 12-12 12H32c-8 0-12-4-12-12z"/><path fill="none" stroke="currentColor" stroke-width="8" d="M68 40h8M68 72h6"/><path fill="none" stroke="currentColor" stroke-width="7" d="M84 88c12-4 12-20 4-28"/></symbol>
+<symbol id="ball" viewBox="0 0 100 100"><path fill="currentColor" d="M8 78c0-26 16-40 32-34 6 3 10 12 18 6 16-10 34 4 34 28 0 8-84 8-84 0z"/><path fill="none" stroke="#fff" stroke-width="3" d="M30 46c-6 12-4 24 0 36M68 48c4 12 2 24-2 34"/></symbol>
+</svg>
+<div class="wrap">
+<h1>Three ways Finders could look</h1>
+<p class="lead"><strong>The current look isn't distinctive.</strong> Cream paper, thick outlines, hard shadows and a rounded font are cheerful and readable, but many indie apps use the same kit. Nothing in it says “ordinary objects, judged by your friends.” These three directions start from that joke. Each shows the same round with the same prompt.</p>
+<p class="lead">All photos are drawn placeholders. Type uses system fonts, so a real build would choose a proper typeface.</p>
+
+<section class="dir">
+<h2>1. The Museum of Whatever</h2>
+<p class="idea">Your junk gets hung on a painted gallery wall and described with total seriousness, and friends vote by sticking on a red dot.</p>
+<ul class="sw"><li><i style="background:#1f5a4c"></i>Gallery green</li><li><i style="background:#f4f6f1"></i>Label white</li><li><i style="background:#17231f"></i>Label ink</li><li><i style="background:#e0392b"></i>Red dot, votes only</li></ul>
+<p class="trade"><strong>Tradeoff:</strong> it is quiet. Party energy has to come from the writing, the wall changing colour each round, and a big reveal.</p>
+<div class="screens">
+<figure><figcaption>Hunt</figcaption><div class="ph m"><div class="r"><span>Room 3 of 5</span><span>6 collectors</span></div><p class="big">Wanted for the collection: something that has clearly given up.</p><div class="time">0:42</div><p>until the doors close</p><span class="btn">Photograph your find</span></div></figure>
+<figure><figcaption>Anonymous vote</figcaption><div class="ph m"><div class="r"><span>Place your red dot</span><span>Artists unknown</span></div><div class="g" style="margin-top:22px">
+<div><div class="pic"><svg><use href="#sock"/></svg><small>Placeholder</small></div><div class="lab">Sock, alone<br>Cotton, regret</div></div>
+<div><div class="pic"><svg><use href="#plant"/></svg><small>Placeholder</small></div><div class="lab">Fern, former<br>Soil, neglect<i class="dot"></i></div></div>
+<div><div class="pic"><svg><use href="#mug"/></svg><small>Placeholder</small></div><div class="lab">Mug, retired<br>Ceramic, glue</div></div>
+<div><div class="pic"><svg><use href="#ball"/></svg><small>Placeholder</small></div><div class="lab">Ball, resting<br>Rubber, sighs</div></div></div><span class="btn">Confirm my dot</span></div></figure>
+<figure><figcaption>Winner</figcaption><div class="ph m"><div class="r"><span>Acquired for the permanent collection</span></div><div class="pic hero"><svg><use href="#plant"/></svg><small>Placeholder photo</small></div><div class="plaque"><b>Fern, former</b>Soil, neglect. Found by Maya.<br>4 of 6 red dots<i class="dot"></i></div><span class="btn">Open the next room</span></div></figure>
+</div></section>
+
+<section class="dir">
+<h2>2. Weekly Specials</h2>
+<p class="idea">Every round is a shouty supermarket flyer that tries to sell your friends the worst thing in your house.</p>
+<ul class="sw"><li><i style="background:#d3131b"></i>Sale red</li><li><i style="background:#ffe000"></i>Shelf yellow</li><li><i style="background:#14318f"></i>Coupon blue</li><li><i style="background:#fff"></i>Newsprint white</li></ul>
+<p class="trade"><strong>Tradeoff:</strong> it has the most instant energy, but the loud colours compete with the photos and may tire people by round five.</p>
+<div class="screens">
+<figure><figcaption>Hunt</figcaption><div class="ph s"><div class="top"><span>Today only</span><span>Round 3 of 5</span></div><div class="deal"><p class="big">Something that has clearly given up</p><div class="burst"><span>Offer ends in</span><b>42</b><span>seconds</span></div><span class="btn">Snap your bargain</span></div></div></figure>
+<figure><figcaption>Anonymous vote</figcaption><div class="ph s"><div class="top"><span>Clip one coupon</span><span>Sellers hidden</span></div><div class="g">
+<div class="item"><div class="pic"><svg><use href="#sock"/></svg><small>Placeholder</small></div><b>Half a pair!</b><span>Was 2, now 1</span></div>
+<div class="item on"><div class="pic"><svg><use href="#plant"/></svg><small>Placeholder</small></div><b>Zero upkeep!</b><span>Your pick</span></div>
+<div class="item"><div class="pic"><svg><use href="#mug"/></svg><small>Placeholder</small></div><b>Handle extra!</b><span>Holds some tea</span></div>
+<div class="item"><div class="pic"><svg><use href="#ball"/></svg><small>Placeholder</small></div><b>Now flatter!</b><span>Saves space</span></div></div><span class="btn" style="margin:auto 14px 14px">Clip this coupon</span></div></figure>
+<figure><figcaption>Winner</figcaption><div class="ph s"><div class="top"><span>Sold out!</span><span>4 of 6 votes</span></div><div class="deal"><p class="big">Maya’s fern flew off the shelf</p><div class="pic" style="height:270px;margin:20px 0;background:#fff"><svg><use href="#plant"/></svg><small>Placeholder photo</small></div><span class="btn" style="margin-top:auto">Next week’s deals</span></div></div></figure>
+</div></section>
+
+<section class="dir">
+<h2>3. Exhibit B</h2>
+<p class="idea">Household objects are flash-photographed like crime-scene evidence, and the group is the jury.</p>
+<ul class="sw"><li><i style="background:#14171a"></i>Night black</li><li><i style="background:#ffc400"></i>Marker yellow</li><li><i style="background:#929a9f"></i>Concrete</li><li><i style="background:#eef0f1"></i>Flash white</li></ul>
+<p class="trade"><strong>Tradeoff:</strong> lettered exhibits explain anonymity instantly and phone flash suits the look, but detective themes are common and the dark mood is less welcoming to families.</p>
+<div class="screens">
+<figure><figcaption>Hunt</figcaption><div class="ph e"><div class="r">Case 3 of 5. Six investigators.</div><p class="big">Find something that has clearly given up.</p><div class="tape">Do not tidy. Do not tidy. Do not tidy.</div><div class="time">0:42</div><p class="r">before the trail goes cold</p><span class="btn">Take evidence photo</span></div></figure>
+<figure><figcaption>Anonymous vote</figcaption><div class="ph e"><div class="r">Which one is guilty?</div><div class="g" style="margin-top:20px;gap:18px 14px">
+<div class="pic"><svg><use href="#sock"/></svg><small>Placeholder</small><span class="tent">A</span></div>
+<div class="pic on"><svg><use href="#plant"/></svg><small>Placeholder</small><span class="tent">B</span></div>
+<div class="pic"><svg><use href="#mug"/></svg><small>Placeholder</small><span class="tent">C</span></div>
+<div class="pic"><svg><use href="#ball"/></svg><small>Placeholder</small><span class="tent">D</span></div></div><p class="r" style="margin-top:18px">Sources stay sealed until the verdict.</p><span class="btn">Accuse Exhibit B</span></div></figure>
+<figure><figcaption>Winner</figcaption><div class="ph e"><div class="r">Verdict: 4 of 6 jurors</div><p class="big" style="margin-top:14px">Exhibit B, guilty of giving up</p><div class="pic" style="height:270px;margin-top:20px"><svg><use href="#plant"/></svg><small>Placeholder photo</small><span class="tent">B</span></div><div class="ruler"></div><p style="margin-top:16px">Submitted by Maya</p><span class="btn">Open next case</span></div></figure>
+</div></section>
+
+<section class="end">
+<h2>Recommendation: The Museum of Whatever</h2>
+<p>It makes the photo the biggest thing on screen, and the joke gets better as the object gets worse. It also gives every part of the game a natural job:</p>
+<ul><li>Wall labels turn a plain photo into a punchline.</li><li>“Artist unknown” explains anonymous voting.</li><li>A red dot is a vote people can understand at a glance.</li><li>“Permanent collection” gives you a gallery worth sharing after the game.</li></ul>
+<p>Borrow the flyer’s energy for the last ten seconds and the reveal. Test the riskiest assumption first: put one real round in front of a group and see whether the deadpan tone gets laughs or feels slow. If it feels slow, choose Weekly Specials.</p>
+</section>
+</div>
+</body>
+</html>

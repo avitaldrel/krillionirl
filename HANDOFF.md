@@ -1,20 +1,25 @@
 # Finders handoff · December 31, 2026
 
-Avi paused development and deployment for sign-in and progress recording. Resume the deployment in a later session.
+For the next agent (Astra). Finders is not deployed yet.
 
-## Verified work
+## Read first
 
-- The private [GitHub repository](https://github.com/avitaldrel/finders) has the game on main through commit `0652846`. The preceding commit `1ea6712` contains the UI revisions from three Claude reviews.
-- Local Chrome tests completed solo, two-player races and three-player voting. Tests used sample image uploads and simulated phone dimensions. Physical phone cameras remain untested.
-- Five automated tests passed. The hosted concurrency test used simulated storage. A live Redis database and Vercel deployment have yet to be verified.
+- [Strategy](docs/STRATEGY.md): skeptical product view, ranked risks, playtest kill criterion.
+- [Hosting review](docs/REVIEW.md): ranked defects with fixes and a pre-launch checklist. None of these fixes are implemented.
+- [Design directions](docs/design/directions.html): three alternative looks. The agent recommends "The Museum of Whatever". Avi has not chosen one.
 
-## Deployment status
+## Done in the last session
 
-Vercel CLI sign-in succeeded on December 31, 2026. A separate `vercel whoami` check returned `avitaldrel`. This checkout has no linked Vercel project. No deployed URL or provisioned database has been confirmed.
+- Rewrote `public/style.css` as one token system: larger prompt, clock pill, full-width winner reveal, focus rings, 44px targets, reduced motion.
+- Improved `public/app.js`: native share for invites, named winners, reconnect notice, kept focus, screen-reader announcements, one-tap rematch.
+- Replaced 35 of 104 prompts.
+- Verified: 5 unit tests plus solo, two-player and three-player playtests in headless Chrome, with 390px screenshots of home, setup, hunt, vote and result.
+- Not verified: native share, reconnect notice, one-tap rematch, tie display, 360px screens, real phone cameras, live Redis, any hosted deployment.
 
-## Resume here
+## Next, in order
 
-1. Check `vercel whoami` and the intended team. Look for an existing Finders project before creating one. Keep the private GitHub repository and use the default Vercel domain initially.
-2. Follow the [hosting notes](README.md#vercel-hosting) to connect dedicated Redis storage. Confirm the plan and any new provider permissions before proceeding. Keep credentials out of the repository.
-3. Run `npm test`, deploy a preview and test remote joins, simultaneous photo submissions, anonymous voting, final scores and photo removal. Check a real phone camera and a second network.
-4. Once verified, deploy to production, test the public URL and record it here.
+1. Avi decides: design direction, and approval to install Upstash for Redis (`upstash/upstash-kv`) after confirming its plan and terms.
+2. Fix before public hosting: rate limits, longer room codes, slower polling outside hunt and vote, a host-missing fallback on results, retry-safe joins, error logging. See the review for lines.
+3. Server gaps found in the UX pass: atomic rematch, joining mid-game, removing disconnected players.
+4. Create the Vercel project under `avitaldrels-projects` (CLI is signed in as `avitaldrel`; no projects were listed), deploy a preview, then test remote joins, simultaneous photos, voting and photo removal on real phones and a second network.
+5. Run the 3-4 friend playtest in the strategy doc before adding features.
