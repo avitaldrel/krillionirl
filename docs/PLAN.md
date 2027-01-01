@@ -68,7 +68,7 @@ The room protocol is copied from [Elliot Drel's games](https://github.com/Elliot
 2. **Requests are safe to repeat.** `create`, `join`, `submit`, `vote`, `next` and `leave` retry up to three times on no connection, 409 and 5xx. Each move carries `order`, a number that only grows on that phone. The server answers an already-handled `order` with the current snapshot, never an error.
 3. **Only a clear answer ends the wait.** A 404 for this code ends it. A dropped connection, a 5xx or a 429 shows "Reconnecting" and keeps trying, and never throws away the seat.
 4. **Snapshots carry `version`.** It grows with every change. Phones ignore anything older than what they show.
-5. **Live updates are a bonus.** If the socket is blocked, polling every 3 s plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
+5. **Live updates are a bonus.** If the socket is blocked, polling every 5 s, and every second once a clock runs out, plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
 6. **A taken name is not an error.** The second Sam becomes "Sam 2".
 7. **A shared Wi-Fi is normal.** Limits never count people joining a real room. Only wrong codes count, and a correct code always gets in.
 8. **Old and odd browsers work.** No hard dependency on `crypto.randomUUID`, `AbortSignal.timeout`, storage, WebSockets, or a secure page. In-app browsers that open from a QR scan count as normal phones.

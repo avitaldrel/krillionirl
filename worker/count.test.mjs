@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, known, placeOf } from '../public/crash.js'
-import { counter, limitEnds, phoneType, reasonFor, send } from '../public/net.js'
+import { askAfter, counter, limitEnds, phoneType, reasonFor, send } from '../public/net.js'
 import { create } from './create.mjs'
 import { local } from './local.mjs'
 
@@ -230,6 +230,30 @@ test('the day’s free limit is recognised, and an ordinary 429 is not', async (
   } }) } }
   await assert.rejects(create(env, { action: 'create' }), /free tier/)
   assert.equal(asked, 1)
+})
+
+test('a phone without a live connection asks less often, and never misses a deadline', () => {
+  const ask = (state, left, more) => askAfter(state, { left, limited: false, live: false, failures: 0, ...more })
+  // The page looks four times a second whether it is time to ask.
+  const play = (state, seconds) => {
+    const asked = []
+    for (let now = 0, last = 0; now <= (seconds + 2) * 1000; now += 250)
+      if (now - last > ask(state, seconds * 1000 - now)) asked.push(last = now)
+    return asked
+  }
+  for (const [phase, seconds] of [['hunt', 60], ['hunt', 180], ['vote', 45], ['vote', 20], ['results', 12.5], ['results', 7]])
+    for (const crowd of [false, true]) {
+      const asked = play({ phase, crowd }, seconds)
+      const first = asked.find((at) => at >= seconds * 1000)
+      assert.ok(first - seconds * 1000 <= 1000, `${phase} of ${seconds} s: asked ${first - seconds * 1000} ms late`)
+      assert.ok(asked.filter((at) => at < seconds * 1000).length <= seconds / 5, `${phase} of ${seconds} s: ${asked}`)
+    }
+  const hunt = { phase: 'hunt' }
+  assert.equal(ask({ phase: 'lobby' }, 0), 5000)
+  assert.equal(ask(hunt, 30000, { live: true }), Infinity)
+  assert.equal(ask(hunt, -6000, { live: true }), 3000)
+  assert.equal(ask(hunt, 30000, { failures: 1 }), 2500)
+  assert.equal(ask(hunt, -6000, { limited: true }), 30000)
 })
 
 test('phone types', () => {
