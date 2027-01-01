@@ -117,13 +117,16 @@ export function page(rows) {
   const today = dayOf(Date.now())
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Health • KrillionIRL</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><style>
-body { display: block; max-width: 620px; margin: auto; padding: 24px 20px 60px; background: #05182d; min-height: 0 }
-html { background: #05182d } h1 { font-size: 44px } h2 { font-size: 30px } section { margin-top: 36px }
-h3 { margin: 24px 0 4px; font: 700 17px var(--body) } p { margin: 6px 0; color: var(--muted) }
-.share { font: 900 72px/1 var(--display); color: var(--accent) } ul { margin: 0; padding: 0; list-style: none }
-li { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--rule) }
-</style></head><body><h1 class="display">Who got in</h1>
+<title>Health • KrillionIRL</title><link rel="icon" href="/icon.svg"><style>
+/* Its own colors, so a new look for the game can't make this unreadable. */
+@font-face { font-family: Departure; src: url(/departure/DepartureMono-Regular.woff2) format('woff2'); font-display: swap }
+* { box-sizing: border-box } html { background: #0a0c0d; color-scheme: dark }
+body { max-width: 620px; margin: auto; padding: 24px 20px 60px; color: #f4efe6; font: 17px/1.5 Departure, ui-monospace, Menlo, Consolas, monospace }
+h1, h2, h3 { font-weight: 400; line-height: 1.1; margin: 0 } h1 { font-size: 40px } h2 { font-size: 28px } section { margin-top: 40px }
+h3 { margin: 24px 0 4px; font-size: 17px } p { margin: 6px 0; color: #b5b3aa }
+.share { font-size: 72px; line-height: 1; color: #ffd23e } ul { margin: 0; padding: 0; list-style: none }
+li { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-bottom: 1px solid #33393b } b { font-weight: 400 }
+</style></head><body><h1>Who got in</h1>
 ${period('Today', rows.filter((r) => r.day === today))}${period('Last 7 days', rows)}
 <section><p>Days end at midnight Eastern. Updated every minute. Phones that lost their connection report when they are back.</p></section></body></html>`
 }

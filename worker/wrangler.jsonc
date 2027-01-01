@@ -6,6 +6,9 @@
   "compatibility_date": "2026-04-07",
   "assets": {
     "directory": "../public",
+    // A wrong address gets public/404.html for free. Otherwise every bot looking
+    // for a login page would use up one of the day's requests.
+    "not_found_handling": "404-page",
     // The page, scripts, styles and fonts skip the Worker. They are free without
     // limit, so the game still opens when the day's requests are used up.
     "run_worker_first": ["/api", "/live", "/p/*", "/count", "/health"]
