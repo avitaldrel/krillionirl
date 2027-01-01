@@ -30,7 +30,7 @@ To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. The
 
 - Cloudflare only, at krillionirl.com. Free only: nothing may cost money.
 - Joining must not fail, and failures must be counted at `/health`.
-- Not kiddish. Black and orange only from the start of a round to sending the photo: Avi asked for that look back there on January 1, 2027. Prompts are about people, not objects: up to six plain words, not corny, no letters. One set, no location choice. Only most niche wins. No solo and no pairs: 3–20 players.
+- Not kiddish. From the start of a round to sending the photo: the living room with the cat, cream, pale yellow and Grandstander. No orange there: Avi said on January 1, 2027 that it looks AI-made. Prompts are about people, not objects: up to six plain words, not corny, no letters. One set, no location choice. Only most niche wins. No solo and no pairs: 3–20 players.
 - Experimental features go behind a switch in Settings.
 - Claude does the building. Codex only for a second opinion.
 
