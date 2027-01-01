@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { rarity } from './objects.mjs'
-import { letters, pickPrompt, prompts } from './prompts.mjs'
+import { pickPrompt, prompts } from './prompts.mjs'
 import { play } from './rules.mjs'
 import { createServer } from './server.mjs'
 
@@ -116,8 +116,8 @@ test('two players score by rarity, host continues and replay resets scores', asy
   assert.equal((await move(a, 'next', { from })).phase, 'end')
   assert.equal((await move(b, 'next', { from: 'end1' })).phase, 'end')
   const again = await move(a, 'next', { from: 'end1' })
-  assert.equal(again.phase, 'hunt')
-  assert.equal(again.round, 1)
+  assert.equal(again.phase, 'lobby')
+  assert.equal(again.round, 0)
   assert.deepEqual(
     again.players.map((p) => p.score),
     [0, 0]
@@ -228,6 +228,66 @@ test('latecomers join a running game by room code, in capitals or not', async (t
   await move({ code: '000' }, 'join', { name: 'Lost' }, 404)
 })
 
+test('somebody new gets in at every moment of a game, and the end leads back to the lobby', async (t) => {
+  const { players: [a, b, c, d], move } = await game(t, 4)
+  const { code } = a
+  let people = 4
+  const arrive = async (phase, tiebreak = false) => {
+    const s = await move({ code }, 'join', { name: 'New ' + phase })
+    assert.deepEqual([s.phase, s.tiebreak, s.total], [phase, tiebreak, ++people])
+    assert.ok(s.players.some((p) => p.id === s.me))
+    return s
+  }
+  const find = (s, p) => s.entries.find((e) => e.object === 'find ' + p.me).id
+  const submit = (p) => move(p, 'submit', { photo, object: 'find ' + p.me })
+
+  const early = await arrive('lobby')
+  await move(a, 'start')
+  // In the hunt: a photo of their own, in the same round.
+  const hunter = await arrive('hunt')
+  assert.equal(hunter.canHunt, true)
+  for (const p of [a, b, c, d, early]) await submit(p)
+  const vote = await submit(hunter)
+  assert.equal(vote.phase, 'vote')
+  // In the vote: a vote. Theirs makes it three each, which is a tie.
+  const voter = await arrive('vote')
+  assert.equal(voter.canVote, true)
+  for (const [p, rival] of [[a, b], [c, b], [d, b], [b, a], [early, a], [hunter, a]])
+    await move(p, 'vote', { target: find(vote, rival) })
+  const tie = await move(voter, 'vote', { target: find(vote, c) })
+  assert.deepEqual([tie.phase, tie.tiebreak], ['vote', true])
+  const second = await arrive('vote', true)
+  assert.equal(second.canVote, true)
+  const others = [c, d, early, hunter, voter, second]
+  for (const [i, p] of others.entries()) await move(p, 'vote', { target: find(vote, i % 2 ? a : b) })
+  const watcher = await arrive('results')
+  assert.equal(watcher.entries.filter((e) => e.winner).length, 2)
+
+  // Level after the last round. Newcomers watch sudden death and vote in it.
+  assert.equal((await move(a, 'next', { from: 'results1' })).phase, 'hunt')
+  const late = await arrive('hunt', true)
+  assert.equal(late.canHunt, false)
+  await submit(a)
+  const last = await submit(b)
+  for (const p of [...others, watcher, late]) await move(p, 'vote', { target: find(last, b) })
+  assert.equal((await move(a, 'next', { from: 'results2' })).phase, 'end')
+  const end = await arrive('end')
+  assert.deepEqual(end.champions, [b.me])
+
+  // Back in the same room: everyone is there, and the door is open.
+  const lobby = await move(a, 'next', { from: 'end2' })
+  assert.deepEqual([lobby.phase, lobby.code, lobby.host, lobby.round, lobby.total], ['lobby', code, a.me, 0, people])
+  assert.deepEqual([lobby.prompt, lobby.entries, lobby.tied], ['', [], []])
+  assert.ok(lobby.players.every((p) => p.score === 0 && !p.left))
+  // A second tap on the last screen does not start anything.
+  assert.equal((await move(a, 'next', { from: 'end2' })).phase, 'lobby')
+  const friend = await arrive('lobby')
+  await move(friend, 'start', {}, 403)
+  const again = await move(a, 'start')
+  assert.deepEqual([again.phase, again.round, again.total], ['hunt', 1, people])
+  assert.equal((await move(friend, 'state')).canHunt, true)
+})
+
 test('a crowd votes on fair samples and follows its host', async (t) => {
   const { players, move, elapse } = await game(t, 250)
   const [host, guest] = players
@@ -263,10 +323,6 @@ test('a crowd votes on fair samples and follows its host', async (t) => {
   const stay = await move(guest, 'next', { from })
   assert.equal(stay.phase, 'results')
   assert.equal(stay.canNext, false)
-  elapse(59)
-  assert.equal((await move(guest, 'state')).canNext, false)
-  elapse(1)
-  assert.equal((await move(guest, 'state')).canNext, true)
   assert.equal((await move(host, 'next', { from })).phase, 'end')
   elapse(61)
   await move(host, 'state')
@@ -371,7 +427,8 @@ test('rooms last a day, photos one hour. Bad image encodings are rejected', asyn
 test('beacons have a grace period, presence transfers the host and releases voting', async (t) => {
   const { players: [a, b, c], move, elapse } = await game(t, 3)
   await move(a, 'away')
-  elapse(29)
+  // Two minutes in the lobby, where the host is often away sending the invite.
+  elapse(119)
   assert.equal((await move(b, 'state')).host, a.me)
   elapse(2)
   const away = await move(b, 'state')
@@ -552,13 +609,13 @@ test('when the only voter leaves a tie, three rivals vote and two share the win'
       })
 })
 
-test('pairs always use rarity and can continue after a minute on each screen', async (t) => {
+test('pairs always use rarity, and a guest can play again after a minute', async (t) => {
   const { players: [a, b], move, elapse } = await game(t, 2, { judge: 'weird' })
   await move(a, 'start')
   await move(a, 'submit', { photo })
   await move(b, 'submit', { photo })
-  elapse(60)
-  const sudden = await move(b, 'next')
+  elapse(13)
+  const sudden = await move(b, 'state')
   assert.equal(sudden.tiebreak, true)
   await move(a, 'submit', { photo })
   await move(b, 'submit', { object: 'abacus', photo })
@@ -567,7 +624,7 @@ test('pairs always use rarity and can continue after a minute on each screen', a
   elapse(59)
   assert.equal((await move(b, 'next')).phase, 'end')
   elapse(1)
-  assert.equal((await move(b, 'next')).phase, 'hunt')
+  assert.equal((await move(b, 'next')).phase, 'lobby')
 })
 
 test('nobody wins a round that nobody voted in', async (t) => {
@@ -582,19 +639,18 @@ test('nobody wins a round that nobody voted in', async (t) => {
   assert.ok(s.players.every((p) => p.score === 0))
 })
 
-test('one set of plain prompts with a letter now and then, and none repeats before all are used', () => {
-  const all = [...prompts, ...letters]
+test('one set of short plain prompts, no letters, and none repeats before all are used', () => {
   assert.ok(prompts.length >= 40)
-  assert.equal(new Set(all.map((p) => p.toLowerCase())).size, all.length)
-  for (const p of all) assert.ok(p.split(' ').length <= 8 && p.length <= 40, p)
+  assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
+  for (const p of prompts) {
+    assert.ok(p.split(' ').length <= 6 && p.length <= 40, p)
+    assert.doesNotMatch(p, /^(starts|ends) with/i)
+  }
   const used = []
-  const plain = new Set()
-  // Letters turn up in between and never stand in for the rest.
-  while (plain.size < prompts.length) {
+  while (used.length < prompts.length) {
     const prompt = pickPrompt(used)
     assert.ok(!used.includes(prompt), prompt)
     used.push(prompt)
-    if (!letters.includes(prompt)) plain.add(prompt)
   }
   const last = used.at(-1)
   for (let i = 0; i < 50; i++) {
@@ -637,6 +693,62 @@ test('the clock waits for the start of a round, longest the first time', async (
   assert.deepEqual([(await move(b, 'state')).phase, (await move(b, 'state')).intro], ['results', 0])
   const second = await move(a, 'next')
   assert.deepEqual([second.intro, second.remaining], [2, 62])
+})
+
+test('rounds follow each other by themselves, and the host can go sooner', async (t) => {
+  const { players, move, elapse } = await game(t, 3, { rounds: 3 })
+  const [a, b, c] = players
+  const play = async () => {
+    for (const p of players) await move(p, 'submit', { photo, object: 'mug' })
+    const mine = (await move(b, 'state')).entries.find((e) => e.mine).id
+    await move(a, 'vote', { target: mine })
+    await move(c, 'vote', { target: mine })
+    return move(b, 'vote', { target: (await move(a, 'state')).entries.find((e) => e.mine).id })
+  }
+  await move(a, 'start')
+  const first = await play()
+  assert.equal(first.phase, 'results')
+  // The winner's photo and name, and then seven seconds of scores.
+  assert.equal(first.remaining, 13)
+  assert.equal((await move(b, 'next', { from: 'results1' })).phase, 'results')
+  elapse(12)
+  assert.equal((await move(b, 'state')).phase, 'results')
+  elapse(1)
+  const second = await move(b, 'state')
+  assert.deepEqual([second.phase, second.round], ['hunt', 2])
+  // The host's tap crosses the clock: it must not skip a round.
+  assert.equal((await move(a, 'next', { from: 'results1' })).round, 2)
+  await play()
+  assert.equal((await move(a, 'next', { from: 'results2' })).round, 3)
+  await play()
+  elapse(13)
+  assert.deepEqual((await move(b, 'state')).champions, [b.me])
+})
+
+test('no round starts in an empty room, and whoever comes back gets the whole wait', async (t) => {
+  const { players: [a, b], move, elapse } = await game(t, 2, { rounds: 3 })
+  await move(a, 'start')
+  await move(a, 'submit', { photo })
+  await move(b, 'submit', { photo, object: 'abacus' })
+  await move(a, 'away')
+  await move(b, 'away')
+  // Nobody asks for anything while the phones are in pockets, so the clock has run out.
+  elapse(600)
+  const back = await move(a, 'state')
+  assert.deepEqual([back.phase, back.round, back.remaining], ['results', 1, 7])
+  elapse(7)
+  assert.equal((await move(a, 'state')).round, 2)
+})
+
+test('a game that starts without someone who left the lobby does not wait for them', async (t) => {
+  const { players: [a, b, c], move, elapse } = await game(t, 3)
+  await move(c, 'away')
+  elapse(40)
+  assert.equal((await move(a, 'state')).players[2].away, false)
+  await move(b, 'state')
+  assert.equal((await move(a, 'start')).hunters, 2)
+  await move(a, 'submit', { photo })
+  assert.equal((await move(b, 'submit', { photo })).phase, 'vote')
 })
 
 test('a round waits for its clock when every phone is locked', async (t) => {
@@ -832,7 +944,15 @@ test('a shared link shows a picture, and search engines find both pages', async 
   assert.ok(bytes.length < 300_000)
   // Either one would make a shared ?join= link lose its room.
   assert.doesNotMatch(page, /rel="canonical"|property="og:url"/)
+  assert.match(page, /<title>[^<]*photo party game[^<]*<\/title>/)
   const guide = await get('/how-to-play.html')
   assert.equal(guide.status, 200)
   assert.ok((await guide.text()).includes(`property="og:image" content="https://krillionirl.com${image}"`))
+})
+
+test('the stats know every built-in prompt and no others', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('./public/stats.js', import.meta.url), 'utf8')
+  const list = /const known = new Set\((\[[\s\S]*?\])\)/.exec(source)[1]
+  assert.deepEqual(new Function(`return ${list}`)(), prompts)
 })

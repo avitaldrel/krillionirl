@@ -7,9 +7,9 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="A photo game for everyone in the room. Get a prompt, photograph something near you, and the most niche wins."
+      content="A free photo party game to play with friends in the same room. Get a prompt, photograph something near you, and vote for the most niche. No app needed."
     />
-    <title>KRILLIONIRL: the most niche thing in the room wins</title>
+    <title>KRILLIONIRL: a photo party game for friends in the same room</title>
     <!-- What a texted or posted link shows. No canonical address or og:url here: Safari and
          Facebook would share that instead, and a ?join= link would lose its room. -->
     <meta property="og:type" content="website" />
@@ -25,14 +25,15 @@
     <link rel="preload" href="/atkinson/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
-    <script src="/boot.js" defer></script>
+    <!-- async: a deferred script would wait for a stylesheet that hangs, and this is what gets the page out of that. -->
+    <script src="/boot.js" async></script>
     <!-- Named here so they load side by side. modulepreload would keep a failed file in Safari. -->
     <script type="module" src="/net.js"></script>
     <script type="module" src="/screens.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body data-scene="home">
-    <main><p class="boot">Loading. If this stays, <a href="">refresh the page</a>.</p><noscript>KRILLIONIRL needs JavaScript to run. <a href="/how-to-play">How to play</a></noscript></main>
+    <main><p class="boot">Loading. If this stays, <a href="">refresh the page</a>.</p><noscript>KRILLIONIRL is a free photo party game for friends in the same room. It needs JavaScript to run. <a href="/how-to-play">How to play</a></noscript></main>
     <div id="live" role="status" class="unseen"></div>
     <div id="notes"><div id="link" role="status"></div><div id="notice" role="alert"></div></div>
   </body>

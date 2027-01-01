@@ -25,7 +25,10 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
-- **Results and standings are one screen**, and the host moves on.
+- **Results and standings are one screen**, and the next round starts by itself after seven seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
+- **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
+- **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
+- **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made
@@ -100,18 +103,21 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 - **Going into a room is one move.** The home screen stays, its button says Opening, and then it slides up with the room right below it, like the next floor of the house. There is no page in between unless the signal is slow. Avi found the cut to a black page jarring, January 1, 2027.
 - **The host's screen** does three things: get people in, show who is here, start. Getting in is a small QR code (a tap fills the screen with it), a big room code, Share invite and Copy link. Options moved to the menu. Avi's own sketch, January 1, 2027.
 - **Below the first screen** four loops show one round: the prompt, the photo, the votes, the winner. The thing photographed on the second one wins on the last, and each loop moves to the next place. To add a place, add its odd thing to `finds` in `public/scene.js` too.
+- **Search:** the page title and the line above the last Play button say it is a photo party game for friends in the same room. "Rules" beside "How it works" opens `/how-to-play` for everyone.
 - **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
-- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
+- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes, bright red only for a clock that is almost out.
 - **Lettering:** Departure Mono for the logo. Everything else changed later, see [the start of a round](#the-start-of-a-round-january-1-2027).
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
 - With reduced motion on, the letters have already landed and nothing moves.
 
 ## The start of a round (January 1, 2027)
 
-Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, it isn't clear what to do, and every phone should show that the game is starting and then the rules. He found the first version more natural. Three options are in [hunt.html](design/hunt.html): the first copy brought back, the fall, and a camera that is already on. The fall is the one built.
+Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, and it isn't clear what to do. He turned down a first answer where IRL fell through three floors of rules: nobody knows why it says IRL there. He asked for a clear animation of taking a picture and voting on it, fewer menus, and last night's black and orange version (`42b17bf`) as the reference.
 
-- **The fall:** IRL smashes through a store, an office and a museum, and each floor is one rule: find something that fits the prompt, take its photo, most niche wins. It lands in the room under the prompt. Seven seconds the first time a room plays, two seconds with only the round after that, none after a swapped prompt. `intro` in `rules.mjs` holds the clock until it lands, so nobody loses time and every phone plays it together.
-- **The button** is right under the prompt, where a thumb rests. Above the prompt it says "Find something that fits:", because a prompt alone doesn't say what to do.
+- **Before the first round** every phone shows two lines, take a picture of something that fits the prompt and vote for the most niche one, over a small phone that does both. Seven seconds, then the prompt. It is HTML and CSS with four of the CC0 pictures from `public/test`, smaller, in `public/start`.
+- **Before later rounds** only the round shows, for two seconds, in the viewfinder where the prompt is about to appear. A swapped prompt has no start. `intro` in `rules.mjs` holds the clock meanwhile, so nobody loses time.
+- **The prompt page** has the clock, the prompt in a viewfinder, one line, one button and Menu. The room code and Mute are in the menu. The button is right under the prompt, where a thumb rests. How many pictures are in shows once there is one.
+- **Orange** is for the hunt: the prompt, the camera, the name and the wait after it. Other screens keep their colors.
 - **Lettering:** Atkinson Hyperlegible Next for everything people read, in normal capitals. Departure Mono is only for the logo and inside the drawn rooms.
-- With reduced motion on, each floor simply replaces the one before.
+- With reduced motion on, both lines are bright and the small phone shows the vote.
