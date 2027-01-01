@@ -81,6 +81,7 @@ Why not Supabase as Elliot's games use: the free plan allows [200 connections an
 Required for launch. Avi must be able to see how many people could not get in, and why, without asking them.
 
 - **One person trying to get in is one attempt.** It ends as `in`, `refused` (wrong code, locked, full) or `failed` (no connection, timed out, server error, free limit reached, or they gave up while it said "Reconnecting"). Getting in after retries counts as `in`, and also as `bumpy`.
+- **"Didn’t download" means the page opened from an invitation and stayed on "Loading" at least once.** A slow home page is not somebody who could not join. On January 1, 2027 one Android phone was counted that way, though it never pressed Host or Join.
 - **Also counted:** rooms that could not be created, photos that never sent, a camera that would not open, and live updates that never connected.
 - **A failure is counted even when nothing can be reached.** The phone keeps it and sends it when it next connects, each with its own id so a resend never counts twice.
 - **Stored as daily totals** by kind, reason and phone type (iPhone, Android, other; Safari, Chrome, in-app, other). Never a name, code, address, photo or typed text.
