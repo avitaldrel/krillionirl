@@ -139,7 +139,7 @@
         "id": "timing",
         "url": "https://krillionirl.com/krillion-with-friends#timing",
         "question": "How long does a game take?",
-        "answer": "Three 90-second hunts give you four and a half minutes of search time, plus voting and reveals. The next hunt starts automatically seven seconds after the scores. After the game, everyone returns to the host?s room. Under Options the host can choose 1, 3 or 5 rounds and 60, 90, 120 or 180 seconds per hunt."
+        "answer": "Three 90-second hunts give you four and a half minutes of search time, plus voting and reveals. The next hunt starts automatically seven seconds after the scores. After the game, everyone returns to the same room. Under Options the host can choose 1, 3 or 5 rounds and 60, 90, 120 or 180 seconds per hunt."
       },
       {
         "id": "groups",
@@ -213,7 +213,7 @@
         "id": "names",
         "url": "https://krillionirl.com/krillion-two-player#names",
         "question": "Does AI judge my photo?",
-        "answer": "No. The two-player score comes from a built-in list of object names. The game doesn’t check whether the picture matches the name. Agree to use the plain name of the thing you actually found."
+        "answer": "No. The game checks the object name against a built-in list. Random letters won’t earn the top score. The game doesn’t check whether the picture matches the name. Agree to use the plain name of the thing you actually found."
       },
       {
         "id": "third",
