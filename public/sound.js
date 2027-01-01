@@ -4,7 +4,8 @@
 //
 // sound.play(name, left)  tap join start tick hurry burst shutter sent vote reveal drums
 //                         flash win champ tie error. `left` is the seconds left, for tick
-// sound.music(scene)      'lobby' | 'hunt' | 'vote' | 'results' | null
+// sound.music(scene, others)  'lobby' | 'hunt' | 'vote' | 'results' | null, and whether
+//                         anyone else is here, because only then is the hunt's song needed
 // sound.muted             silences everything, remembered on this phone
 // sound.musicOn           off until set. Turn it on for the host only, so twenty phones
 //                         in one room don't play twenty loops, or download them
@@ -126,6 +127,7 @@ const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext
 let kit = null
 let track = null
 let wanted = null
+let company = false
 // Where each song was left, so the lobby's carries on after a hunt.
 const left = {}
 let musicOn = false
@@ -175,6 +177,9 @@ function conduct() {
   }
   if (!name || !running()) return
   load(name)
+  // The hunt starts at once, so its song has to be here already. A host who is still
+  // alone can't start one, and the guests need the Wi-Fi more.
+  if (company) load('breath')
   const buffer = clips[name]
   if (track || !(buffer instanceof AudioBuffer)) return
   const { ctx } = kit
@@ -191,8 +196,6 @@ function conduct() {
   source.connect(out)
   source.start(now, START + (left[name] || 0))
   track = { name, source, out, began: now - (left[name] || 0) }
-  // The hunt starts at once, so its song has to be here already.
-  load('breath')
 }
 
 if (globalThis.document) {
@@ -232,8 +235,9 @@ export const sound = {
     gain.setTargetAtTime(MUSIC * 0.25, t, 0.06)
     gain.setTargetAtTime(MUSIC, t + Math.max(1.5, place[1] - 0.4), 0.5)
   },
-  music(scene) {
+  music(scene, others) {
     wanted = songs[scene] ? scene : null
+    company = Boolean(others)
     conduct()
   },
   get muted() {
