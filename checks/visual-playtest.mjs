@@ -17,7 +17,7 @@ try {
    assert.ok(res.ok(), await res.text())
    return res.json()
   }
-  const host = await api({action:'create',name:'Host', key:crypto.randomUUID(), rounds:1, seconds:60,test:true})
+  const host = await api({action:'create',name:'Host', key:crypto.randomUUID(), rounds:3, seconds:60,test:true})
   const code = host.code
   const players = [host]
   for(let i=1;i<=4;i++) players.push(await api({action:'join', code, name:'Guest '+i, key:crypto.randomUUID()}))

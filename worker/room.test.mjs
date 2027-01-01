@@ -26,7 +26,7 @@ async function open(t, options) {
     return data
   }
   const game = async (count, settings) => {
-    const boss = await move(null, 'create', { key: crypto.randomUUID(), name: 'Host', rounds: 1, seconds: 60, ...settings })
+    const boss = await move(null, 'create', { key: crypto.randomUUID(), name: 'Host', rounds: 3, seconds: 60, ...settings })
     const rest = await Promise.all(Array.from({ length: count - 1 }, (_, i) =>
       move(boss, 'join', { key: crypto.randomUUID(), name: 'P' + i })))
     return [boss, ...rest]
@@ -102,7 +102,7 @@ test('the host changes the options, and nobody can send a made-up move', async (
   const [a, b] = await game(2)
   assert.equal((await move(a, 'options', { rounds: 5, seconds: 120 })).rounds, 5)
   assert.equal((await move(b, 'state')).seconds, 120)
-  await move(b, 'options', { rounds: 1 }, 403)
+  await move(b, 'options', { rounds: 3 }, 403)
   for (const made of ['dance', 'constructor', 7]) await move(a, made, {}, 400)
 })
 

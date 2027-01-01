@@ -26,7 +26,7 @@ const api = async (body) =>
     body: JSON.stringify(body),
   })).json()
 const room = () =>
-  api({ action: 'create', name: 'Host', rounds: 1, seconds: 180, key: crypto.randomUUID() })
+  api({ action: 'create', name: 'Host', rounds: 3, seconds: 180, key: crypto.randomUUID() })
 
 // Opens a page, breaks it in one way, tries to join, then lets reports through.
 async function fail(name, { code, before, after, give = 3000 }) {

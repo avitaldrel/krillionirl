@@ -111,9 +111,10 @@ try {
   await ann.click('.huge .qr')
   await ann.click('.lobby [data-do=menu]')
   await ann.click('[data-do=options]')
-  check(await ann.locator('[data-key=rounds][data-value="3"]').getAttribute('aria-pressed') === 'true', 'new host room defaults to three rounds')
+  check(await ann.locator('[data-key=rounds][data-value="5"]').getAttribute('aria-pressed') === 'true', 'new host room defaults to five rounds')
   check(await ann.locator('[data-key=seconds][data-value="90"]').getAttribute('aria-pressed') === 'true', 'new host room defaults to ninety seconds')
-  await ann.click('[data-key=rounds][data-value="1"]')
+  check((await ann.locator('[data-key=rounds]').evaluateAll(bs => bs.map(b => Number(b.dataset.value)))).join(',') === '3,5,8', 'host can choose 3, 5 or 8 rounds')
+  await ann.click('[data-key=rounds][data-value="3"]')
   await ann.click('[data-key=seconds][data-value="60"]')
   await ann.click('form .slab')
   await ann.waitForSelector('.lobby')
@@ -235,7 +236,19 @@ try {
   check(/Ann/.test(results[2].text) && /Leaderboard/.test(results[2].text), 'then the leaderboard')
 
   const waits = await ben.innerText('.next')
-  check(/winner in\s+\d/i.test(waits) && /Ann, the host/.test(waits), 'a guest reads what comes next, when, and who the host is')
+  check(/round 2 starts in\s+\d/i.test(waits) && /Ann, the host/.test(waits), 'a guest reads what comes next, when, and who the host is')
+  // Complete the two remaining rounds without shortening the real game.
+  for (let round = 2; round <= 3; round++) {
+    await Promise.all(rest.map(p => p.waitForSelector('[data-do=camera]', { timeout: 25000 })))
+    await Promise.all(rest.map((p,i) => photo(p, ['Stapler','Waffle','Doorst'][i])))
+    await Promise.all(rest.map(p => p.click('.compose .slab')))
+    await Promise.all(rest.map(p => p.waitForSelector('.gallery .pickme')))
+    await ann.waitForTimeout(700)
+    await vote(ann, 'Doorst')
+    await vote(ben, 'Doorst')
+    await vote(cat, 'Stapler')
+    await ann.waitForSelector('.reveal[data-step="2"]')
+  }
   const final = Promise.all(rest.map(reveal))
   await ann.waitForSelector('.final', { timeout: 25000 })
   check(true, 'the next screen comes by itself')

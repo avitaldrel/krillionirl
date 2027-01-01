@@ -57,7 +57,7 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
   let hosts = 0
   async function host(settings = {}) {
     const s = await direct({}, 'create', {
-      name: 'Host', rounds: 1, seconds: 90, location: 'anywhere', judge: 'mix', solo: false,
+      name: 'Host', rounds: 3, seconds: 90, location: 'anywhere', judge: 'mix', solo: false,
       key: uuid('host' + hosts++), ...settings,
     })
     return { code: s.code, token: s.token, id: s.me, name: 'Host' }

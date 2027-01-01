@@ -10,7 +10,7 @@ try {
  const p=await ctx.newPage()
  await p.clock.install()
  const api=async d=>{const r=await p.request.post(base+'/api'+(d.code?'?room='+d.code:''),{data:d});assert.ok(r.ok(),await r.text());return r.json()}
- const host=await api({action:'create',name:'Clock host',key:crypto.randomUUID(),rounds:1,seconds:60,test:true})
+ const host=await api({action:'create',name:'Clock host',key:crypto.randomUUID(),rounds:3,seconds:60,test:true})
  await api({action:'join',code:host.code,name:'Seat 2',key:crypto.randomUUID()})
  await p.goto(base+'/?join='+host.code);await p.fill('[name=name]','Clock guest');await p.click('.ask .slab');await p.waitForSelector('#krl-camera[data-stage=live]');await p.click('[data-cam=close]');await p.waitForSelector('.guest-lobby')
  await api({action:'start',code:host.code,token:host.token})

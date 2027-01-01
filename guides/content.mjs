@@ -53,7 +53,7 @@ export const guides = [
       ['remote', 'Can I play Krillion with friends in different houses?',
         'Yes. Share a Krillion IRL room link and agree on a search area, like one kitchen per player. Try “Would survive the apocalypse” and stay on a call to hear everyone defend their picks.'],
       ['timing', 'How long does a game of Krillion IRL take?',
-        'A standard Krillion IRL game has three 90-second hunts. That’s four and a half minutes of searching, plus voting and reveals. In Options, the host can choose 1, 3 or 5 rounds and 60, 90, 120 or 180 seconds per hunt.'],
+        'A standard Krillion IRL game has five 90-second hunts. That’s seven and a half minutes of searching, plus voting and reveals. In Options, the host can choose 3, 5 or 8 rounds and 60, 90, 120 or 180 seconds per hunt.'],
       ['groups', 'How many friends can play Krillion IRL together?',
         'A Krillion IRL room holds 3 to 20 players, including the host. Show the QR code so everyone can join at once. When there are more than eight photos, each voter sees six.'],
     ],

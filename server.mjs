@@ -56,8 +56,7 @@ async function parseBody(req) {
   check(false, 'Invalid JSON.')
 }
 
-export function createServer(answers = []) {
-  const rooms = new Map()
+export function createServer(answers = [], rooms = new Map()) {
   const images = new Map()
   // Who got in, as the Worker counts it in its database.
   const counted = new Map()

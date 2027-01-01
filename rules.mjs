@@ -93,7 +93,7 @@ function shuffle(list) {
   return list
 }
 
-const roundChoices = [1, 3, 5]
+const roundChoices = [3, 5, 8]
 const secondChoices = [60, 90, 120, 180]
 
 // Two letters, then numbers: KF3. A phone's keyboard opens on letters, so this
@@ -115,7 +115,7 @@ export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
 
 function makeRoom(rooms, data, { code: assigned, longCode }) {
   check(rooms.size < 5000, 'All rooms are busy. Try again later.', 503)
-  const rounds = Number(data.rounds ?? 3)
+  const rounds = Number(data.rounds ?? 5)
   const seconds = Number(data.seconds ?? 90)
   check(
     roundChoices.includes(rounds) &&
@@ -680,7 +680,7 @@ export function act(rooms, data, options = {}) {
       case 'options': {
         check(phase === 'lobby' || phase === 'end', 'Change this before the next game.', 403)
         const { rounds = room.rounds, seconds = room.seconds, prompts } = data
-        check(roundChoices.includes(rounds) && secondChoices.includes(seconds), 'Invalid game settings.')
+        check((roundChoices.includes(rounds) || (rounds === 1 && room.rounds === 1)) && secondChoices.includes(seconds), 'Invalid game settings.')
         if (prompts !== undefined) room.own = ownPrompts(prompts)
         Object.assign(room, { rounds, seconds })
         break

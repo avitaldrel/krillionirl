@@ -113,7 +113,7 @@ async function move(data) {
 const photo = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, ...Array(200).fill(7), 0xff, 0xd9]).toString('base64')
 
 const game = check('three phones can open a room, join, hear each other and send a photo', async () => {
-  const host = await move({ action: 'create', name: 'Check', rounds: 1, seconds: 180, key: crypto.randomUUID() })
+  const host = await move({ action: 'create', name: 'Check', rounds: 3, seconds: 180, key: crypto.randomUUID() })
   const { code } = host
   const seats = [host.token]
   try {

@@ -15,7 +15,8 @@ async function game(t, count, settings = {}) {
   t.mock.method(Date, 'now', () => now)
   t.mock.method(Math, 'random', () => settings.random ?? 0.99)
   const answers = []
-  const server = createServer(answers).listen(0, '127.0.0.1')
+  const rooms = new Map()
+  const server = createServer(answers, rooms).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise((resolve) => server.close(resolve)))
   const endpoint = 'http://127.0.0.1:' + server.address().port + '/api'
@@ -39,9 +40,12 @@ async function game(t, count, settings = {}) {
   const host = await move(null, 'create', {
     name: 'Host',
     seconds: 60,
-    rounds: 1,
+    rounds: settings.rounds ?? 3,
     ...settings,
   })
+  // Existing single-round rooms remain supported. Seed this legacy fixture directly
+  // rather than allowing new hosts to select an obsolete duration.
+  if (settings.rounds === undefined) rooms.get(host.code).rounds = 1
   const players = [host]
   for (let i = 1; i < count; i++) {
     players.push(
@@ -999,13 +1003,15 @@ test('the host changes the game from the lobby, and between games', async (t) =>
   await move(b, 'options', { rounds: 1 }, 403)
   await move(a, 'options', { rounds: 2 }, 400)
   await move(a, 'options', { prompts: ['no'] }, 400)
-  const set = await move(a, 'options', { rounds: 1, seconds: 120, prompts: ['Older than Dave'] })
-  assert.deepEqual([set.rounds, set.seconds], [1, 120])
+  await move(a, 'options', { rounds: 1 }, 400)
+  const set = await move(a, 'options', { rounds: 3, seconds: 120, prompts: ['Older than Dave'] })
+  assert.deepEqual([set.rounds, set.seconds], [3, 120])
   const hunt = await move(a, 'start')
   assert.equal(hunt.prompt, 'Older than Dave')
   assert.equal(hunt.remaining, 132)
   await move(a, 'options', { rounds: 5 }, 403)
   await playRound(move, players)
+  for (let round = 2; round <= 3; round++) { await move(a, 'next'); await playRound(move, players) }
   const end = await move(a, 'next')
   assert.equal(end.phase, 'end')
   assert.equal((await move(a, 'options', { rounds: 5 })).rounds, 5)
@@ -1100,10 +1106,30 @@ test('existing rooms migrate the old score unit once without changing votes', ()
   assert.equal(next().players[0].score, 300)
 })
 
-test('every new room defaults to three rounds of ninety seconds unless the host chooses otherwise', () => {
+test('every new room defaults to five rounds of ninety seconds unless the host chooses otherwise', () => {
   const rooms = new Map()
   const first = play(rooms, { action: 'create', name: 'Host', key: crypto.randomUUID() })
-  const second = play(rooms, { action: 'create', name: 'Other host', key: crypto.randomUUID(), rounds: 5 })
-  assert.deepEqual([first.rounds, first.seconds], [3, 90])
-  assert.deepEqual([second.rounds, second.seconds], [5, 90])
+  const second = play(rooms, { action: 'create', name: 'Other host', key: crypto.randomUUID(), rounds: 8 })
+  assert.deepEqual([first.rounds, first.seconds], [5, 90])
+  assert.deepEqual([second.rounds, second.seconds], [8, 90])
+})
+
+test('the new room choices are 3, 5 and 8, and an eight-round game ends on round eight', async (t) => {
+  const { players, move } = await game(t, 3, { rounds: 8 })
+  const [host] = players
+  for (const rounds of [1, 2, 4, 7, 9]) await move(null, 'create', { name: 'Invalid', rounds }, 400)
+  const first = await move(host, 'start')
+  assert.equal(first.rounds, 8)
+  for (let round = 1; round <= 8; round++) {
+    const result = await playRound(move, players)
+    assert.equal(result.round, round)
+    const next = await move(host, 'next')
+    assert.equal(next.phase, round === 8 ? 'end' : 'hunt')
+  }
+})
+test('legacy one-round room may retain its setting or move to the new choices', async (t) => {
+  const { players: [host], move } = await game(t, 3)
+  assert.equal((await move(host, 'options', { rounds: 1, seconds: 90 })).rounds, 1)
+  assert.equal((await move(host, 'options', { rounds: 5 })).rounds, 5)
+  await move(host, 'options', { rounds: 1 }, 400)
 })

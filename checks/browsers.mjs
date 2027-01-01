@@ -52,7 +52,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   let keys = 0
   const key = () => `00000000-0000-4000-8000-${String(Date.now()).slice(-7)}${String(keys++).padStart(5, '0')}`
   async function makeRoom() {
-    const s = await api({ action: 'create', name: 'Host', rounds: 1, seconds: 90, key: key() })
+    const s = await api({ action: 'create', name: 'Host', rounds: 3, seconds: 90, key: key() })
     if (!s.code) throw Error(`could not create a room: ${s.status} ${s.error}`)
     const act = (action, extra = {}) => api({ action, code: s.code, token: s.token, ...extra })
     const made = { code: s.code, act, state: () => act('state'), friends: 0 }

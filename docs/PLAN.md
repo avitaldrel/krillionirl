@@ -115,7 +115,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 ### Actions
 
-- `create {name, avatar?, prompts?, rounds? 1|3|5, seconds? 60|90|120|180, solo?, key?}`: a name is enough. Three rounds of 90 seconds unless the host says otherwise
+- `create {name, avatar?, prompts?, rounds? 3|5|8, seconds? 60|90|120|180, solo?, key?}`: a name is enough. Five rounds of 90 seconds unless the host says otherwise
 - `options {rounds?, seconds?, prompts?}`: host only, in the lobby or after the last round
 - `start`: host only, with three players or more. If people leave or are removed and two remain, the game ends
 - `prompts` is an optional list of up to 30 host-written prompts, 3 to 60 characters each, trimmed, blanks and repeats dropped. `location` is gone: ignore it if an old page sends it, and leave it out of snapshots

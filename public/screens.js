@@ -220,7 +220,7 @@ const pick = (key, label, values, now) =>
 
 export const optionsPanel = ({ rounds, seconds, prompts, error }) => `<form class="screen opts" data-type="options" novalidate>
   ${head('Options', button('close', 'Back'))}
-  <div class="body"><h1 class="unseen">Options</h1>${pick('rounds', 'Rounds', [1, 3, 5], rounds)}${pick('seconds', 'Seconds to find it', [60, 90, 120, 180], seconds)}
+  <div class="body"><h1 class="unseen">Options</h1>${pick('rounds', 'Rounds', [3, 5, 8], rounds)}${pick('seconds', 'Seconds to find it', [60, 90, 120, 180], seconds)}
     <div class="fill">${problem(error)}<label>Your own prompts, one per line<textarea name="prompts" placeholder="You hid it from guests">${escape(prompts)}</textarea></label></div></div>
   <button class="big slab">Done</button></form>`
 
