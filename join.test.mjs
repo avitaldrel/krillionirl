@@ -12,15 +12,14 @@ function boot({ search = '', name = '', stuck = true, readyState = 'complete' } 
     name, URLSearchParams, Date, Number,
     location: { search, reload: () => page.reloads++ },
     localStorage: { setItem: (key, value) => page.notes.set(key, value) },
-    document: { readyState, documentElement: {}, querySelector: () => (stuck ? {} : null) },
+    document: { readyState, addEventListener: () => {}, documentElement: {}, querySelector: () => (stuck ? {} : null) },
     getComputedStyle: () => ({ getPropertyValue: () => '#000' }),
     addEventListener: (type, work) => (page.on[type] = work),
     setTimeout: (work, ms) => page.timers.push({ work, ms }),
   }
   window.window = window
   const code = readFileSync(new URL('public/boot.js', import.meta.url), 'utf8')
-  // crash.js is not part of this.
-  vm.runInNewContext(code.replace("import('/crash.js').catch(() => {})", ''), window)
+  vm.runInNewContext(code, window)
   page.wait = (ms) => page.timers.filter((t) => t.ms <= ms).forEach((t) => t.work())
   page.window = window
   return page
@@ -61,4 +60,11 @@ test('a link still leads to its room when an app adds something to it', () => {
   for (const search of ['?join=KF3', '?join=kf3&link', '?join=KF3.', '?join=KF3)', '?join=%20KF3%20', '?join=%E2%80%9CKF3%E2%80%9D', '?join=KF3%20come%20play'])
     assert.equal(linkedRoom(search), 'KF3', search)
   for (const search of ['', '?join', '?join=...']) assert.equal(linkedRoom(search), '')
+})
+
+test('what gets the page out of a hang runs before anything that can hang', () => {
+  const page = readFileSync(new URL('public/index.html', import.meta.url), 'utf8')
+  const at = page.indexOf('<script src="/boot.js"></script>')
+  assert.ok(at > 0, 'defer and async both wait for the other files')
+  assert.ok(at < page.indexOf('rel="stylesheet"') && at < page.indexOf('type="module"'))
 })

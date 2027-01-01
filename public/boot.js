@@ -5,7 +5,8 @@
 const faults = (window.krlFaults = [])
 addEventListener('error', (event) => faults.push(event))
 addEventListener('unhandledrejection', (event) => faults.push(event))
-import('/crash.js').catch(() => {})
+// It needs the page's body, which comes after this script.
+document.addEventListener('readystatechange', () => import('/crash.js').catch(() => {}), { once: true })
 
 // Lost styles are fetched again on their own, so a half-typed name stays put.
 function restyle(tries = 1) {
