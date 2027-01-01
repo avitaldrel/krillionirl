@@ -314,8 +314,10 @@ function countVotes(room, now, answers) {
   finish(room, now, answers, winners)
 }
 
-function awayTime(p) {
-  return p.awayAt == null ? p.seen + 120_000 : p.awayAt + 30_000
+// Before the first round nobody waits for anybody, and a host who switches to their
+// messages to send the invite must still be the host when they come back.
+function awayTime(p, phase) {
+  return p.awayAt == null ? p.seen + 120_000 : p.awayAt + (phase === 'lobby' ? 120_000 : 30_000)
 }
 
 export function nextDeadline(room) {
@@ -325,7 +327,7 @@ export function nextDeadline(room) {
   if (!room.ready && (room.phase === 'results' || (room.phase === 'end' && !isCrowd(room))))
     next = room.since + 60_000
   for (const p of room.players)
-    if (!p.away && p.seen != null) next = Math.min(next, awayTime(p))
+    if (!p.away && p.seen != null) next = Math.min(next, awayTime(p, room.phase))
   return Number.isFinite(next) ? next : null
 }
 
@@ -336,7 +338,7 @@ export function advance(room, now, answers = []) {
   room.version ??= 0
   for (const p of players) {
     p.seen ??= room.lastActive ?? now
-    const away = now >= awayTime(p)
+    const away = now >= awayTime(p, phase)
     if (away !== p.away) changed = true
     p.away = away
   }

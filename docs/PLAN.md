@@ -149,7 +149,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 ### Rules for presence
 
-A player is away after an `away` action older than 30 s, or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
+A player is away after an `away` action older than 30 s (120 s in the lobby, where a host often leaves the page to send the invite), or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
 
 ## Added before launch
 
