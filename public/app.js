@@ -91,6 +91,31 @@ function track(name, details) {
   if (stats) stats.track(name, details)
   else if (early.length < 20) early.push([name, details, Date.now()])
 }
+// People walk around without touching the phone, and one that locks misses the vote
+// and hands the room to somebody else. So it stays lit while they are in a room, but
+// not all night: after 15 minutes without a tap, an arrival or a new screen it may sleep.
+const lit = { lock: null, busy: false, askedAt: 0, usedAt: 0 }
+async function stayLit() {
+  const now = Date.now()
+  const want = view === 'game' && !document.hidden && now - Math.max(lit.usedAt, pressedAt) < 900000
+  if (!want) {
+    if (lit.lock) lit.lock.release().catch(() => {})
+    lit.lock = null
+    return
+  }
+  // A phone on low battery says no. Ask again now and then.
+  if (lit.lock || lit.busy || !navigator.wakeLock || now - lit.askedAt < 10000) return
+  lit.busy = true
+  lit.askedAt = now
+  try {
+    const lock = (lit.lock = await navigator.wakeLock.request('screen'))
+    // The browser takes it back whenever the page is hidden.
+    lock.addEventListener('release', () => {
+      if (lit.lock === lock) lit.lock = null
+    })
+  } catch {}
+  lit.busy = false
+}
 function buzz(pattern) {
   try {
     if (navigator.vibrate) navigator.vibrate(pattern)
@@ -502,6 +527,7 @@ function accept(s) {
   state = s
   if (s.phase === 'hunt' && s.round === 1 && moved && !s.tiebreak) saveKeepsakes([])
   if (s.phase === 'results' && moved) keepWinners(s)
+  if (moved || s.total !== before.total) lit.usedAt = Date.now()
   paint()
   inherit(before)
   if (moved || first) arrive(before)
@@ -1467,10 +1493,12 @@ function pollDelay() {
 }
 setInterval(() => {
   tick()
+  stayLit()
   if (credentials && !document.hidden && Date.now() - polledAt > pollDelay()) refresh()
 }, 250)
 const back = () => {
   wake()
+  lit.askedAt = 0
   ui.sentOff = null
   counts.wake()
   if (!document.hidden) refresh()
