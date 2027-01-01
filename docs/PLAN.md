@@ -12,8 +12,8 @@ We probably miss it at first. Each loop must move at least one number below and 
 | --- | --- | --- | --- |
 | **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | 1,095 of 1,095 on the local Cloudflare simulator, 67 of 67 in browsers, 200 of 200 on real Cloudflare | 1,000 on the real host | 1,000, every release |
 | Scan to lobby on slow 4G, slowest of 6 | 3.4 s | 4 s | 2 s |
-| Players in one room, simulated, zero lost moves | 200 | 300 | 1,000 |
-| Time from someone acting to other phones showing it | 2-8 s | under 1 s | under 0.3 s |
+| Players in one room, simulated, zero lost moves | 300 on real Cloudflare | 500 | 1,000 |
+| Time from someone acting to other phones showing it | 0.3 s calm, 0.4 s busy (2 s 95th), 300 players | under 1 s for 95 in 100 | under 0.3 s |
 | Taps from scan to playing, first visit | 1 name + 1 tap | same | same |
 | Taps from prompt to photo sent | 4 + system camera | 2 + a name | 2 + a name |
 | 200-player games a month inside the plan's limits | ~300 (43 requests a player, 11 a day, free plan) | 300 | 1,000 |
@@ -173,3 +173,4 @@ Avi first called these later ideas, then asked for them now. Experimental ones s
 | --- | --- |
 | 0 | 200 simulated players, no errors. Small games replayed in real browsers |
 | 1 | New game on real Cloudflare, free plan: 200 players, 0 errors, 0 lost moves, joins 97 ms median and 323 ms 95th, photos 1.0 s median, votes 126 ms. Three audits of every request found and fixed ties that could not be voted on, lost drafts, unnamed photos being dropped, hidden form errors and removed players getting back in |
+| 2 | Live at krillionirl.com. A whole four-phone game passes on the live site, with two people still typing at zero, one losing signal and one removed. 1,093 joining tries on the simulator, nobody lost. Seven kinds of failure forced on the test copy, all seven counted. 300 players on the test copy: 0 errors, 0 lost moves, joins 95 ms median |
