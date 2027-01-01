@@ -252,7 +252,7 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 // Before the first round every phone shows a small phone taking a picture, and then
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
-export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
+export const demo = ['cactus', 'skate', 'teddy', 'toilet'].map((name) => `/start/${name}.jpg`)
 const lesson = (late) => `<section class="screen start" style="--late:${-late.toFixed(2)}s"><ol class="steps">
   <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
   <div class="show" aria-hidden="true"><div class="stand"><i class="cat"></i><div class="phone">${demo

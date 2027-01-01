@@ -50,6 +50,7 @@ There are no accounts. Photos are deleted within an hour and rooms within a day 
 - The look is inspired by Krillion. This project is not affiliated with it and uses none of its art or text.
 - Names of real things: [WordNet 3.0](https://wordnet.princeton.edu), Copyright 2006 by Princeton University. Its license is in `words.mjs`.
 - QR codes: [uqr](https://github.com/unjs/uqr) (MIT). Font: [Departure Mono](https://departuremono.com) by Helena Zhang, under the OFL license beside it in `public/departure`. Everything people read: Atkinson Hyperlegible Next by the Braille Institute, under the OFL license in `public/atkinson`, and [Grandstander](https://github.com/Etcetera-Type-Co/Grandstander) by Etcetera Type Co, under the OFL license in `public/grandstander`.
+- The four example pictures before the first round: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, under the MIT license in `public/start`.
 - Music: [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic) and Breath by HoliznaCC0, both CC0, cut to loops.
 - Sound effects: mixed by `docs/sound/build.py` from instrument recordings in [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, and a [camera shutter](https://opengameart.org/content/camerashudder) from OpenGameArt. All CC0.
 
