@@ -137,11 +137,11 @@ export function lobby(s, link, { picked, site }) {
   const links = `${s.locked ? button('lock', 'Unlock the room') : button('share', 'Send the link')}${button('options', 'Options')}`
   if (s.total < 2)
     return screen('lobby alone', header,
-      `${qr(s, link)}<div class="side">${number(s)}<p>Scan this, or type the number at ${escape(site)}</p>
+      `${qr(s, link)}<div class="side">${number(s)}<p>Scan, or type it at ${escape(site)}</p>
         <div class="first">${faces(s, picked)}<div>${links}</div></div></div>`,
       '<footer class="wait">Waiting for friends</footer>')
   return screen('lobby', header,
-    `<div class="pair">${number(s)}${qr(s, link)}</div><div class="crowd grow">${faces(s, picked)}<div class="links">${links}</div></div>`,
+    `<div class="pair">${number(s)}${qr(s, link)}</div><div class="crowd grow">${faces(s, picked)}${s.total < 3 ? '<p class="few">Two can play. Three can vote.</p>' : ''}<div class="links">${links}</div></div>`,
     slab('start', 'Start'))
 }
 
@@ -209,9 +209,10 @@ export function hunt(s, ui) {
     return screen('hunt watch', top(s, { big: true }),
       `<div class="grow words"><h1 class="big">${list(rivals(s).map((p) => escape(p.name)))} tied</h1><p>One last photo each. Then you\u00a0vote.</p></div>${clock(s, 'left')}`)
   if (ui.photo || (ui.renaming && s.mine))
-    return `<form class="screen compose" data-type="find" novalidate>${top(s)}
+    // The prompt, not the room: it's what the name has to fit.
+    return `<form class="screen compose" data-type="find" novalidate><header>${fit(s.prompt)}${clock(s)}${menu}</header>
       <div class="body wide"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div>
-        <div class="named"><h1 class="unseen">Name your photo</h1><div><label for="object">What is it?</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
+        <div class="named"><div><label for="object">What is it?</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
           <input id="object" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" value="${escape(ui.objectName)}"></div></div>
       <button class="big slab">${s.mine ? 'Save' : 'Send'}</button></form>`
   if (s.mine)
@@ -219,7 +220,7 @@ export function hunt(s, ui) {
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
         <div>${button('rename', 'Change it')}</div>${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div>`)
   return screen('hunt', top(s, { big: true }),
-    `<div class="grow words">${s.tiebreak ? '<p class="note">You tied. Best photo wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule('Photograph a real thing that fits. Most niche wins.') : ''}</div>${clock(s, 'left')}`,
+    `<div class="grow words">${s.tiebreak ? '<p class="note">Sudden death. Most niche wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule('Photograph a real thing that fits. Most niche wins.') : ''}</div>${clock(s, 'left')}`,
     slab('camera', 'Open camera'))
 }
 
@@ -246,7 +247,7 @@ export function vote(s, ui) {
         <div>${button('shut', 'Back')}${isHost(s) && !found.mine ? button('kick', 'Remove', 'text', `data-target="${found.id}" aria-label="Remove this photo and its player"`) : ''}</div></div></div>`,
       s.canVote === false || found.mine ? '' : button('vote', 'Vote for this', 'big slab pink', `data-target="${found.id}"`))
   const n = entries.length
-  const note = s.canVote === false ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : 'Tap the most niche'
+  const note = s.canVote === false ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : entries.length < 2 ? 'Tap it. It’s this or nothing' : 'Tap the most niche'
   return screen('voting', top(s),
     `<div class="ballot ${n === 3 ? 'three' : ''}">${fit(s.prompt)}<p>${note}</p></div>
     <div class="gallery grow n${n < 7 ? n : 'many'}">${entries
@@ -278,14 +279,30 @@ const leaders = (s) => {
   const best = Math.max(...here.map((p) => p.score))
   return here.filter((p) => p.score === best)
 }
-const nextLabel = (s) =>
-  s.round < s.rounds ? `Start round ${s.round + 1}` : (s.tied || []).length || leaders(s).length < 2 ? 'Who won the game?' : 'Sudden death'
+// The host's button, and what everyone else reads about it.
+const nextUp = (s) =>
+  s.round < s.rounds
+    ? [`Start round ${s.round + 1}`, `starts round ${s.round + 1}`]
+    : (s.tied || []).length || leaders(s).length < 2
+    ? ['See who won', 'shows who won']
+    : ['Sudden death', 'starts sudden death']
 const onward = (s, label, wait) =>
   s.canNext ? slab('next', label) : `<footer class="wait">${hostName(s)} ${wait}</footer>`
 
+// Why they won. Two players have nobody to vote, so the game compares the names.
+function reason(s, winners) {
+  const [one] = winners
+  const object = `<span class="name">${objectOf(one)}</span>`
+  if (one.votes === 0) return 'Nobody voted'
+  if (one.votes === null || one.votes === undefined)
+    return winners.length > 1 ? 'The game can’t choose' : `${object}, ${s.submits < 2 ? 'the only photo' : 'picked by the game'}`
+  const score = plural(one.votes, 'vote')
+  return winners.length > 3 ? `${winners.length} tied, ${score} each` : winners.length > 1 ? `Tied, ${score} each` : `${object}, ${score}`
+}
+
 export function results(s, { step = 2 } = {}) {
   const winners = winnersOf(s)
-  const foot = onward(s, nextLabel(s), s.round < s.rounds ? `starts round ${s.round + 1}` : 'shows who won')
+  const foot = onward(s, ...nextUp(s))
   const table = `<ol class="table">${order(s, s.players)
     .map((p) => {
       const e = s.entries.find((e) => e.playerId === p.id)
@@ -294,11 +311,9 @@ export function results(s, { step = 2 } = {}) {
     .join('')}</ol>`
   if (!winners.length)
     return screen('none', top(s), `<h1 class="big">${s.entries.length ? 'Nobody voted' : 'Nobody found one'}</h1>${table}`, foot)
-  const [one] = winners
-  const score = one.votes === null || one.votes === undefined ? plural(one.points, 'point') : plural(one.votes, 'vote')
   const names = winners.length > 3 ? 'Nobody agrees' : list(winners.map((e) => e.name))
   return reveal('', step, s.prompt, winners.slice(0, 6).map((e) => `<img src="${escape(e.src)}" alt="${objectOf(e)}">`).join(''),
-    `${fit(names, 'name')}<p>${winners.length > 3 ? `${winners.length} tied, ${score} each` : winners.length > 1 ? `Tied, ${score} each` : `<span class="name">${objectOf(one)}</span>, ${score}`}</p>`,
+    `${fit(names, 'name')}<p>${reason(s, winners)}</p>`,
     s, table, foot)
 }
 

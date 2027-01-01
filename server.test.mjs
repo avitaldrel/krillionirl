@@ -570,6 +570,18 @@ test('pairs always use rarity and can continue after a minute on each screen', a
   assert.equal((await move(b, 'next')).phase, 'hunt')
 })
 
+test('nobody wins a round that nobody voted in', async (t) => {
+  const { players, move, elapse } = await game(t, 3)
+  const [a] = players
+  await move(a, 'start')
+  for (const p of players) await move(p, 'submit', { photo, object: 'mug' })
+  elapse(300)
+  const s = await move(a, 'state')
+  assert.equal(s.phase, 'results')
+  assert.ok(s.entries.every((e) => !e.winner && e.points === 0))
+  assert.ok(s.players.every((p) => p.score === 0))
+})
+
 test('one set of plain prompts with a letter now and then, and none repeats before all are used', () => {
   const all = [...prompts, ...letters]
   assert.ok(prompts.length >= 40)

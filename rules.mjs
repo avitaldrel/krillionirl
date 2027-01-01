@@ -284,6 +284,8 @@ function countVotes(room, now, answers) {
     e.votes = count(e)
     e.points = e.votes
   }
+  // Without a single vote nobody wins the round. Sudden death has to end somehow.
+  if (!votes.size && !room.finalists) return finish(room, now, answers, [])
   const winners = highest(entries, count)
   if (winners.length > 1 && players.length >= 3 && !room.finalists) {
     const tied = new Set(winners.map((e) => e.playerId))

@@ -559,7 +559,7 @@ function arrive(before) {
   countScene(s, before)
   if (s.phase === 'hunt') {
     if (before) play(s.tiebreak ? 'tie' : 'start')
-    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt}. ${s.remaining} seconds.`)
+    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${s.remaining} seconds.`)
   } else if (s.phase === 'vote') {
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
     say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)

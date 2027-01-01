@@ -157,7 +157,7 @@ Avi first called these later ideas, then asked for them now. Sound and anonymous
 
 - [x] Switches for sound and anonymous stats.
 - [x] Half-written names always count, including when editing something already sent.
-- [ ] Deep analytics with PostHog (project 861216, free plan, IP addresses discarded, sent only from krillionirl.com): where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
+- [x] Deep analytics with PostHog (project 861216, free plan, IP addresses discarded, sent only from krillionirl.com): where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
 - [x] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
 - [x] Requests that time out: show the player what is happening and count how often it happens. This is on top of the retry rules and the failure counter.
 
@@ -177,3 +177,4 @@ Avi first called these later ideas, then asked for them now. Sound and anonymous
 | 1 | New game on real Cloudflare, free plan: 200 players, 0 errors, 0 lost moves, joins 97 ms median and 323 ms 95th, photos 1.0 s median, votes 126 ms. Three audits of every request found and fixed ties that could not be voted on, lost drafts, unnamed photos being dropped, hidden form errors and removed players getting back in |
 | 2 | Live at krillionirl.com. A whole four-phone game passes on the live site, with two people still typing at zero, one losing signal and one removed. 1,093 joining tries on the simulator, nobody lost. Seven kinds of failure forced on the test copy, all seven counted. 300 players on the test copy: 0 errors, 0 lost moves, joins 95 ms median |
 | 3 | The redesign and the new prompts are live, released by Cloudflare from a push to `main`. The test site caught the lobby options failing on Cloudflare only, fixed before release. 63 tests, 1,031 joining tries and 67 browser journeys with nobody lost, and a whole four-phone game on the live site |
+| 4 | Design rounds 3 to 5 are live (docs/DESIGN.md). Anonymous stats seen arriving in PostHog. A lost stylesheet is fetched again without touching a half-typed name. A round nobody votes in has no winner |

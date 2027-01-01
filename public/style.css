@@ -224,6 +224,12 @@ header .clock {
 header .text {
   padding-right: var(--right);
 }
+.compose > header h1 {
+  flex: 1;
+  height: 40px;
+  justify-items: start;
+  text-align: left;
+}
 .wait {
   padding: 14px var(--side) 26px;
   font-size: 20px;
@@ -310,7 +316,7 @@ header .text {
   display: block;
 }
 .home img {
-  object-position: 50% 25%;
+  object-position: 50% 72%;
 }
 .home .grow {
   background: #b7ab8b;
@@ -469,6 +475,10 @@ h1.number {
 }
 .alone p {
   padding: 16px var(--side) 12px;
+  font-size: 20px;
+}
+.few {
+  padding: 0 var(--side) 4px;
   font-size: 20px;
 }
 .first {
@@ -1100,6 +1110,13 @@ textarea {
   background: var(--deep);
   font-size: 20px;
   resize: none;
+}
+
+/* Safari's bars leave an iPhone too short for a host's first screen. */
+@media (max-height: 760px) and (orientation: portrait) {
+  .alone .body { gap: 4px; }
+  .alone .qr { width: 34vh; min-height: 34vh; }
+  .alone .number { font-size: 16vh; }
 }
 
 /* Small phones */
