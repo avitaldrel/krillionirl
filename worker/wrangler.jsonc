@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "krillionirl",
+  "main": "index.mjs",
+  "routes": [{ "pattern": "krillionirl.com", "custom_domain": true }],
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "version_metadata": { "binding": "VERSION" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "LIMITS", "class_name": "Limit" },
+      { "name": "TICKETS", "class_name": "Ticket" },
+      { "name": "ANSWERS", "class_name": "Answers" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room", "Limit", "Ticket", "Answers"] }
+  ]
+}

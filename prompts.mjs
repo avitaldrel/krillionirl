@@ -1,7 +1,7 @@
 // A prompt is one plain constraint. The player's choice supplies the joke.
 const decks = {
   anywhere: [
-    'Not made in China',
+    'Worth less than shipping',
     'Has more than ten holes',
     'Does only one job',
     'Holds only one thing',
@@ -10,10 +10,10 @@ const decks = {
     'Thinner than a credit card',
     'Made of rubber',
     'Entirely metal',
-    'Comes from an animal',
+    'Outlasted its warranty',
     'Made from a plant',
     'Imitates another material',
-    'Magnetic',
+    'Hard to explain',
     'See-through',
     'Adjustable',
     'Can be folded',
@@ -21,22 +21,22 @@ const decks = {
     'Has a hinge',
     'Has teeth',
     'Has a face on it',
-    'Has a serial number',
+    'Nobody knows the price',
     'Has a warning on it',
     'Has a year on it',
     'Has two languages on it',
     'Brand nobody has heard of',
     'Most people can’t name it',
-    'Five-letter name',
-    'Three-word name',
-    'Double letter in its name',
+    'Requires a subscription',
+    'Costs extra in black',
+    'Cheaper to replace',
     'Measures something',
     'Keeps something closed',
     'Protects something else',
     'Makes a noise',
     'Runs on batteries',
     'Your phone replaced it',
-    'Invented before electricity',
+    'Older than the internet',
     'Didn’t exist in 1990',
     'Looks expensive but isn’t',
     'Badly designed',
@@ -59,10 +59,32 @@ const decks = {
     'Not where it belongs',
     'From a hotel or restaurant',
     'You own too many',
-    'Used for a hobby',
+    'For a hobby you quit',
     'Hasn’t moved in a year',
     'Too sentimental to sell',
     'Kept just in case',
+    'Borrowed and never returned',
+    'Nobody admits owning it',
+    'Only guests use it',
+    'Not worth fixing',
+    'Survived a move',
+    'A gift you hated',
+    'Bought during lockdown',
+    'Too good to use',
+    'Has a permanent stain',
+    'Belongs to a former roommate',
+    'You hide it from guests',
+    'Held together with tape',
+    'Part of an unfinished project',
+    'Still has the price tag',
+    'You forgot you owned it',
+    'More expensive than it looks',
+    'Bought after midnight',
+    'Saved from the trash',
+    'You bought the wrong size',
+    'Never used as intended',
+    'You have a better one',
+    'Only works sometimes',
   ],
   store: [
     'Costs over $50',
@@ -85,6 +107,28 @@ const decks = {
     'Solves a tiny problem',
     'Terrible gift',
     'You’d never buy it',
+    'Cheaper in bulk',
+    'Looks like another brand',
+    'Costs more than lunch',
+    'Sold in an odd quantity',
+    'Claims to save time',
+    'Unnecessary luxury',
+    'Advertised as natural',
+    'Needs another purchase',
+    'Sold by weight',
+    'Unnecessarily large',
+    'A gift for coworkers',
+    'Worth buying secondhand',
+    'Looks hard to clean',
+    'Has a celebrity endorsement',
+    'New and improved',
+    'Nobody buys just one',
+    'Worst possible flavor',
+    'Looks like a return',
+    'Too cheap to trust',
+    'Too many color options',
+    'Trying to look expensive',
+    'Pointlessly scented',
   ],
   school: [
     'Older than you',
@@ -107,15 +151,35 @@ const decks = {
     'Has a sticker on it',
     'Stores information',
     'Has wheels',
+    'Still has last year’s date',
+    'Banned in some classrooms',
+    'Nobody reads it',
+    'Still waiting for repairs',
+    'A rule everyone ignores',
+    'Only used during exams',
+    'Missing its label',
+    'Left behind after class',
+    'Required on the supply list',
+    'Always running out',
+    'Nobody wants this seat',
+    'Replaced by a website',
+    'Bought with fundraiser money',
+    'Only seniors can use it',
+    'Makes the worst noise',
+    'Held up by tape',
+    'From a canceled event',
+    'Hard to carry home',
+    'Someone tried to erase it',
+    'Costs extra to replace',
+    'Older than the teacher',
+    'Made by a student',
   ],
 }
 
 // Initials shared by many ordinary object names. The server parses this form.
-const letterDeck = [
-  ...Array.from('ABCDFGHKLMNPRSTW', (letter) => `Starts with ${letter}`),
-]
+const letterDeck = Array.from('ABCDFGHKLMNPRSTW', (letter) => `Starts with ${letter}`)
 
-const LETTER_CHANCE = 1 / 3
+const LETTER_CHANCE = 0.1
 
 function draw(items) {
   return items[Math.floor(Math.random() * items.length)]
@@ -123,31 +187,16 @@ function draw(items) {
 
 export function pickPrompt(location, used = []) {
   const place = Object.hasOwn(decks, location) ? location : 'anywhere'
-  const history = [...(used ?? [])]
+  // Pick the kind first. Running out of attributes shouldn't force letters.
+  const history = used ?? []
+  const local = place === 'store' || (place !== 'anywhere' && Math.random() < 0.5)
+  const deck = Math.random() < LETTER_CHANCE
+    ? letterDeck
+    : local ? decks[place] : decks.anywhere
   const seen = new Set(history)
-  const fresh = (items) => items.filter((item) => !seen.has(item))
-
-  const letters = fresh(letterDeck)
-  const own = place === 'anywhere' ? [] : fresh(decks[place])
-  const shared = fresh(decks.anywhere)
-  // Give the location's smaller deck an even chance against the shared one.
-  const local = own.length > 0 && (shared.length === 0 || Math.random() < 0.5)
-  const attributes = local ? own : shared
-
-  const [first, second] =
-    Math.random() < LETTER_CHANCE
-      ? [letters, attributes]
-      : [attributes, letters]
-  const prompt = draw(first) ?? draw(second)
-  if (prompt) return prompt
-
-  // Everything has been used, so reuse the least recent valid prompt.
-  const pool = [
-    ...letterDeck,
-    ...decks.anywhere,
-    ...(place === 'anywhere' ? [] : decks[place]),
-  ]
-  return pool.reduce((oldest, item) =>
+  const fresh = deck.filter((item) => !seen.has(item))
+  if (fresh.length) return draw(fresh)
+  return deck.reduce((oldest, item) =>
     history.lastIndexOf(item) < history.lastIndexOf(oldest) ? item : oldest
   )
 }

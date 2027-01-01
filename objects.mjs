@@ -224,7 +224,7 @@ function lookup(phrase) {
     const ending = words.slice(start)
     const last = ending.pop()
     const stem = ending.join('')
-    for (const form of singulars(irregular[last] ?? last)) {
+    for (const form of singulars(Object.hasOwn(irregular, last) ? irregular[last] : last)) {
       const score = scores.get(stem + form)
       if (score) return score
     }

@@ -1,0 +1,11 @@
+{
+  "name": "krillionirl-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8793",
+    "test": "node --test *.test.mjs",
+    "load": "node load.mjs"
+  },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

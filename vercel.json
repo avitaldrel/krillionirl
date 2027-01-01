@@ -3,7 +3,10 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "regions": ["iad1"],
-  "rewrites": [{ "source": "/api", "destination": "/api/game" }],
+  "rewrites": [
+    { "source": "/api", "destination": "/api/game" },
+    { "source": "/p/:id", "destination": "/api/photo?id=:id" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

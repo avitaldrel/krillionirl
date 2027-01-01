@@ -1,0 +1,502 @@
+// Every screen as plain HTML. Nothing here keeps state or touches the page.
+
+// app.js fills this in once the drawings load, so a slow file never blocks a game.
+export const art = { creature: null }
+
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+export const escape = (value) => String(value).replace(/[&<>"]/g, (c) => entities[c])
+
+const places = { anywhere: 'Anywhere', home: 'Home', store: 'Store', school: 'School' }
+const judges = { mix: 'Mix', niche: 'Niche', funny: 'Funny', weird: 'Weird' }
+const wins = { niche: 'Most niche', funny: 'Funniest', weird: 'Weirdest' }
+const tiers = { 10: 'Common', 40: 'Uncommon', 70: 'Rare', 100: 'One of a kind' }
+
+const svg = (d, size = 24) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+const icons = {
+  qr: svg(
+    '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3M21 14v7h-7"/>',
+    20
+  ),
+  sound: svg('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>'),
+  muted: svg('<path d="M4 9v6h4l5 4V5L8 9zM17 9.500l5 5M22 9.500l-5 5"/>'),
+  camera: svg('<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>', 44),
+  check: svg('<path d="m5 13 4.500 4.500L19 7"/>', 18),
+}
+
+export const button = (action, label, cls = '', attrs = '') =>
+  `<button type="button" class="${cls}" data-do="${action}" ${attrs}>${label}</button>`
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const list = (names) =>
+  names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+// Big lettering that app.js shrinks until it fits its box.
+const fit = (tag, cls, text, height, attrs = '') =>
+  `<${tag} class="display ${cls}" data-fit="${height}" ${attrs}>${escape(text)}</${tag}>`
+
+export function face(p, cls = '') {
+  const kind = /^creature:(\d+)$/.exec(p.avatar ?? '')
+  const inside = kind && art.creature
+    ? art.creature(Number(kind[1]))
+    : p.avatar && !kind
+    ? `<img src="${escape(p.avatar)}" alt="">`
+    : escape([...(p.name || '?')][0].toUpperCase())
+  return `<span class="face ${cls}" aria-hidden="true">${inside}</span>`
+}
+
+const isHost = (s) => s.me === s.host
+const byId = (s, id) => s.players.find((p) => p.id === id)
+const hostName = (s) => escape(byId(s, s.host)?.name ?? 'the host')
+const waitFor = (s, what) => `<p class="wait">Waiting for <b>${hostName(s)}</b> to ${what}</p>`
+const byScore = (s) => [...s.players].sort((a, b) => b.score - a.score)
+const judgeTag = (s) =>
+  `<span class="judge">${s.solo || s.total < 3 ? 'Rarest' : wins[s.judge] ?? wins.niche} wins</span>`
+const dock = (html) => (html ? `<div class="dock">${html}</div>` : '')
+
+/* Before a game */
+
+export function header(s, muted) {
+  const sound = button(
+    'sound',
+    muted ? icons.muted : icons.sound,
+    'icon',
+    `aria-label="Sound" aria-pressed="${!muted}"`
+  )
+  if (!s)
+    return `<div class="brand"><img src="/icon.svg" alt="" width="30" height="30">KrillionIRL</div>
+      <nav>${sound}${button('help', 'How to play', 'plain')}</nav>`
+  return `${
+    s.solo
+      ? '<strong class="room">Solo</strong>'
+      : button('room', `${icons.qr}<b>${s.code}</b>`, 'room', `aria-label="Room ${s.code}. Show the QR code"`)
+  }<nav>${button('help', '?', 'icon', 'aria-label="How to play"')}${sound}${button('leave', 'Leave', 'plain')}</nav>`
+}
+
+export function home(saved) {
+  const example = [
+    ['Door', 0],
+    ['Laptop', 100],
+    ['Toilet seat', 200],
+    ['Waffle iron', 500],
+  ]
+  return `<section class="home">
+    <div class="pitch"><h1 class="display">The strangest thing in the room wins</h1>
+      <p>Get a prompt. Photograph a real object near you. Everyone votes.</p></div>
+    <figure class="drop"><figcaption><span>The prompt</span><b class="display">Has a hinge</b></figcaption>
+      <ol>${example.map(([name, m]) => `<li><span>${name}</span><b>${m} m</b></li>`).join('')}</ol></figure>
+    <div class="start">${
+      saved.code && Date.now() - saved.at < 3600_000
+        ? button('return', `Return to game ${escape(saved.code)}`, 'primary') +
+          button('create', 'Host a game')
+        : button('create', 'Host a game', 'primary')
+    }${button('join', 'Join a game')}${button('solo', 'Play solo', 'plain')}</div>
+  </section>`
+}
+
+function options(choices, key, label, values) {
+  return `<fieldset><legend>${label}</legend><div class="segments">${Object.entries(values)
+    .map(([value, title]) =>
+      button('pick', title, '', `data-key="${key}" data-value="${value}" aria-pressed="${String(choices[key]) === value}"`)
+    )
+    .join('')}</div></fieldset>`
+}
+
+export function faces(avatar) {
+  const selfie = /^data:/.test(avatar ?? '')
+  return `<h3 class="display">Your picture</h3><div class="faces" role="group" aria-label="Your picture">${Array.from({ length: 12 }, (_, n) =>
+    button(
+      'avatar',
+      face({ avatar: 'creature:' + n }),
+      'bare',
+      `data-value="creature:${n}" aria-label="Creature ${n + 1}" aria-pressed="${avatar === 'creature:' + n}"`
+    )
+  ).join('')}</div>${button(
+    'selfie',
+    selfie ? `${face({ avatar })}Retake selfie` : 'Use a selfie instead',
+    'selfie'
+  )}`
+}
+
+const back = button('home', '←', 'icon', 'aria-label="Back"')
+const nickname = (name) =>
+  `<label>Your nickname<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`
+const problem = (text) => `<p class="problem" role="alert">${text ? escape(text) : ''}</p>`
+
+// One field and one button at a time. The picture comes later, in the lobby.
+export function join({ code, name, error }) {
+  return `<form class="panel join" data-type="${code ? 'join' : 'code'}" novalidate>
+    <div class="title">${back}<h2 class="display">${code ? `Join ${escape(code)}` : 'Join a game'}</h2></div>
+    ${
+      code
+        ? nickname(name)
+        : `<label>Code on the host’s screen<input name="code" maxlength="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="000"></label>`
+    }
+    ${problem(error)}
+    <button class="primary">${code ? 'Join' : 'Next'}</button>
+  </form>`
+}
+
+// Shown until the room answers. It never gives up on its own.
+export function entering({ code, slow, error }) {
+  return `<section class="panel entering"><p class="label">${code ? 'Joining' : 'Opening your room'}</p>
+    ${code ? `<div class="code display">${escape(code)}</div>` : ''}
+    <div class="ping" aria-hidden="true"></div>
+    <h2 class="display">${error ? 'Hold on' : slow ? 'Reconnecting' : 'Going down'}</h2>
+    <p>${error ? `${escape(error)} This page keeps trying for you.` : slow ? 'The connection is slow. Your place is saved and this page keeps trying, so leave it open.' : ''}</p>
+    ${slow || error ? button('home', code ? 'Use a different code' : 'Cancel', 'plain') : ''}</section>`
+}
+
+export function setup({ type, choices, name, error }) {
+  const solo = type === 'solo'
+  return `<form class="panel setup" data-type="${type}" novalidate>
+    <div class="title">${back}<h2 class="display">${solo ? 'Solo hunt' : 'Host a game'}</h2></div>
+    ${solo ? '' : nickname(name)}
+    ${options(choices, 'location', 'Where are you?', places)}
+    ${options(choices, 'rounds', 'Rounds', { 1: '1', 3: '3', 5: '5' })}
+    ${options(choices, 'seconds', 'Time to find it', { 60: '60 s', 90: '90 s', 120: '2 min', 180: '3 min' })}
+    ${solo ? '' : options(choices, 'judge', 'What wins the vote?', judges)}
+    ${problem(error)}
+    ${dock(`<button class="primary">${solo ? 'Start hunt' : 'Create room'}</button>`)}
+  </form>`
+}
+
+/* How to play: one worked example instead of an explanation */
+
+const door = '<path d="M6 21V3h12v18M4 21h16M14.500 12v.500"/>'
+const waffle = '<circle cx="10" cy="12" r="8"/><path d="M18 12h5M7 4.800v14.400M13 4.800v14.400M2.800 9h14.400M2.800 15h14.400"/>'
+
+export function howTo(s) {
+  const rarity = s && (s.solo || s.total < 3)
+  return `<ol class="how">
+    <li><div class="shot card"><b class="display">Has a hinge</b></div>
+      <p><b>Get a prompt</b></p></li>
+    <li><div class="shot finder">${svg(waffle, 58)}</div>
+      <p><b>Photograph a real object that fits</b>A waffle iron. Nobody else will have one.</p></li>
+    <li><div class="shot sink"><span>${svg(door, 26)}<i>${rarity ? '10 m' : '0'}</i></span><span>${svg(waffle, 30)}<i>${
+      rarity ? '100 m' : '300 m'
+    }</i></span></div>
+      <p>${
+        rarity
+          ? '<b>Rarer sinks deeper</b>A door is 10 m. A waffle iron is 100. Deepest wins.'
+          : '<b>Everyone votes</b>Each vote sinks you 100 m. Deepest wins.'
+      }</p></li>
+  </ol>`
+}
+
+export const help = (s) => `<h3 class="display">How to play</h3>${howTo(s)}
+  <p>Each round says what wins: the most niche, the funniest or the weirdest.${
+    s ? '' : ' With one or two players, the rarest object wins instead.'
+  }</p>
+  <p>Photograph objects, not people, and only where it’s allowed. Everyone in the room sees your photo.</p>`
+
+/* Lobby */
+
+const qr = (s, link) =>
+  `<div class="qr" role="img" aria-label="QR code to join game ${s.code}">${link.code === s.code ? link.svg : ''}</div>`
+
+function inviteButtons(s, canShare) {
+  return `<div class="invite">${canShare ? button('share', 'Invite') : ''}${button('copy', 'Copy link')}${
+    isHost(s) ? button('lock', s.locked ? 'Unlock room' : 'Lock room') : ''
+  }</div>${s.locked ? '<p class="hint">Locked. Nobody new can join.</p>' : ''}`
+}
+
+function crew(s) {
+  return `<ul class="crew">${s.players
+    .map(
+      (p) => `<li class="${p.away ? 'away' : ''}" data-k="${p.id}">${face(p)}<span><b>${escape(p.name)}</b>${
+        [p.id === s.me && 'you', p.id === s.host && 'host', p.away && 'away'].filter(Boolean).join(', ')
+      }</span>${
+        isHost(s) && p.id !== s.me
+          ? button('kick', '✕', 'icon', `data-target="${p.id}" aria-label="Remove ${escape(p.name)}"`)
+          : ''
+      }</li>`
+    )
+    .join('')}</ul>${
+    s.total > s.players.length ? `<p class="hint">and ${s.total - s.players.length} more</p>` : ''
+  }`
+}
+
+export const room = (s, link, canShare) => `<div class="ticket"><div class="code display">${s.code}</div>${qr(s, link)}
+  ${inviteButtons(s, canShare)}</div>${isHost(s) ? `<h3>${plural(s.total, 'player')}</h3>${crew(s)}` : ''}`
+
+export function lobby(s, link, canShare) {
+  const host = isHost(s),
+    short = !s.solo && s.total < 2
+  const settings = [
+    places[s.location],
+    plural(s.rounds, 'round'),
+    s.seconds + ' s',
+    s.solo ? '' : { ...wins, mix: 'Mixed judges' }[s.judgeMode],
+  ]
+  return `<section class="lobby ${host ? 'hosting' : ''}">
+    <aside class="ticket"><h2 class="label">Join at ${escape(globalThis.location?.host ?? '')}</h2>
+      <div class="code display">${s.code}</div>${qr(s, link)}${inviteButtons(s, canShare)}</aside>
+    <div class="stack">
+      ${host ? '' : `<div class="hello">${button('picture', face(byId(s, s.me), 'big'), 'bare', 'aria-label="Change your picture"')}<div><h2 class="display">You’re in</h2>${waitFor(s, 'start')}</div></div>${howTo(s)}`}
+      <div><div class="between"><h3>${plural(s.total, 'player')}</h3>${button('picture', 'Change my picture', 'plain')}</div>${crew(s)}</div>
+      <p class="hint">${settings.filter(Boolean).join(' · ')}</p>
+      ${host ? `<h3>How to play</h3>${howTo({ ...s, total: Math.max(3, s.total) })}` : ''}
+    </div>
+    ${host ? dock(button('start', short ? 'Waiting for friends' : 'Start the hunt', 'primary', short ? 'disabled' : '')) : ''}
+  </section>`
+}
+
+/* Hunt */
+
+const clock = (s) => `<strong id="clock" class="display" role="timer">${s.remaining}</strong>`
+const rivals = (s) => {
+  const best = Math.max(...s.players.map((p) => p.score))
+  return s.players.filter((p) => p.score === best)
+}
+
+function progress(s, done, count, verb) {
+  const missing = s.players.filter((p) => !p[done] && !p.away)
+  const names = missing.map((p) => (p.id === s.me ? 'you' : escape(p.name)))
+  return `<div class="progress"><p><b>${count} of ${s.total}</b> ${verb}${
+    !s.crowd && !s.tiebreak && names.length && names.length < 4 ? `. Waiting for ${list(names)}` : ''
+  }</p>${
+    s.crowd || s.tiebreak
+      ? ''
+      : `<div class="heads">${s.players
+          .map((p) => `<span class="${p[done] ? 'done' : ''} ${p.away ? 'away' : ''}">${face(p)}${p[done] ? icons.check : ''}</span>`)
+          .join('')}</div>`
+  }</div>`
+}
+
+const nameField = (value) =>
+  `<label>What is it?<input id="object" maxlength="60" required autocomplete="off" enterkeyhint="send" value="${escape(value)}"></label>`
+
+export function hunt(s, ui) {
+  const composing = Boolean(ui.photo),
+    renaming = ui.renaming && s.mine,
+    sent = s.mine && !composing && !renaming
+  const small = composing || renaming || sent
+  const top = `<div class="status"><div>${
+    s.tiebreak
+      ? '<span class="judge">Sudden death</span>'
+      : `${s.solo ? '' : judgeTag(s)}<span class="round">Round ${s.round} of ${s.rounds}</span>`
+  }</div>${clock(s)}</div>`
+  const prompt = fit('h2', small ? 'prompt small' : 'prompt', s.prompt, small ? 8 : 44)
+  let body
+  if (s.canHunt === false) {
+    body = `<p class="versus">${list(rivals(s).map((p) => `<b>${escape(p.name)}</b>`))} tied for first. One last find decides it.</p>
+      <p class="wait">You vote next.</p>`
+  } else if (sent) {
+    body = `<div class="in"><h3 class="display">${icons.check}You’re in</h3>
+        <figure class="find"><img src="${escape(s.mine.src)}" alt="Your find"><figcaption>${escape(s.mine.object)}</figcaption></figure>
+        <div class="row">${button('camera', 'Edit photo')}${button('rename', 'Edit name')}</div></div>`
+  } else if (small) {
+    body = `<form class="compose" data-type="find">
+        <img src="${escape(composing ? ui.photo : s.mine.src)}" alt="Your find">
+        ${nameField(ui.objectName)}
+        <button class="primary">${s.mine ? 'Save' : 'Send it'}</button>
+        ${
+          composing
+            ? button('camera', 'Retake', 'plain')
+            : ''
+        }${s.mine ? button('keep', 'Keep what I sent', 'plain') : ''}</form>`
+  } else {
+    body = button('camera', `${icons.camera}<span>Open camera</span>`, 'primary shutter')
+  }
+  return `<section class="panel hunt ${small ? '' : 'hero'} ${s.tiebreak ? 'sudden' : ''}">${top}
+    ${s.tiebreak && s.canHunt !== false && !small ? `<p class="versus">You tied for first. Best find takes the game.</p>` : ''}
+    ${prompt}${body}
+    ${s.solo ? '' : composing || renaming ? '' : progress(s, 'submitted', s.submits, 'in')}
+    ${isHost(s) && !s.tiebreak && !s.submits && !composing ? button('swap', 'Swap prompt', 'plain swap') : ''}</section>`
+}
+
+/* Vote */
+
+export function vote(s, ui) {
+  const me = byId(s, s.me)
+  const open = !me.voted && s.canVote !== false
+  const entries = [...s.entries].sort((a, b) => Number(a.mine) - Number(b.mine))
+  const note = s.canVote === false
+    ? 'You’re in the tie, so the others decide.'
+    : me.voted
+    ? 'Your vote is in.'
+    : s.tiebreak
+    ? 'Vote again. Only the tied photos count.'
+    : ''
+  return `<section class="panel wide ${s.tiebreak ? 'sudden' : ''}">
+    <div class="status"><div><span class="judge">${s.tiebreak ? 'It’s a tie' : wins[s.judge] + ' wins'}</span>${
+    s.tiebreak ? `<span class="round">${wins[s.judge]} wins</span>` : ''
+  }</div>${clock(s)}</div>
+    ${fit('h2', 'prompt ballot', s.prompt, 20)}
+    ${note ? `<p class="versus">${note}</p>` : ''}
+    <div class="gallery ${entries.length > 4 ? 'many' : ''}">${entries
+      .map((e) => {
+        const object = escape(e.object),
+          mine = ui.votedFor === e.id
+        return `<article class="entry ${mine ? 'chosen' : ''}" data-k="${e.id}">${button(
+          'zoom',
+          `<img src="${escape(e.src)}" alt="Enlarge photo of ${object}">`,
+          'zoom',
+          `data-target="${e.id}"`
+        )}<div class="plate"><b>${object}</b>${
+          e.mine
+            ? '<i>Yours</i>'
+            : open
+            ? button('vote', 'Vote', 'pink', `data-target="${e.id}" aria-label="Vote for ${object}"`)
+            : mine
+            ? '<i>Your vote</i>'
+            : ''
+        }</div></article>`
+      })
+      .join('')}</div>
+    ${progress(s, 'voted', s.votes, 'voted')}</section>`
+}
+
+/* Results */
+
+const score = (s, e) =>
+  e.votes === null || e.votes === undefined
+    ? `${tiers[e.points] ?? ''} · ${e.points} m`
+    : `${plural(e.votes, 'vote')} · ${e.points} m`
+
+const save = (src, object) =>
+  button('save', 'Save photo', '', `data-src="${escape(src)}" data-name="${escape(object)}"`)
+
+export const nextLabel = (s) =>
+  s.solo || s.round < s.rounds ? (s.round < s.rounds ? 'Next round' : 'See your depth') : 'Who won the game?'
+
+function onward(s) {
+  return s.canNext
+    ? button('next', nextLabel(s), 'primary')
+    : waitFor(s, s.round < s.rounds ? `start round ${s.round + 1}` : 'reveal the champion')
+}
+
+export function results(s) {
+  const winners = s.entries.filter((e) => e.winner)
+  const rest = s.entries.filter((e) => !e.winner).sort((a, b) => b.points - a.points)
+  // The last round goes straight to the champion, which is the better reveal.
+  const board = !s.solo && s.round < s.rounds
+  const title = !s.entries.length
+    ? 'Nobody found one'
+    : !winners.length
+    ? 'No votes. Nobody sinks.'
+    : s.solo
+    ? tiers[winners[0].points] ?? 'Found'
+    : list(winners.map((e) => e.name))
+  const what = s.solo || s.total < 3 ? 'Rarest' : wins[s.judge]
+  const faceOf = (e) => face(byId(s, e.playerId) ?? { name: e.name })
+  const top = winners.length
+    ? `<div class="winner ${winners.length > 1 ? 'tied' : ''}"><div class="photos">${winners
+        .map((e) => button('zoom', `<img src="${escape(e.src)}" alt="Enlarge photo of ${escape(e.object)}">`, 'zoom', `data-target="${e.id}"`))
+        .join('')}</div>
+      <div class="slab"><p>${s.solo ? escape(s.prompt) : winners.length > 1 ? 'Dead heat' : `${what}: ${escape(s.prompt)}`}</p>
+        <div class="name">${s.solo ? '' : winners.map(faceOf).join('')}${fit('h2', '', title, 18)}</div>
+        <p class="object">${list(winners.map((e) => escape(e.object)))}</p><p>${score(s, winners[0])}</p></div></div>`
+    : `<div class="nobody">${fit('h2', '', title, 30)}<p>${escape(s.prompt)}</p></div>`
+  return `<section class="panel results">${top}
+    ${winners.length === 1 ? `<div class="row">${save(winners[0].src, winners[0].object)}</div>` : ''}
+    ${
+      rest.length
+        ? `<h3>${winners.length ? 'Everyone else' : 'The finds'}</h3><div class="gallery many">${rest
+            .map(
+              (e) => `<article class="entry" data-k="${e.id}">${button(
+                'zoom',
+                `<img src="${escape(e.src)}" alt="Enlarge photo of ${escape(e.object)}">`,
+                'zoom',
+                `data-target="${e.id}"`
+              )}<div class="by">${faceOf(e)}<span><b>${escape(e.name)}</b>${escape(e.object)}</span></div><p class="hint">${score(s, e)}</p></article>`
+            )
+            .join('')}</div>`
+        : ''
+    }
+    ${dock(board ? button('board', 'Leaderboard', 'primary') : onward(s))}</section>`
+}
+
+// Players hang at the depth they have reached. `before` is where they were.
+function soundings(s, before = () => 0) {
+  const ranked = byScore(s)
+  let shown = ranked.slice(0, 7)
+  const me = byId(s, s.me)
+  if (!shown.includes(me)) shown = [...shown.slice(0, 6), me]
+  const deepest = Math.max(1, ranked[0].score)
+  return `<div class="soundings" aria-hidden="true">${shown
+    .map(
+      (p) =>
+        `<div class="${p.score && p.score === ranked[0].score ? 'deepest' : ''}" style="--to:${(p.score / deepest).toFixed(3)};--from:${(
+          Math.max(0, before(p)) / deepest
+        ).toFixed(3)}"><i></i>${face(p)}<b>${escape(p.name)}</b></div>`
+    )
+    .join('')}</div>`
+}
+
+function ranking(s) {
+  const ranked = byScore(s)
+  const place = (p) => (p.id === s.me ? s.place : 1 + ranked.filter((o) => o.score > p.score).length)
+  return `<ol class="ranking">${ranked
+    .map(
+      (p) => `<li class="${p.id === s.me ? 'me' : ''} ${place(p) === 1 && p.score ? 'first' : ''}" data-k="${p.id}"><i>${place(p)}</i>${face(p)}<span>${escape(
+        p.name
+      )}${p.away ? ' <small>away</small>' : ''}</span><b>${p.score} m</b></li>`
+    )
+    .join('')}</ol>${s.total > ranked.length ? `<p class="hint">${s.total} players. You’re number ${s.place}.</p>` : ''}`
+}
+
+export function board(s) {
+  const gained = (p) => p.score - (s.entries.find((e) => e.playerId === p.id)?.points ?? 0)
+  return `<section class="panel board"><div class="title"><h2 class="display">Leaderboard</h2><span class="round">After round ${s.round} of ${s.rounds}</span></div>
+    <div class="depths">${soundings(s, gained)}${ranking(s)}</div>
+    ${button('unboard', 'Back to the photos', 'plain')}${dock(onward(s))}</section>`
+}
+
+/* Final */
+
+export function end(s, keepsakes) {
+  const ids = s.champions ?? []
+  const champions = s.players.filter((p) => ids.includes(p.id))
+  const best = Math.max(0, ...s.players.map((p) => p.score))
+  const again = s.canNext ? button('next', 'Play again', 'primary') : waitFor(s, 'play again')
+  const top = s.solo
+    ? `<div class="champion"><p>You reached</p><h2 class="display" data-fit="26">${best} m</h2><p>out of ${s.rounds * 100} m</p></div>`
+    : champions.length
+    ? `<div class="champion"><div class="heads">${champions.map((p) => face(p, 'huge')).join('')}</div>
+        <p>${champions.length > 1 ? 'Champions, tied at' : 'Champion at'} ${best} m</p>
+        ${fit('h2', '', list(champions.map((p) => p.name)), 30)}</div>`
+    : `<div class="nobody"><h2 class="display" data-fit="30">Nobody left the surface</h2></div>`
+  const photos = keepsakes.length
+    ? `<h3>${s.solo ? 'Your finds' : 'Winning photos'}</h3><div class="gallery many">${keepsakes
+        .map(
+          (k) => `<article class="entry"><div class="zoom"><img src="${escape(k.src)}" alt="${escape(k.object)}"></div>
+            <div class="by"><span><b>${escape(k.object)}</b>${s.solo ? '' : escape(k.name) + ', '}round ${k.round}</span></div>${save(k.src, k.object)}</article>`
+        )
+        .join('')}</div>`
+    : ''
+  return `<section class="panel final">${top}${s.solo ? '' : `<div class="depths">${soundings(s)}${ranking(s)}</div>`}${photos}
+    ${button('exit', 'Leave game', 'plain')}${dock(again)}</section>`
+}
+
+/* Dialogs */
+
+const ask = (title, text, no, yes) =>
+  `<h3 class="display">${title}</h3><p>${text}</p><div class="row">${button('stay', no)}${yes}</div>`
+
+export const confirmLeave = () =>
+  ask('Leave this game?', 'Your score and your photo go with you.', 'Stay', button('exit', 'Leave', 'pink'))
+export const confirmSwap = () =>
+  ask(
+    'Swap the prompt?',
+    'Everyone gets a new prompt and the clock restarts for the whole room.',
+    'Keep it',
+    button('skip', 'Swap it', 'pink')
+  )
+export const confirmKick = (name, target) =>
+  ask(
+    `Remove ${name ? escape(name) : 'this player'}?`,
+    'They leave the game and their photo disappears. Lock the room to stop them coming back.',
+    'Keep',
+    button('remove', 'Remove', 'pink', `data-target="${target}"`)
+  )
+export function zoomed(s, entry) {
+  const me = byId(s, s.me)
+  const voting = s.phase === 'vote'
+  return `<img class="full" alt="${escape(entry.object)}" src="${escape(entry.src)}"><h3>${escape(entry.object)}</h3>${
+    voting && !entry.mine && !me.voted && s.canVote !== false
+      ? button('vote', 'Vote for this', 'pink', `data-target="${entry.id}"`)
+      : ''
+  }${voting ? '' : save(entry.src, entry.object)}${
+    isHost(s) && !entry.mine ? button('kick', 'Remove photo and player', 'plain', `data-target="${entry.id}"`) : ''
+  }`
+}

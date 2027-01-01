@@ -1,5 +1,5 @@
-import { play } from '../server.mjs'
-import { allow, store } from '../db.mjs'
+import { play, photoIds, seatKey } from '../rules.mjs'
+import { store } from '../db.mjs'
 
 const fail = (message, status) => Object.assign(Error(message), { status })
 const codeOf = (data) =>
@@ -13,30 +13,40 @@ export async function move(data, db = store) {
 
 // Plays several moves for one room and saves them together. Returns a result or
 // an error for each.
-export async function moves(list, db = store) {
+export async function moves(list, db = store, ip) {
   const create = list[0].action === 'create'
   const poll = list.every((data) => data.action === 'state')
-  const code = codeOf(list[0])
-  // Group rooms have three digits, solo rooms five letters.
-  if (!create && !/^(\d{3}|[A-Z]{5})$/.test(code))
-    throw fail('Codes are three numbers. Check yours.', 400)
-  if (create && !(await db.sweep()))
-    throw fail('All rooms are busy. Try again later.', 503)
+  const key = create && seatKey(list[0].key)
+  const requested = codeOf(list[0])
+  if (!create && !/^(\d{3,4}|[A-Z]{5})$/.test(requested))
+    throw fail('Enter the three or four numbers on the screen.', 404)
+  let capacity
   // Each concurrent writer retries against the latest revision on conflict.
   for (let attempt = 0; attempt < 15; attempt++) {
     if (attempt)
       await new Promise((done) => setTimeout(done, Math.random() * 25 * attempt))
     const cached = poll && !attempt
-    const old = create ? null : await db.get(code, cached ? 800 : 0)
+    const code = create ? key && await db.created?.(key) : requested
+    if (create && !code && capacity == null) {
+      if (ip !== undefined && !(await db.allow(ip, 'create')))
+        throw fail('Too many games from this network. Wait a while.', 429)
+      capacity = await db.sweep()
+      if (capacity === false || capacity >= 5000)
+        throw fail('All rooms are busy. Try again later.', 503)
+    }
+    const old = code ? await db.get(code, cached ? 800 : 0) : null
+    if (create && code && !old) continue
     const room = old ? JSON.parse(old) : null
     const rooms = new Map(room ? [[code, room]] : [])
-    const previous = room?.entries.map((e) => e.id) || []
-    const phase = room?.phase
+    const previous = photoIds(room)
+    const version = room?.version
+    const photos = []
+    const answers = []
     const results = list.map((data) => {
       try {
         if (data.action === 'submit' && data.photo?.length > 480000)
           throw fail('Try a smaller photo.', 413)
-        return play(rooms, data)
+        return play(rooms, data, { photos, answers, longCode: capacity >= 700 || attempt >= 4 })
       } catch (e) {
         if (!e.status) throw e
         return e
@@ -44,40 +54,29 @@ export async function moves(list, db = store) {
     })
     // The copy may predate this player. Look again before turning them away.
     if (cached && results.some((r) => r instanceof Error)) continue
-    const key = create ? results[0].code : code
-    const next = rooms.get(key)
-    const changed = list.some(
-      (data, i) => data.action !== 'state' && !(results[i] instanceof Error)
-    )
-    // Regular polling only reads small metadata. Photos are separate and
-    // fetched once per client when the anonymous gallery opens.
-    if (changed || phase !== next?.phase) {
-      const photos = []
-      for (const e of next?.entries || []) {
-        if (!e.photo) continue
-        photos.push({ id: e.id, data: e.photo })
-        delete e.photo
-      }
+    if (create && results[0] instanceof Error) return results
+    const id = create ? results[0].code : code
+    const next = rooms.get(id)
+    if (version !== next?.version || (room && !next)) {
+      const keep = photoIds(next)
       const saved = await db.commit({
-        code: key,
+        code: id,
+        creator: next?.creator,
         old,
         next: next && JSON.stringify(next),
-        photos,
-        drop: previous.filter((id) => !next?.entries.some((e) => e.id === id)),
+        photos: photos.filter((p) => keep.has(p.id)),
+        drop: [...previous].filter((id) => !keep.has(id)),
       })
       if (!saved) continue
+      // Only the winning revision records answers, and recording is best effort.
+      if (answers.length) {
+        try {
+          await db.record(answers)
+        } catch {
+          console.warn('Could not record answers.')
+        }
+      }
     }
-    let missing = false
-    for (const [i, result] of results.entries()) {
-      const have = Array.isArray(list[i].have) ? list[i].have : []
-      const wanted = (result.entries || []).filter((e) => !have.includes(e.id))
-      if (!wanted.length) continue
-      const images = await db.photos(wanted.map((e) => e.id))
-      for (const e of wanted) e.photo = images.get(e.id)
-      missing ||= images.size < wanted.length
-    }
-    // A photo can vanish if the round moved on. Saved moves must not replay.
-    if (missing && poll) continue
     return results
   }
   throw fail('Room is busy. Try again.', 409)
@@ -117,21 +116,23 @@ export default async function handler(req, res) {
   let data
   try {
     // Reading the body throws when the JSON is malformed.
-    if (
-      req.method === 'POST' &&
-      req.headers['content-type']?.split(';')[0] === 'application/json'
-    )
-      data = req.body
+    const type = req.headers['content-type']?.split(';')[0]
+    if (req.method === 'POST' && type === 'application/json') data = req.body
+    if (req.method === 'POST' && type === 'text/plain') {
+      const body = JSON.parse(req.body)
+      if (body.action === 'away') data = body
+    }
   } catch {}
   if (!data || typeof data !== 'object' || Array.isArray(data))
     return res.status(400).json({ error: 'Expected a game action.' })
   const began = Date.now()
   const ip = req.headers['x-real-ip'] || ''
   try {
-    if (!(await allow(ip, data.action)))
-      throw fail('Too many tries from this network. Wait a while.', 429)
-    const alone = ['create', 'state'].includes(data.action)
-    const result = await (alone ? move(data) : queue(data))
+    let result
+    if (data.action === 'create') {
+      ;[result] = await moves([data], store, ip)
+      if (result instanceof Error) throw result
+    } else result = await queue(data)
     // Open pages reload themselves between rounds when this changes.
     return res
       .status(200)
@@ -148,10 +149,10 @@ export default async function handler(req, res) {
           message: e.message,
         })
       )
-    // Short codes are easy to guess, so wrong guesses use up joins faster, but
-    // not so fast that one prankster locks out a venue. Locking stops guessers.
-    if (data.action === 'join' && e.status === 404)
-      await allow(ip, 'join', 2).catch(() => {})
+    // A correct code always works, even after many wrong guesses on shared Wi-Fi.
+    if (data.action === 'join' && e.status === 404 &&
+        !(await store.allow(ip, 'join').catch(() => true)))
+      return res.status(429).json({ error: 'Too many guesses. Check your code.' })
     return res.status(e.status || 503).json({
       error: e.status
         ? e.message

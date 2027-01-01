@@ -73,7 +73,7 @@ Why not Supabase as Elliot's games use: the free plan allows [200 connections an
 
 `server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
 
-- **Home: Cloudflare, at https://krillionirl.avitaldrel.com.** Avi's decision, December 31, 2026. Everything moves there: pages, rooms, photos and recorded answers. One Durable Object per room, WebSockets that push each change, photos in the object's own storage, answers in D1. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Home: Cloudflare, at https://krillionirl.com.** Avi's decision, December 31, 2026. Everything moves there: pages, rooms, photos and recorded answers. One Durable Object per room, WebSockets that push each change, photos in the object's own storage, answers in D1. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
 - **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
 - **Local:** `npm start` runs the same rules in memory for development.
 
@@ -123,7 +123,7 @@ A player is away after an `away` action older than 30 s, or 120 s without any re
 
 1. Build in parallel with strict file ownership, so agents never edit the same file.
 2. Integrate and run unit tests, real-browser games and a crowd simulation.
-3. Two independent reviewers, one Opus and one Astra, score it and list the worst problems.
+3. Opus agents do the building. Astra is used sparingly, as a second pair of eyes. Two independent reviewers, one Opus and one Astra, score it and list the worst problems.
 4. Fix the worst, measure again, record the numbers in the log. Repeat until a loop stops paying.
 5. Deploy only when no game is running.
 

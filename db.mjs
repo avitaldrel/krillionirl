@@ -18,6 +18,11 @@ const query = (text, params = []) =>
 export async function setup() {
   await query(`create table if not exists rooms (
     code text primary key, data text not null, expires timestamptz not null)`)
+  await query('alter table rooms add column if not exists creator text')
+  await query('create unique index if not exists rooms_creator on rooms (creator)')
+  await query(`create table if not exists answers (
+    prompt text not null, judge text not null, object text not null,
+    votes int not null, players int not null, time timestamptz not null)`)
   await query(`create table if not exists photos (
     id text primary key, data text not null, expires timestamptz not null)`)
   await query(`create table if not exists hits (
@@ -27,7 +32,7 @@ export async function setup() {
 // Counts actions per address and hour. Addresses are stored hashed. A whole
 // venue on one Wi-Fi shares an address, so these only stop runaway abuse.
 export async function allow(ip, action, cost = 1) {
-  const limit = { create: 600, join: 3000, submit: 9000 }[action]
+  const limit = { create: 600, join: 3000 }[action]
   if (!limit) return true
   const key = createHash('sha256')
     .update(process.env.DATABASE_URL + ip + action)
@@ -44,6 +49,22 @@ export async function allow(ip, action, cost = 1) {
 }
 
 export const store = {
+  allow,
+  async created(key) {
+    const [row] = await query(
+      'select code from rooms where creator = $1 and expires > now()', [key]
+    )
+    return row?.code
+  },
+  async record(answers) {
+    await query(
+      `insert into answers (prompt, judge, object, votes, players, time)
+       select prompt, judge, object, votes, players, to_timestamp(time / 1000.0)
+       from jsonb_to_recordset($1::jsonb) as a(
+         prompt text, judge text, object text, votes int, players int, time bigint)`,
+      [JSON.stringify(answers)]
+    )
+  },
   // Accepts a copy up to maxAge ms old, and only downloads rooms that changed.
   async get(code, maxAge = 0) {
     const seen = rooms.get(code)
@@ -62,19 +83,18 @@ export const store = {
   },
   // Publishes a new room revision and its photo changes in one statement.
   // Returns false when another player's move landed first.
-  async commit({ code, old, next, photos, drop }) {
-    const life = `now() + interval '1 hour'`
+  async commit({ code, old, next, photos, drop, creator }) {
+    const life = `now() + interval '24 hours'`
     const write = !old
-      ? `insert into rooms values ($1, $3, ${life}) on conflict (code) do update
-           set data = excluded.data, expires = excluded.expires
-           where rooms.expires < now() returning 1`
+      ? `insert into rooms (code, data, expires, creator) values ($1, $3, ${life}, $7)
+           on conflict do nothing returning 1`
       : next
       ? `update rooms set data = $3, expires = ${life}
            where code = $1 and md5(data) = $2 returning 1`
       : `delete from rooms where code = $1 and md5(data) = $2 returning 1`
     const [{ n }] = await query(
       `with r as (${write}),
-        added as (insert into photos select id, data, ${life}
+        added as (insert into photos select id, data, now() + interval '1 hour'
           from unnest($4::text[], $5::text[]) as p(id, data)
           where exists (select 1 from r)),
         dropped as (delete from photos
@@ -87,29 +107,44 @@ export const store = {
         photos.map((p) => p.id),
         photos.map((p) => p.data),
         drop,
+        ...(!old ? [creator ?? null] : []),
       ]
     )
+    if (n > 0) {
+      rooms.delete(code)
+      for (const id of drop) images.delete(id)
+    }
     return n > 0
   },
   async photos(ids) {
     if (images.size > 300) images.clear()
+    for (const id of ids)
+      if (images.get(id)?.expires <= Date.now()) images.delete(id)
     const missing = ids.filter((id) => !images.has(id))
     if (missing.length) {
       // Cache the request itself, so a whole room asking at once loads it once.
       const load = query(
-        'select id, data from photos where id = any($1::text[]) and expires > now()',
+        `select id, data, extract(epoch from expires) * 1000 as expires
+         from photos where id = any($1::text[]) and expires > now()`,
         [missing]
-      ).then((rows) => new Map(rows.map((row) => [row.id, row.data])))
+      ).then((rows) => new Map(rows.map((row) => [row.id, row])))
       for (const id of missing) {
-        const image = load.then((found) => found.get(id))
-        images.set(id, image)
+        const item = { expires: Date.now() + 600_000 }
+        const image = load.then((found) => {
+          const row = found.get(id)
+          if (!row) return
+          item.expires = Math.min(item.expires, Number(row.expires))
+          return row.data
+        })
+        item.image = image
+        images.set(id, item)
         image.then(
           (data) => data || images.delete(id),
           () => images.delete(id)
         )
       }
     }
-    const found = await Promise.all(ids.map(async (id) => [id, await images.get(id)]))
+    const found = await Promise.all(ids.map(async (id) => [id, await images.get(id)?.image]))
     return new Map(found.filter(([, data]) => data))
   },
   // Clears expired games and reports whether there is room for another.
@@ -120,6 +155,6 @@ export const store = {
         c as (delete from hits where expires < now())
        select count(*)::int as n from rooms where expires > now()`
     )
-    return n < 600
+    return n
   },
 }
