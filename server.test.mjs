@@ -937,3 +937,10 @@ test('a shared link shows a picture, and search engines find both pages', async 
   assert.equal(guide.status, 200)
   assert.ok((await guide.text()).includes(`property="og:image" content="https://krillionirl.com${image}"`))
 })
+
+test('the stats know every built-in prompt and no others', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('./public/stats.js', import.meta.url), 'utf8')
+  const list = /const known = new Set\((\[[\s\S]*?\])\)/.exec(source)[1]
+  assert.deepEqual(new Function(`return ${list}`)(), prompts)
+})

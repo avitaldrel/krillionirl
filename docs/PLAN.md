@@ -37,7 +37,7 @@ Done before this plan: join mid-game, rejoin, QR code, short room code, leave bu
 | 9 | Sound effects, music, warnings as time runs out | Synthesized cues, two recorded songs on the host's phone, mute button, last-10-seconds ticks |
 | 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
-| 12 | Fewer letter prompts | About one round in seven |
+| 12 | Fewer letter prompts | None since January 1, 2027: Avi wants no letters |
 | 13 | Remove "leave things where they are" | Removed from the hunt screen |
 | 14 | How to play should be much easier. Bigger type in places | Three steps, shown not told |
 | 15 | Show the winner and who made what, bigger | Winner fills the screen with name and photo |
@@ -54,7 +54,7 @@ Considered and left out: changing a vote (rejected in the playtest), Jackbox-sty
 
 ## One set of prompts
 
-Nobody is asked where they are. Avi, January 1, 2027: prompts can be hypothetical, because people play in stores and in strangers' houses. So anyone can answer by looking around ("Most likely to be haunted"), and there are no backstories ("Has outlived a relationship"). Separate sets for a house, Walmart, a mall and a school were drafted and dropped: the funny ones work anywhere. "Starts with B" comes up in about one round in seven. `public/stats.js` keeps a copy of the list, so change both.
+Nobody is asked where they are. Avi, January 1, 2027: prompts can be hypothetical, because people play in stores and in strangers' houses. So anyone can answer by looking around ("Most likely to be haunted"), and there are no backstories ("Has outlived a relationship"). Separate sets for a house, Walmart, a mall and a school were drafted and dropped: the funny ones work anywhere. There are no letter rounds. `public/stats.js` keeps a copy of the list, and a test fails when the two differ.
 
 A host who wants something else opens "Add your own prompts" on the create screen, closed by default, and types one per line. Theirs are used first, in random order, then the normal set takes over.
 
