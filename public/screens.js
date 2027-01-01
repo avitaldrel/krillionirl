@@ -90,7 +90,7 @@ const floors = [
 const how = `<div class="floors">${floors
   .map(([show, text]) => `<section><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div><h2 class="big">${text}</h2></section>`)
   .join('')}</div>
-  <div class="last"><p>Two people or more. Free, with no app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
+  <div class="last"><p>A free photo party game for two or more friends in the same room. No app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
 
 // Everyone needs a name, so that comes first. Then Host opens a room at once, and
 // Join only asks for the code.
@@ -99,7 +99,7 @@ export const home = ({ last, name = '', error }) => `<div class="front"><section
     <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
     <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
     ${last ? button('return', `Back to room ${room(last)}`) : ''}</form></div></section>
-  ${button('how', 'How it works', 'text how')}${how}</div>`
+  <nav class="how">${button('how', 'How it works')}<a class="text" href="/how-to-play">Rules</a></nav>${how}</div>`
 
 // One field on the floor of the same room.
 const question = (type, left, text, error, field, go) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}

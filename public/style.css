@@ -327,11 +327,15 @@ header .text {
 }
 /* The way down stays in sight at the bottom of the first screen. */
 .how {
-  display: block;
-  width: 100%;
+  display: flex;
+  justify-content: center;
   min-height: 52px;
   padding-bottom: env(safe-area-inset-bottom);
-  text-align: center;
+}
+.how a {
+  display: grid;
+  place-items: center;
+  color: inherit;
 }
 .keys .how {
   display: none;

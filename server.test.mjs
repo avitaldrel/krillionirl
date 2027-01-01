@@ -820,6 +820,7 @@ test('a shared link shows a picture, and search engines find both pages', async 
   assert.ok(bytes.length < 300_000)
   // Either one would make a shared ?join= link lose its room.
   assert.doesNotMatch(page, /rel="canonical"|property="og:url"/)
+  assert.match(page, /<title>[^<]*photo party game[^<]*<\/title>/)
   const guide = await get('/how-to-play.html')
   assert.equal(guide.status, 200)
   assert.ok((await guide.text()).includes(`property="og:image" content="https://krillionirl.com${image}"`))
