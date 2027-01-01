@@ -60,7 +60,8 @@ const screen = (cls, header, body, foot = '') =>
 const rule = (text) => `<p class="rule">${text}</p>`
 // A busy server hands out a longer one.
 const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
-const qr = (s, link) => (link.code === s.code ? link.svg : '')
+// The square keeps its place until the code is drawn, so nothing below it jumps.
+const qr = (s, link) => (link.code === s.code && link.svg) || '<i></i>'
 // Everything that gets people in: scan it, type it, or send it.
 const invite = (s, link) => `<div class="invite">
   <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Tap to enlarge</span></button>
@@ -92,31 +93,34 @@ const how = `<div class="floors">${floors
   .join('')}</div>
   <div class="last"><p>Two people or more. Free, with no app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
 
+// The tapped button says it is working, and its screen stays until the room is there.
+const BUSY = 'aria-busy="true"'
+
 // Everyone needs a name, so that comes first. Then Host opens a room at once, and
 // Join only asks for the code.
-export const home = ({ last, name = '', error }) => `<div class="front"><section class="screen home">${stage}
+export const home = ({ last, name = '', error, busy }) => `<div class="front"><section class="screen home">${stage}
   <div class="body">${logo}<form class="foot" data-type="home" novalidate>${pitch}${problem(error)}
     <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
-    <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
-    ${last ? button('return', `Back to room ${room(last)}`) : ''}</form></div></section>
+    <div class="two">${busy === 'go' ? button('host', 'Opening', 'big host', BUSY) : button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
+    ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</form></div></section>
   ${button('how', 'How it works', 'text how')}${how}</div>`
 
 // One field on the floor of the same room.
-const question = (type, left, text, error, field, go) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
+const question = (type, left, text, error, field, go, busy) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
   ${head(left, button('home', 'Back'))}
   <div class="body">${logo}<div class="foot">${text}${problem(error)}${field}</div></div>
-  <button class="big slab">${go}</button></form>`
+  <button class="big slab" ${busy ? BUSY : ''}>${go}</button></form>`
 
 export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
-export const join = ({ code = '', error }) =>
+export const join = ({ code = '', error, busy }) =>
   question('join', 'Join', '', error,
     `<label>Room code<input class="big" name="code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KF3" value="${escape(code)}"></label>`,
-    isCode(code) ? `Join ${room(code)}` : 'Join')
+    isCode(code) ? `${busy ? 'Joining' : 'Join'} ${room(code)}` : 'Join', busy)
 
 // A guest lands here straight from the QR code, so this is where they learn what
 // the game is.
-export const name = ({ code, name = '', error }) =>
-  question('name', `Room ${room(code)}`, pitch, error, `<label>Your name${nameField(name, 'go')}</label>`, 'Join')
+export const name = ({ code, name = '', error, busy }) =>
+  question('name', `Room ${room(code)}`, pitch, error, `<label>Your name${nameField(name, 'go')}</label>`, busy ? 'Joining' : 'Join', busy)
 
 // Shown until the room answers. It never gives up on its own.
 export function entering({ code, slow, dead, error }) {
