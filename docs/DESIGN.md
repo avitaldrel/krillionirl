@@ -82,4 +82,12 @@ Music: replace the synthesized loops in `public/sound.js` with recorded tracks. 
 
 Avi, later on January 1, 2027, after seeing those: Descent for the home screen only, with his own spin. Voting and the later screens keep their existing layout: all the photos with their names, tap one to see it. No sinking photos. Music samples A and B are out, which leaves C (Make Funk) and D (Breath).
 
-Five home screens built on Descent are in [home.html](design/home.html): What sinks, Flooded living room, Last phone, Anchor, Bathtub. Waiting for his pick.
+Five home screens built on Descent are in [home.html](design/home.html): What sinks, Flooded living room, Last phone, Anchor, Bathtub. He picked the living room and the anchor.
+
+Round two, in [home-2.html](design/home-2.html). Avi asked for:
+
+- At least one without the ocean, because water is Krillion's thing.
+- "Host" and "Join" instead of "Start".
+- A line that explains the game and says it can be played anywhere, not only in a house. Ours: "Photograph the strangest thing in this house / store / office."
+
+It shows his two picks and three dry rooms: The drop (IRL crashes through the ceiling into a living room, a store, an office), Lights out, Niche rises. Waiting for his pick.
