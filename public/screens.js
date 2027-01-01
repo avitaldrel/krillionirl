@@ -46,18 +46,20 @@ const hostName = (s) => escape((byId(s, s.host) || { name: 'The host' }).name)
 const timed = (s) => s.phase === 'hunt' || s.phase === 'vote'
 const time = (left) => (left > 99 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : String(left))
 const clock = (s, cls = '') => `<span class="big clock ${cls}" role="timer">${time(s.remaining)}</span>`
-const menu = button('menu', 'Menu')
+const menu = (s) =>
+  `<div class="controls">${button('sound', s.muted ? 'Unmute' : 'Mute', 'audio')}${button('menu', 'Menu')}</div>`
+const room = (code) => `<span class="room-id">${escape(code)}</span>`
 const close = button('close', 'Close')
 const head = (left, right = '', middle = '') =>
   `<header><span class="big code">${left}</span>${middle}${right}</header>`
 // The room code stays in sight all game, so late friends can still get in.
-const top = (s, { left = `Room ${s.code}`, right = menu, big } = {}) =>
+const top = (s, { left = `Room ${room(s.code)}`, right = menu(s), big } = {}) =>
   head(left, right, timed(s) && !big ? clock(s) : '')
 const screen = (cls, header, body, foot = '') =>
   `<section class="screen ${cls}">${header}<div class="body">${body}</div>${foot}</section>`
 const rule = (text) => `<p class="rule">${text}</p>`
 // A busy server hands out a longer one.
-const number = (s) => `<h1 class="big number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
+const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
 const qr = (s, link) =>
   `<div class="qr" role="img" aria-label="QR code to join room ${s.code}">${link.code === s.code ? link.svg : ''}</div>`
 
@@ -71,7 +73,7 @@ const pitch = '<p class="pitch">Photograph the strangest <span>thing in this <b 
 export const home = ({ last }) => `<section class="screen home">${stage}
   <div class="body">${logo}<div class="foot">${pitch}
     <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
-    ${last ? button('return', `Back to room ${escape(last)}`) : ''}</div></div></section>`
+    ${last ? button('return', `Back to room ${room(last)}`) : ''}</div></div></section>`
 
 // One field on the floor of the same room.
 const question = (type, left, text, error, field, go) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
@@ -83,12 +85,12 @@ export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
 export const join = ({ code = '', error }) =>
   question('join', 'Join', '', error,
     `<label>Room code<input class="big" name="code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KF3" value="${escape(code)}"></label>`,
-    isCode(code) ? `Join ${code}` : 'Join')
+    isCode(code) ? `Join ${room(code)}` : 'Join')
 
 // A guest lands here straight from the QR code, so this is where they learn what
 // the game is. A host has just read it.
 export const name = ({ code, name = '', error }) =>
-  question('name', code ? `Room ${escape(code)}` : 'New game', code ? pitch : '', error,
+  question('name', code ? `Room ${room(code)}` : 'New game', code ? pitch : '', error,
     `<label>Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`,
     code ? 'Join' : 'Open the room')
 
@@ -138,11 +140,11 @@ export function lobby(s, link, { picked, site }) {
   if (!isHost(s))
     return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
-  const header = head(escape(site), menu)
+  const header = head(escape(site), menu(s))
   const links = `${s.locked ? button('lock', 'Unlock the room') : button('share', 'Send the link')}${button('options', 'Options')}`
   if (s.total < 2)
     return screen('lobby alone', header,
-      `${qr(s, link)}<div class="side">${number(s)}<p>Scan, or type it at ${escape(site)}</p>
+      `${qr(s, link)}<div class="side">${number(s)}<p>Scan or enter the code</p>
         <div class="first">${faces(s, picked)}<div>${links}</div></div></div>`,
       '<footer class="wait">Waiting for friends</footer>')
   return screen('lobby', header,
@@ -215,7 +217,7 @@ export function hunt(s, ui) {
       `<div class="grow words"><h1 class="big">${list(rivals(s).map((p) => escape(p.name)))} tied</h1><p>One last photo each. Then you\u00a0vote.</p></div>${clock(s, 'left')}`)
   if (ui.photo || (ui.renaming && s.mine))
     // The prompt, not the room: it's what the name has to fit.
-    return `<form class="screen compose" data-type="find" novalidate><header>${fit(s.prompt)}${clock(s)}${menu}</header>
+    return `<form class="screen compose" data-type="find" novalidate><header>${fit(s.prompt)}${clock(s)}${menu(s)}</header>
       <div class="body wide"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div>
         <div class="named"><div><label for="object">What is it?</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
           <input id="object" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" value="${escape(ui.objectName)}"></div></div>

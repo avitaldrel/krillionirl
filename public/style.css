@@ -168,6 +168,34 @@ h1.big {
 .code {
   font-size: 20px;
 }
+.controls {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 6px;
+}
+.controls .text {
+  padding-left: 12px;
+}
+.audio {
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--hot);
+  color: var(--on-go);
+  font: 700 17px system-ui, sans-serif;
+}
+.audio:focus-visible {
+  outline-color: var(--on-go);
+}
+header .code {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  header .code { font-size: 16px; }
+  .screen header .clock { padding-inline: 4px; font-size: 24px; }
+  .controls .text { padding-inline: 9px var(--right); }
+  .audio { padding: 0 8px; font-size: 16px; }
+}
 .clock {
   color: var(--hot);
   font-variant-numeric: tabular-nums;
@@ -475,12 +503,16 @@ input:focus-visible {
 }
 
 /* Lobby */
-.number {
-  font-variant-numeric: tabular-nums;
+.room-id, .ask input[name="code"] {
+  font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 h1.number {
   line-height: 0.8;
-  letter-spacing: -0.04em;
+  letter-spacing: 0.04em;
 }
 .qr {
   background: #fff;
@@ -528,6 +560,7 @@ h1.number {
   display: block;
 }
 .pair {
+  container-type: inline-size;
   display: flex;
   flex: none;
   align-items: flex-start;
@@ -535,13 +568,13 @@ h1.number {
   padding: 6px var(--side) 20px;
 }
 .pair .number {
-  font-size: 100px;
+  font-size: min(100px, calc(50cqw - 70px));
 }
 .pair .long {
-  font-size: 74px;
+  font-size: min(74px, calc(30cqw - 42px));
 }
 .alone .number.long {
-  font-size: min(34vw, 18vh);
+  font-size: min(27vw, 18vh);
 }
 .pair .qr {
   flex: none;
@@ -1153,6 +1186,7 @@ textarea {
   .alone .body { gap: 4px; }
   .alone .qr { width: 34vh; min-height: 34vh; }
   .alone .number { font-size: 16vh; }
+  .alone p { padding-block: 10px; font-size: 17px; }
 }
 
 /* Small phones */
@@ -1173,8 +1207,8 @@ textarea {
   .ask .pitch { margin-bottom: 8px; }
   .tip { font-size: 22px; }
   .pair { padding-bottom: 10px; }
-  .pair .number { font-size: 76px; }
-  .pair .long { font-size: 58px; }
+  .pair .number { font-size: min(76px, calc(50cqw - 56px)); }
+  .pair .long { font-size: min(58px, calc(30cqw - 34px)); }
   .pair .qr { width: 104px; }
   .alone .body { gap: 4px; }
   .alone .qr { width: 35vh; min-height: 35vh; margin-top: 0; }
@@ -1261,8 +1295,8 @@ textarea {
   .lobby:not(.alone) .body, .players .body { flex-direction: row; }
   .pair { flex-direction: column; justify-content: center; gap: 20px; width: clamp(200px, 24vw, 380px); }
   .pair .qr { width: min(100%, 38vh); }
-  .pair .number { font-size: clamp(84px, 10vw, 170px); }
-  .pair .long { font-size: clamp(70px, 8vw, 136px); }
+  .pair .number { font-size: 50cqw; }
+  .pair .long { font-size: 30cqw; }
   .faces { grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 14vw, 190px), 1fr)); }
   .emojis { grid-template: repeat(2, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); }
   .hunt .body { flex-direction: row; align-items: flex-end; gap: 24px; padding: 0 var(--side) 20px; }

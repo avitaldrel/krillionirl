@@ -70,6 +70,11 @@ try {
   await ann.click('form .slab')
   await ann.waitForSelector('.lobby .qr svg')
   check(true, 'a host types a name and sees the QR code next')
+  const audio = ann.locator('header [data-do=sound]')
+  await audio.click()
+  check(await audio.innerText() === 'Unmute', 'host can mute directly from the lobby')
+  await audio.click()
+  check(await audio.innerText() === 'Mute', 'host can restore sound in one tap')
   // An iPhone 13 with Safari's bars showing. The links were once pushed out of sight.
   const tall = ann.viewportSize()
   await ann.setViewportSize({ width: 390, height: 664 })

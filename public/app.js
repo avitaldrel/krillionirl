@@ -61,7 +61,11 @@ const openedBy = !invited ? 'direct' : (saved.seats || {})[invited] ? 'return' :
 
 const silent = { play() {}, music() {}, muted: false }
 let sound = silent
-import('/sound.js').then((m) => ((sound = m.sound), play('scene')), console.warn)
+import('/sound.js').then((m) => {
+  sound = m.sound
+  play('scene')
+  if (state) paint()
+}, console.warn)
 // The home screen's picture.
 let scene = () => {}
 import('/scene.js').then((m) => ((scene = m.scene), scene($('.scene'))), console.warn)
@@ -185,7 +189,7 @@ function morph(from, to) {
 
 const gameKey = (s) => [s.phase, s.round, s.huntId, Boolean(s.tiebreak)].join()
 function gameHtml() {
-  const s = state
+  const s = { ...state, muted: sound.muted }
   if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() && !(stats && stats.blocked) })
   if (ui.panel === 'players') return screens.playersPanel(s, link)
   if (ui.panel === 'options') return screens.optionsPanel(ui)
