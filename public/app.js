@@ -1191,7 +1191,11 @@ const actions = {
   },
   async skip() {
     panel('')
+    const { huntId } = state
     const swapped = { prompt: state.prompt, seconds: spent() }
+    // One move at a time, and a tap must never be lost to one still on its way.
+    await idle()
+    if (!state || state.huntId !== huntId) return
     if (await move('skip')) track('prompt_swapped', swapped)
   },
   leave: () => (state.phase === 'end' ? leave() : panel('leave')),
@@ -1228,10 +1232,13 @@ const actions = {
     const player = state.players.find((p) => p.id === target)
     panel('kick', { target: { id: target, name: player && player.name } })
   },
-  remove(b) {
+  async remove(b) {
+    const { target } = b.dataset
+    const seat = credentials
     Object.assign(ui, { panel: '', open: null })
     paint()
-    move('remove', { target: b.dataset.target })
+    await idle()
+    if (seat === credentials) move('remove', { target })
   },
   lock: (b) => act(b, 'Saving', 'lock', { locked: !state.locked }),
   async share() {
