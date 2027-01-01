@@ -582,6 +582,8 @@ const nth = (k) => places[((k % places.length) + places.length) % places.length]
 // letters this small, so each line is written 8 times as big and one pixel in 8 is kept.
 const LETTER = 7
 const write = (x, text, middle, y, color) => {
+  // Before the first letter is typed. Browsers refuse to draw a picture with no width.
+  if (!text) return
   const font = '88px Departure'
   if (!document.fonts || !document.fonts.check(font)) return
   const w = text.length * LETTER
