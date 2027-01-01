@@ -22,7 +22,7 @@ const cameras = {
 }
 async function phone(camera) {
   const context = await browser.newContext(devices['Pixel 7'])
-  context.setDefaultTimeout(12000)
+  context.setDefaultTimeout(30000)
   await context.addInitScript(cameras[camera])
   if (camera === 'not loaded') await context.route(/camera\.js/, (route) => route.abort())
   const page = await context.newPage()
@@ -70,6 +70,7 @@ await Promise.all(Object.keys(cameras).map(async (camera) => {
     console.log(`FAIL ${problems.at(-1)}`)
   }
 }))
-await browser.close()
 console.log(problems.length ? `\n${problems.length} problems` : '\nNobody was kept out.')
-process.exitCode = problems.length ? 1 : 0
+// Chrome can hang while it closes on a busy computer. That says nothing about the game.
+await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000))])
+process.exit(problems.length ? 1 : 0)

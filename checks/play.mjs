@@ -201,7 +201,8 @@ try {
   problems.push(e.message.split('\n').slice(0, 4).join(' '))
   await Promise.all(all.map((p) => shot(p, `stuck-${p.as}`)))
 } finally {
-  await browser.close()
+  // Chrome can hang while it closes on a busy computer. That says nothing about the game.
+  await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000))])
 }
 console.log(problems.length ? `\nProblems:\n${[...new Set(problems)].join('\n')}` : '\nNo problems.')
-process.exitCode = problems.length ? 1 : 0
+process.exit(problems.length ? 1 : 0)
