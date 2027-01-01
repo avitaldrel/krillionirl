@@ -1,3 +1,4 @@
+import { get } from 'node:http'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { takeSlot } from './checks/slot.mjs'
@@ -21,8 +22,9 @@ test('local browser checks get separate listening servers', async () => {
   assert.notEqual(...bases)
   for (const base of bases) {
     assert.equal(new URL(base).hostname, '127.0.0.1')
-    const response = await fetch(base, { headers: { connection: 'close' } })
-    assert.equal(response.status, 200)
-    await response.text()
+    // Not fetch: Node 24 on Windows crashes when a test with fetch is forced to exit.
+    const status = await new Promise((done, fail) =>
+      get(base, { agent: false }, (res) => res.resume().on('end', () => done(res.statusCode))).on('error', fail))
+    assert.equal(status, 200)
   }
 })
