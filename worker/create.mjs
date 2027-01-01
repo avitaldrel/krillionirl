@@ -1,4 +1,4 @@
-import { check, seatKey } from '../rules.mjs'
+import { check, roomCode, seatKey } from '../rules.mjs'
 import { fault, log, overLimit } from './shared.mjs'
 
 // The key decides which codes are tried, so a repeated request finds the room
@@ -13,9 +13,8 @@ export async function create(env, data, { patience = 2500, total = 8500 } = {}) 
   for (let i = 0; i < 24 && Date.now() < end; i++) {
     const bytes = new TextEncoder().encode(key + i)
     const random = new Uint32Array(await crypto.subtle.digest('SHA-256', bytes))
-    const code = i >= 20
-      ? Array.from(random.slice(0, 5), (n) => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[n % 24]).join('')
-      : String(i < 10 ? 100 + (random[0] % 900) : 1000 + (random[0] % 9000))
+    let n = 0
+    const code = roomCode(i < 10 ? 3 : i < 20 ? 4 : 5, (max) => random[n++] % max)
     const where = failures ? { locationHint: elsewhere[(failures - 1) % elsewhere.length] } : undefined
     let timer
     try {

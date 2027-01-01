@@ -93,6 +93,23 @@ function shuffle(list) {
 const roundChoices = [1, 3, 5]
 const secondChoices = [60, 90, 120, 180]
 
+// Two letters, then numbers: KF3. A phone's keyboard opens on letters, so this
+// order needs one switch to the numbers. Left out: what looks like something
+// else (I L O Q D 0 1, S 5, Z 2, B 8, G 6, U V) and what sounds like it when
+// shouted across a room (C J N). Nothing repeats, so there is no 88 or KK.
+const codeLetters = 'AEFHKMPRTWXY'
+const codeNumbers = '23456789'
+export function roomCode(length, pick) {
+  let code = ''
+  while (code.length < length) {
+    const left = [...(code.length < 2 ? codeLetters : codeNumbers)].filter((c) => !code.includes(c))
+    code += left[pick(left.length)]
+  }
+  return code
+}
+// Also lets in the all-number codes of rooms opened before January 2027.
+export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
+
 function makeRoom(rooms, data, { code: assigned, longCode }) {
   check(rooms.size < 5000, 'All rooms are busy. Try again later.', 503)
   const rounds = Number(data.rounds ?? 3)
@@ -105,9 +122,7 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
   const own = ownPrompts(data.prompts ?? [])
   let code = assigned
   for (let n = 0; !code || rooms.has(code); n++) {
-    code = longCode || n >= 4 || rooms.size >= 700
-      ? String(randomInt(1000, 10000))
-      : String(randomInt(100, 1000))
+    code = roomCode(longCode || n >= 4 || rooms.size >= 700 ? 4 : 3, randomInt)
   }
   return {
     code,

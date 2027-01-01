@@ -22,7 +22,7 @@ We probably miss it at first. Each loop must move at least one number below and 
 
 ## What players told us
 
-Done before this plan: join mid-game, rejoin, QR code, three-number code, leave button, seat saved on the phone, crowd voting, lock and remove.
+Done before this plan: join mid-game, rejoin, QR code, short room code, leave button, seat saved on the phone, crowd voting, lock and remove.
 
 | # | Feedback | Decision |
 | --- | --- | --- |

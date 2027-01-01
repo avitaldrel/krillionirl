@@ -346,14 +346,13 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     }
     await go(p.page, p.door.url + '/')
     await p.page.locator('[data-do=join]:visible').click()
-    let wrong = 101
-    while ((await api({ action: 'state', code: String(wrong), token: 'x' })).status !== 404 || String(wrong) === room.code) wrong++
-    await enter(String(wrong))
+    // Never handed out, because the letters repeat.
+    await enter('zz9')
     await p.page.waitForFunction(() => /no game|check/i.test(document.body.innerText), null, { timeout: 4000 })
       .catch(() => { throw Error('a wrong code gives no clear message') })
     expect(await p.page.locator('input[name=code]:visible').count(), 'after a wrong code there is no place to type another')
-    await enter(room.code)
-    await lobby(p.page, 'never reached the lobby by typing the code')
+    await enter(room.code.toLowerCase())
+    await lobby(p.page, 'never reached the lobby by typing the code in small letters')
     tally.joined++
     await people(1)
   })
@@ -386,7 +385,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     await host.page.locator('[data-do=host]:visible').click()
     await host.page.locator('input[name=name]:visible').fill('Hostess')
     await tapWhen(host.page)
-    const code = await host.page.waitForFunction(() => /^\d{3,4}$/.exec(document.querySelector('.number')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })
+    const code = await host.page.waitForFunction(() => /^[A-Z]{2}\d{1,3}$/.exec(document.querySelector('.number')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })
       .then((h) => h.jsonValue(), () => { throw Error('the host never saw a room code after one lost reply') })
     await host.page.locator('.qr svg').first().waitFor().catch(() => { throw Error('the host’s screen has no QR code') })
     const drawn = await host.page.locator('.qr path').first().getAttribute('d')
