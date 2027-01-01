@@ -29,7 +29,8 @@ async function phone(name) {
   page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`))
   page.on('console', (m) => {
     // A refused seat is a 403 by design, and a phone we took offline can't load.
-    if (m.type() === 'error' && !/403|ERR_INTERNET_DISCONNECTED/.test(m.text())) problems.push(`${name}: ${m.text()}`)
+    // Cloudflare adds its own visitor script, and our page refuses it.
+    if (m.type() === 'error' && !/403|ERR_INTERNET_DISCONNECTED|cloudflareinsights/.test(m.text())) problems.push(`${name}: ${m.text()}`)
   })
   page.as = name
   return page
