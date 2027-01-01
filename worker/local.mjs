@@ -17,7 +17,7 @@ export const local = ({ keep, database = false, onLog = () => {} } = {}) =>
     versionMetadata: 'VERSION',
     ratelimits: {
       CREATES: { namespace_id: '1001', simple: { limit: 100, period: 60 } },
-      COUNTS: { namespace_id: '1002', simple: { limit: 60, period: 60 } },
+      COUNTS: { namespace_id: '1002', simple: { limit: 10, period: 60 } },
     },
     handleStructuredLogs: ({ message }) => onLog(message),
   }), ...(keep && { resourcePersistencePath: keep }) })

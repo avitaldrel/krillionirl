@@ -46,7 +46,9 @@ async function open(t, { database = true } = {}) {
   const totals = async () => Object.fromEntries((await db.prepare(
     'SELECT kind, reason, sum(n) n FROM totals GROUP BY 1, 2 HAVING sum(n) > 0 ORDER BY 1, 2'
   ).all()).results.map(({ kind, reason, n }) => [`${kind} ${reason}`, n]))
-  const post = (body) => real(new URL('/count', base), { method: 'POST', body: JSON.stringify(body) })
+  // `from`: another address, because each has its own limit.
+  const post = (body, from) => real(new URL('/count', base), { method: 'POST', body: JSON.stringify(body),
+    headers: from ? { 'CF-Connecting-IP': from } : {} })
   const make = () => send({ action: 'create', key: crypto.randomUUID(), name: 'Host' })
   const counts = (store = memory()) => counter({ phone, storage: () => store, pace: 1 })
   const join = (counts, code, key = crypto.randomUUID()) =>
@@ -144,16 +146,22 @@ test('one person is one attempt, whatever happens on the way in', async (t) => {
 test('unknown kinds, reasons, phones and floods are refused', async (t) => {
   const { post, totals, db } = await open(t)
   const good = item('failed', 'server')
+  let n = 0
   for (const body of [
     { phone, list: [item('hacked', 'server')] }, { phone, list: [item('constructor', 'name')] },
     { phone, list: [item('failed', 'Sam could not join 123')] }, { phone, list: [good, item('in', 'code')] },
     { phone: 'nokia-opera', list: [good] }, { phone, list: [{ ...good, id: 'Sam' }] },
     { phone, list: [{ ...good, ago: -5 }] }, { phone, list: [null] }, { phone, list: [] }, { phone },
     { phone, list: Array(21).fill(good) }, null, 'hi',
-  ]) assert.equal((await post(body)).status, 400, JSON.stringify(body))
+  ]) assert.equal((await post(body, '192.0.2.' + ++n)).status, 400, JSON.stringify(body))
   assert.deepEqual(await totals(), {})
-  const answers = await Promise.all(Array.from({ length: 70 }, () => post({ phone, list: [item('live', 'blocked')] })))
+  const answers = await Promise.all(Array.from({ length: 30 }, () => post({ phone, list: [item('live', 'blocked')] })))
   assert.ok(answers.some((r) => r.status === 429))
+  assert.equal((await totals())['live blocked'], answers.filter((r) => r.status === 200).length)
+  // The live site, the test copy and these tests all have the same limits.
+  const limits = (file) => /"ratelimits": (\[[^\]]+\])/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))[1].replace(/\s/g, '')
+  assert.match(limits('wrangler.jsonc'), /"COUNTS".*"limit":10,"period":60/)
+  assert.equal(limits('wrangler.jsonc'), limits('wrangler.test.jsonc'))
   await db.prepare('UPDATE totals SET n = 20000').run()
   const { results: [{ day }] } = await db.prepare('SELECT day FROM totals').all()
   assert.match(day, /^\d{4}-\d\d-\d\d$/)
@@ -269,10 +277,11 @@ test('crashes are compared with the people who played, by phone', async (t) => {
 
 test('nothing anybody writes themselves reaches the crash page', async (t) => {
   const { base, post, db } = await open(t)
+  let n = 0
   for (const item of [
     broke('error', 'TypeError: Sam is not defined'), broke('error', 'TypeError evil.js:1'), broke('crashed', '<b>hi</b>'),
     broke('crashed', 'home'), broke('played', ''), broke('constructor', 'x'), broke('error', null), { ...broke('early', 'home'), id: 'Sam' }, null,
-  ]) assert.equal((await post({ phone, device: pixel, crashes: [item] })).status, 400, JSON.stringify(item))
+  ]) assert.equal((await post({ phone, device: pixel, crashes: [item] }, '192.0.2.' + ++n)).status, 400, JSON.stringify(item))
   assert.equal((await post({ phone, device: pixel, crashes: [] })).status, 400)
   assert.equal((await post({ phone, device: { model: '<script>', os: 'Sam', browser: 7 }, crashes: [broke('early', 'home')] })).status, 200)
   assert.deepEqual((await db.prepare('SELECT model, os, browser FROM devices').all()).results, [{ model: 'Other', os: 'Other', browser: 'Other' }])
