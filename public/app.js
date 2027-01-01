@@ -18,6 +18,9 @@ const escape = (value) =>
 const button = (action, label, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-do="${action}" ${attrs}>${label}</button>`
 const panel = (html) => `<section class="panel stack">${html}</section>`
+// Remembers the nickname and last seat, so scanning a code goes straight in.
+const saved = JSON.parse(localStorage.krillionirl || '{}')
+let link = {}
 let state,
   credentials = JSON.parse(sessionStorage.krillionirl || 'null')
 let photo,
@@ -85,20 +88,19 @@ function group(key, label, values) {
 function setup(type, code = '') {
   const join = type === 'join',
     solo = type === 'solo'
+  const field = code
+    ? `<input type="hidden" name="code" value="${escape(code)}">`
+    : `<label>Room code<input name="code" placeholder="123" maxlength="3" pattern="[0-9]{3}" title="Three numbers" inputmode="numeric" required autocomplete="off"></label>`
   main.innerHTML = `<form class="panel stack" data-type="${type}">
     <div>${button('home', '← Back', 'plain')}</div>
-    <h2>${join ? 'Join a game' : solo ? 'Solo hunt' : 'Host a game'}</h2>
-    ${
-      join
-        ? `<label>Room code<input name="code" placeholder="ABCDE" maxlength="5" minlength="5" required autocomplete="off" spellcheck="false" value="${escape(
-            code
-          )}" style="text-transform:uppercase" autocapitalize="characters"></label>`
-        : ''
-    }
+    <h2>${join ? (code ? 'Join game ' + escape(code) : 'Join a game') : solo ? 'Solo hunt' : 'Host a game'}</h2>
+    ${join ? field : ''}
     ${
       solo
         ? ''
-        : `<label>Your nickname<input name="name" placeholder="Nickname" maxlength="20" required autocomplete="nickname"></label>`
+        : `<label>Your nickname<input name="name" placeholder="Nickname" maxlength="20" required autocomplete="nickname" value="${escape(
+            saved.name || ''
+          )}"></label>`
     }
     ${
       join
@@ -121,6 +123,58 @@ function setup(type, code = '') {
     } Objects only.</small>
   </form>`
   updateSummary()
+  if (code) $('[name=name]').focus()
+}
+function rules(s) {
+  const votes =
+    'everyone votes for the most niche object. Each vote is 100 points.'
+  const rarity =
+    'the rarer your object, the more you score: common 10, uncommon 40, rare 70, one of a kind 100.'
+  const upper = (text) => text[0].toUpperCase() + text.slice(1)
+  return `<ol class="rules">
+    <li><b>Get a prompt.</b> Like “Starts with M” or “Has a hinge”.</li>
+    <li><b>Find a real object that fits.</b> Photograph it and type its name before time runs out.</li>
+    <li><b>Make it niche.</b> That means something nobody else would think of. For M, a mug is obvious. A micrometer is niche.</li>
+    <li><b>Score.</b> ${
+      s?.solo
+        ? upper(rarity)
+        : s?.total > 2
+        ? upper(votes)
+        : `With three or more players, ${votes} With one or two, ${rarity}`
+    }</li>
+    <li><b>Win.</b> Most points after the last round.</li>
+  </ol>`
+}
+// Shows the room's QR code wherever there is a slot for it.
+function invite(s) {
+  return `<div class="center"><h3>Room code</h3><div class="code">${s.code}</div>
+    <div class="qr" role="img" aria-label="QR code to join game ${s.code}">${
+    link.code === s.code ? link.svg : ''
+  }</div>
+    <div class="invite">${canShare ? button('share', 'Invite friends') : ''}${button(
+    'copy',
+    'Copy invite link',
+    'plain solo'
+  )}</div></div>`
+}
+async function loadLink(code) {
+  if (link.code === code) return
+  link = { code, svg: '' }
+  const url = new URL('/?join=' + code, location.origin)
+  try {
+    if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+      const { host } = await (await fetch('/invite-host')).json()
+      if (host) url.hostname = host
+    }
+    const { renderSVG } = await import('/qr.js')
+    if (link.code !== code) return
+    link = { code, url: url.href, svg: renderSVG(url.href, { ecc: 'M', border: 4 }) }
+    for (const slot of document.querySelectorAll('.qr')) slot.innerHTML = link.svg
+  } catch (err) {
+    // The code and link still work without a picture.
+    link = { url: url.href }
+    console.error(err)
+  }
 }
 function updateSummary() {
   const summary = $('summary')
@@ -144,53 +198,55 @@ function scoreboard(s) {
             : p.score
         }</b></div>`
     )
-    .join('')}</div>`
+    .join('')}${
+    s.total > s.players.length
+      ? `<p class="center hint more">${s.total} players${
+          s.phase === 'lobby' ? '' : ` · you’re #${s.place}`
+        }</p>`
+      : ''
+  }</div>`
 }
-const countText = (s) =>
-  `${s.players.filter((p) => p.submitted).length} of ${s.players.length} in`
+function goal(s) {
+  const letter = /^Starts with (.)$/.exec(s.prompt)?.[1]
+  return `Find a real object ${
+    letter ? 'whose name starts with ' + letter : 'that fits'
+  }. Skip the obvious. ${
+    s.total > 2 ? 'The most niche one wins the vote.' : 'Rarer scores more.'
+  }`
+}
+const countText = (s) => `${s.submits} of ${s.total} in`
 function render(s) {
   const host = s.me === s.host,
     me = s.players.find((p) => p.id === s.me)
-  const count = s.players.filter((p) => p.submitted).length
   const hostName = escape(s.players.find((p) => p.id === s.host).name)
-  let heading = `<div class="between"><strong>${s.solo ? 'Solo' : s.code}${
-    s.round ? ' · Round ' + s.round + ' / ' + s.rounds : ''
-  }</strong>${button('leave', 'Leave', 'plain small')}</div>`
-  const wait = '<p class="center hint">Waiting for ' + hostName + ' to start…</p>'
+  let heading = `<div class="between"><strong>${
+    s.round ? 'Round ' + s.round + ' / ' + s.rounds : s.solo ? 'Solo' : ''
+  }</strong><div class="row">${
+    s.solo || s.phase === 'lobby' ? '' : button('invite', 'Invite', 'plain small')
+  }${button('leave', 'Leave', 'plain small')}</div></div>`
+  const wait = (what) =>
+    `<p class="center hint">Waiting for ${hostName} to ${what}…</p>`
   let body = ''
   if (s.phase === 'lobby') {
-    body = `<div class="center"><h3>${s.solo ? 'Solo hunt' : 'Room code'}</h3>${
-      s.solo
-        ? ''
-        : `<div class="code">${s.code}</div><div class="invite">${
-            canShare ? button('share', 'Invite friends') : ''
-          }${button('copy', 'Copy invite link', 'plain solo')}</div>`
-    }</div>
-      <p class="center">${places[s.location]} · ${
-      s.rounds
-    } round${s.rounds === 1 ? '' : 's'} · ${s.seconds}s</p>
-      ${scoreboard(s)}
-      ${
-        s.solo
-          ? ''
-          : `<small>${
-              s.players.length < 3
-                ? 'Two players: the rarer your object, the more points.'
-                : 'Vote for the most niche object. Each vote is 100 points.'
-            }</small>`
-      }
-      ${
-        host
-          ? button(
-              'start',
-              !s.solo && s.players.length < 2
-                ? 'Waiting for friends…'
-                : 'Start hunt',
-              'primary',
-              !s.solo && s.players.length < 2 ? 'disabled' : ''
-            )
-          : wait
-      }`
+    const settings = `<p class="center">${places[s.location]} · ${s.rounds} round${
+      s.rounds === 1 ? '' : 's'
+    } · ${s.seconds}s</p>`
+    const how = `<div><h3>How to play</h3>${rules(s)}</div>`
+    const short = !s.solo && s.total < 2
+    // The host needs the code first. Everyone else is waiting, so they get the
+    // rules first.
+    body = host
+      ? `${
+          s.solo ? '<h3 class="center">Solo hunt</h3>' : invite(s)
+        }${settings}${scoreboard(s)}${button(
+          'start',
+          short ? 'Waiting for friends…' : 'Start hunt',
+          'primary',
+          short ? 'disabled' : ''
+        )}${how}`
+      : `<h2>You’re in</h2>${wait(
+          'start'
+        )}${how}${settings}${scoreboard(s)}${invite(s)}`
   } else if (s.phase === 'end') {
     const best = Math.max(...s.players.map((p) => p.score))
     const winners = s.players.filter((p) => p.score === best)
@@ -202,20 +258,18 @@ function render(s) {
         : winners.length > 1
         ? 'It’s a tie'
         : escape(winners[0].name) + ' wins'
-    }</h2>${s.solo ? '' : `<div class="podium">${scoreboard(s)}</div>`}</div>${button(
-      'next',
-      'Play again',
-      'primary'
-    )}${button('exit', 'Back home')}`
+    }</h2>${s.solo ? '' : `<div class="podium">${scoreboard(s)}</div>`}</div>${
+      s.canNext ? button('next', 'Play again', 'primary') : wait('play again')
+    }${button('exit', 'Back home')}`
   } else {
     const timer = `<strong id="clock">${s.remaining}s</strong>`
     const bar = `<progress aria-label="Time left" max="${
-      s.phase === 'vote' ? 30 : s.seconds
+      s.phase === 'vote' ? s.voteSeconds : s.seconds
     }" value="${s.remaining}"></progress>`
     const prompt = `<h3 class="prompt">${escape(s.prompt)}</h3>`
     if (s.phase === 'hunt') {
       heading = heading.replace('</strong>', '</strong>' + timer)
-      body = `${bar}${prompt}<p class="goal">Most niche object wins.</p>
+      body = `${bar}${prompt}<p class="goal">${goal(s)}</p>
         ${
           me.submitted
             ? `<h3 class="center">Locked in</h3>${
@@ -240,7 +294,7 @@ function render(s) {
         <small>Leave things where they are. No photos of people.</small>`
         }
         ${s.solo ? '' : `<p id="count" class="center hint">${countText(s)}</p>`}
-        ${host && !count ? button('skip', 'Swap prompt', 'plain swap') : ''}`
+        ${host && !s.submits ? button('skip', 'Swap prompt', 'plain swap') : ''}`
     } else {
       const voting = s.phase === 'vote'
       const top = Math.max(1, ...s.entries.map((e) => e.points))
@@ -294,9 +348,15 @@ function render(s) {
       body = voting
         ? `<div class="between"><h3>${
             me.voted ? 'Vote locked in' : 'Which is most niche?'
-          }</h3>${timer}</div>${bar}${prompt}${gallery}<p class="center hint">${
-            s.players.filter((p) => p.voted).length
-          } of ${s.players.length} votes in</p>`
+          }</h3>${timer}</div>${bar}${prompt}${
+            me.voted
+              ? ''
+              : `<p class="goal">${
+                  s.crowd ? 'You got ' + s.entries.length + ' of the photos. ' : ''
+                }Vote for the one you’d least expect anyone to find. Each vote is 100 points.</p>`
+          }${gallery}<p class="center hint">${
+            s.votes
+          } of ${s.total} votes in</p>`
         : `<h2 class="reveal">${
             !s.entries.length
               ? 'Time’s up'
@@ -310,11 +370,15 @@ function render(s) {
           }</h2>${prompt}${gallery}${
             s.rounds > 1 && !s.solo ? scoreboard(s) : ''
           }
-        ${button(
-          'next',
-          s.round === s.rounds ? 'Final score' : 'Next round',
-          'primary'
-        )}`
+        ${
+          s.canNext
+            ? button(
+                'next',
+                s.round === s.rounds ? 'Final score' : 'Next round',
+                'primary'
+              )
+            : wait('continue')
+        }`
     }
   }
   // Every update rebuilds the panel, so put keyboard focus back where it was.
@@ -358,7 +422,7 @@ async function request(action, extra = {}) {
         action,
         ...credentials,
         ...extra,
-        knownRound: state?.entries.length ? state.round : undefined,
+        have: state?.entries.map((e) => e.id),
       }),
       signal: AbortSignal.timeout(12000),
     })
@@ -371,7 +435,7 @@ async function request(action, extra = {}) {
     if (s.error) {
       if (
         credentials &&
-        (response.status === 404 || (poll && response.status === 403))
+        response.status === 404
       )
         home()
       toast(s.error)
@@ -383,6 +447,13 @@ async function request(action, extra = {}) {
     }
     credentials = { code: s.code, token: s.token }
     sessionStorage.krillionirl = JSON.stringify(credentials)
+    if (!s.solo) {
+      const { name } = s.players.find((p) => p.id === s.me)
+      localStorage.krillionirl = JSON.stringify(
+        Object.assign(saved, credentials, { name })
+      )
+      loadLink(s.code)
+    }
     if (state?.huntId !== s.huntId || s.phase !== 'hunt') {
       photo = null
       objectName = ''
@@ -461,9 +532,7 @@ document.addEventListener('click', async (event) => {
   switch (action) {
     case 'help':
       return modal(`<h3>How to play</h3>
-      <p><b>1. Read the prompt.</b> It’s short and open on purpose. Any object that fits counts.</p>
-      <p><b>2. Find something niche.</b> Photograph a real object near you and type its name before time runs out. Skip the obvious one.</p>
-      <p><b>3. Score.</b> With three or more players, everyone votes for the most niche object, and each vote is worth 100. With one or two, rarity scores it: common 10, uncommon 40, rare 70, one of a kind 100.</p>
+      ${rules(state)}
       <small>Play on the honor system. Photograph objects only, and only where it’s allowed. Everyone in the room can see your photo.</small>`)
     case 'home':
       return home()
@@ -499,19 +568,12 @@ document.addEventListener('click', async (event) => {
       const entry = state.entries.find((e) => e.id === target)
       return modal(`<img class="full" alt="Full photo" src="${entry.photo}">`)
     }
+    case 'invite':
+      return modal(invite(state))
     case 'share':
     case 'copy': {
-      const link = new URL('/?join=' + state.code, location.origin)
-      if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-        try {
-          const { host } = await (await fetch('/invite-host')).json()
-          if (!host) throw Error()
-          link.hostname = host
-        } catch {
-          return toast('No local network found. Connect to Wi-Fi first.')
-        }
-      }
-      const url = link.href
+      const { url } = link
+      if (!url) return toast('Still loading. Try again.')
       if (action === 'share') {
         try {
           return await navigator.share({
@@ -560,7 +622,11 @@ main.addEventListener('submit', async (event) => {
   const s = await act(form.querySelector('.primary'), 'Loading…', type === 'join' ? 'join' : 'create', {
     ...choices,
     ...data,
-    key: (form.dataset.key ??= crypto.randomUUID?.()),
+    // The same name in the same room is the same person coming back.
+    key:
+      type === 'join' && data.code === saved.code && data.name === saved.name
+        ? saved.token
+        : (form.dataset.key ??= crypto.randomUUID?.()),
     solo: type === 'solo',
   })
   if (s?.solo) await request('start')
@@ -573,7 +639,8 @@ $('#file').addEventListener('change', async (event) => {
   try {
     const bitmap = await createImageBitmap(file)
     const canvas = document.createElement('canvas')
-    const ratio = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height))
+    // Hundreds of phones share the venue's Wi-Fi, so crowds get smaller photos.
+    const ratio = Math.min(1, (state?.crowd ? 600 : 800) / Math.max(bitmap.width, bitmap.height))
     canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
     canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
@@ -587,13 +654,15 @@ $('#file').addEventListener('change', async (event) => {
     toast('Couldn’t read this image. Try a JPEG or PNG.')
   }
 })
-const invite = new URLSearchParams(location.search).get('join')
-if (invite && invite.toUpperCase() !== credentials?.code) credentials = null
+const invited = new URLSearchParams(location.search).get('join')
+if (invited && invited !== credentials?.code) credentials = null
 if (credentials) {
   main.innerHTML = panel('Rejoining game…')
   request('state')
-} else if (invite) setup('join', invite)
-else home()
+} else if (invited) {
+  setup('join', invited)
+  if (saved.name) $('form').requestSubmit()
+} else home()
 history.replaceState(null, '', '/')
 // The clock runs locally, so the server only hears from us when it matters.
 function tick() {
@@ -611,8 +680,10 @@ function pollDelay() {
   if (timed && Date.now() >= endsAt) return 900
   if (state.solo) return 20000
   const me = state.players.find((p) => p.id === state.me)
-  if (state.phase === 'hunt') return me.submitted ? 1500 : 3000
-  return state.phase === 'vote' ? 1500 : 2200
+  // A crowd plays to the clock, so its phones can check in less often.
+  if (state.phase === 'hunt') return state.crowd ? 8000 : me.submitted ? 1500 : 3000
+  if (state.phase === 'vote') return state.crowd ? 6000 : 1500
+  return state.crowd ? 3000 : 2200
 }
 setInterval(() => {
   tick()

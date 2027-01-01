@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 
+const md5 = (text) => createHash('md5').update(text).digest('hex')
+// One server instance handles many players, so what it just read can be reused.
+// This is what keeps a big room inside the database's free data allowance.
+const rooms = new Map()
+const images = new Map()
+
 let client
 const query = (text, params = []) =>
   (client ??= neon(process.env.DATABASE_URL)).query(text, params)
@@ -15,31 +21,41 @@ export async function setup() {
     key text primary key, n int not null, expires timestamptz not null)`)
 }
 
-// Counts actions per address and hour. Addresses are stored hashed.
-export async function allow(ip, action) {
-  const limit = { create: 40, join: 80, submit: 400 }[action]
+// Counts actions per address and hour. Addresses are stored hashed. A whole
+// venue on one Wi-Fi shares an address, so these only stop runaway abuse.
+export async function allow(ip, action, cost = 1) {
+  const limit = { create: 600, join: 3000, submit: 9000 }[action]
   if (!limit) return true
   const key = createHash('sha256')
     .update(process.env.DATABASE_URL + ip + action)
     .digest('hex')
   const [{ n }] = await query(
-    `insert into hits values ($1, 1, now() + interval '1 hour')
+    `insert into hits values ($1, $2::int, now() + interval '1 hour')
      on conflict (key) do update set
-       n = case when hits.expires < now() then 1 else hits.n + 1 end,
+       n = case when hits.expires < now() then $2::int else hits.n + $2::int end,
        expires = case when hits.expires < now() then excluded.expires else hits.expires end
      returning n`,
-    [key]
+    [key, cost]
   )
   return n <= limit
 }
 
 export const store = {
-  async get(code) {
+  // Accepts a copy up to maxAge ms old, and only downloads rooms that changed.
+  async get(code, maxAge = 0) {
+    const seen = rooms.get(code)
+    if (seen && Date.now() - seen.at < maxAge) return seen.data
+    const at = Date.now()
     const [row] = await query(
-      'select data from rooms where code = $1 and expires > now()',
-      [code]
+      `select case when md5(data) <> $2 then data end as data
+       from rooms where code = $1 and expires > now()`,
+      [code, seen ? md5(seen.data) : '']
     )
-    return row?.data
+    if (rooms.size > 300) rooms.clear()
+    if (!row) return void rooms.delete(code)
+    const data = row.data ?? seen.data
+    rooms.set(code, { data, at })
+    return data
   },
   // Publishes a new room revision and its photo changes in one statement.
   // Returns false when another player's move landed first.
@@ -51,8 +67,8 @@ export const store = {
            where rooms.expires < now() returning 1`
       : next
       ? `update rooms set data = $3, expires = ${life}
-           where code = $1 and data = $2 returning 1`
-      : `delete from rooms where code = $1 and data = $2 returning 1`
+           where code = $1 and md5(data) = $2 returning 1`
+      : `delete from rooms where code = $1 and md5(data) = $2 returning 1`
     const [{ n }] = await query(
       `with r as (${write}),
         added as (insert into photos select id, data, ${life}
@@ -63,7 +79,7 @@ export const store = {
        select (select count(*) from r)::int as n, $2::text is null or $3::text is null as _`,
       [
         code,
-        old || '',
+        old ? md5(old) : '',
         next || '',
         photos.map((p) => p.id),
         photos.map((p) => p.data),
@@ -73,11 +89,25 @@ export const store = {
     return n > 0
   },
   async photos(ids) {
-    const rows = await query(
-      'select id, data from photos where id = any($1::text[]) and expires > now()',
-      [ids]
-    )
-    return new Map(rows.map((row) => [row.id, row.data]))
+    if (images.size > 300) images.clear()
+    const missing = ids.filter((id) => !images.has(id))
+    if (missing.length) {
+      // Cache the request itself, so a whole room asking at once loads it once.
+      const load = query(
+        'select id, data from photos where id = any($1::text[]) and expires > now()',
+        [missing]
+      ).then((rows) => new Map(rows.map((row) => [row.id, row.data])))
+      for (const id of missing) {
+        const image = load.then((found) => found.get(id))
+        images.set(id, image)
+        image.then(
+          (data) => data || images.delete(id),
+          () => images.delete(id)
+        )
+      }
+    }
+    const found = await Promise.all(ids.map(async (id) => [id, await images.get(id)]))
+    return new Map(found.filter(([, data]) => data))
   },
   // Clears expired games and reports whether there is room for another.
   async sweep() {
@@ -87,6 +117,6 @@ export const store = {
         c as (delete from hits where expires < now())
        select count(*)::int as n from rooms where expires > now()`
     )
-    return n < 150
+    return n < 600
   },
 }

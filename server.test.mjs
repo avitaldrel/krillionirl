@@ -145,7 +145,9 @@ test('group voting hides names, blocks self and repeat votes, then reveals score
     )
   )
   assert.ok(vote.players.every((p) => !p.token))
-  const cached = await move(a, 'state', { knownRound: 1 })
+  const cached = await move(a, 'state', {
+    have: vote.entries.map((e) => e.id),
+  })
   assert.ok(cached.entries.every((e) => !e.photo))
   const target = cached.entries.find((e) => e.mine).id
   await move(a, 'vote', { target }, 400)
@@ -185,7 +187,7 @@ test('deadlines advance without all players and leaving transfers control', asyn
   assert.equal(results.phase, 'results')
   assert.equal(results.entries[0].votes, 1)
   await move(a, 'leave')
-  await move(a, 'state', {}, 403)
+  await move(a, 'state', {}, 404)
   assert.equal((await move(b, 'state')).host, b.me)
   await move(b, 'next')
   elapse(60)
@@ -195,4 +197,59 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(b, 'leave')
   await move(c, 'leave')
   await move(c, 'state', {}, 404)
+})
+
+test('latecomers join a running game by three-number code', async (t) => {
+  const {
+    players: [a, b],
+    move,
+  } = await game(t, 2)
+  assert.match(a.code, /^[1-9]\d\d$/)
+  await move(a, 'start')
+  await move(a, 'submit', { photo })
+  const c = await move({ code: a.code }, 'join', { name: 'Late' })
+  assert.equal(c.phase, 'hunt')
+  await move(b, 'submit', { photo })
+  const vote = await move(c, 'submit', { photo })
+  assert.equal(vote.phase, 'vote')
+  const d = await move({ code: a.code }, 'join', { name: 'Later' })
+  assert.equal(d.entries.length, 3)
+  for (const p of [a, b, c, d]) {
+    const target = vote.entries.find((e) => p !== c || !e.mine).id
+    const own = (await move(p, 'state')).entries.find((e) => e.mine)?.id
+    await move(p, 'vote', {
+      target: own === target ? vote.entries.find((e) => e.id !== own).id : target,
+    })
+  }
+  assert.equal((await move(d, 'state')).phase, 'results')
+  await move({ code: '000' }, 'join', { name: 'Lost' }, 404)
+})
+
+test('a crowd votes on fair samples and follows its host', async (t) => {
+  const { players, move, elapse } = await game(t, 60)
+  const [host, guest] = players
+  await move(host, 'start')
+  const finders = players.slice(0, 41)
+  for (const p of finders) await move(p, 'submit', { photo })
+  elapse(61)
+  const seen = {}
+  for (const p of players) {
+    const view = await move(p, 'state')
+    assert.equal(view.total, 60)
+    assert.ok(view.players.length <= 10)
+    assert.ok(view.entries.length >= 7 && view.entries.length <= 8)
+    assert.ok(view.entries.every((e) => !e.mine && e.photo))
+    for (const e of view.entries) seen[e.id] = (seen[e.id] || 0) + 1
+    await move(p, 'vote', { target: view.entries[0].id })
+  }
+  const counts = Object.values(seen)
+  assert.equal(counts.length, 41)
+  assert.ok(Math.max(...counts) - Math.min(...counts) <= 5, counts.join())
+  const from = 'results1'
+  const stay = await move(guest, 'next', { from })
+  assert.equal(stay.phase, 'results')
+  assert.equal(stay.canNext, false)
+  elapse(31)
+  assert.equal((await move(guest, 'state')).canNext, true)
+  assert.equal((await move(host, 'next', { from })).phase, 'end')
 })

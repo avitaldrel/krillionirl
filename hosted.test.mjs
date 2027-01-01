@@ -43,7 +43,7 @@ test('shared rooms survive concurrent updates and clear photos after reveal', as
   assert.ok(gallery.entries.every((e) => e.photo === photo && !e.name))
   await Promise.all(
     players.map(async (p) => {
-      const view = await act(p, 'state', { knownRound: 1 })
+      const view = await act(p, 'state', { have: gallery.entries.map((e) => e.id) })
       assert.ok(view.entries.every((e) => e.photo === undefined))
       return act(p, 'vote', { target: view.entries.find((e) => !e.mine).id })
     })
