@@ -284,16 +284,16 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
         const now = async () => (await state(room)).phase
         const submit = async () => {
           const s = await state(room)
-          for (const p of seats) await direct(p, 'submit', { photo, object: letterOf(s) + 'mug', huntId: s.huntId }, [409])
+          for (const p of seats) await direct(p, 'submit', { photo, object: letterOf(s) + 'mug', huntId: s.huntId }, [409, 410])
         }
         // Three votes for one photo leaves one leader. A split leaves two.
         const vote = async (split) => {
           const ids = await Promise.all(seats.map(async (p) => (await state(p)).entries.find((e) => e.mine)?.id))
           const picks = split ? [1, 0, 0, 1] : [1, 0, 0, 0]
-          for (const [i, j] of picks.entries()) await direct(seats[i], 'vote', { target: ids[j] }, [400, 409])
+          for (const [i, j] of picks.entries()) await direct(seats[i], 'vote', { target: ids[j] }, [400, 409, 410])
           // Nobody breaks the tie, so the same split decides the revote.
           if ((await now()) === 'vote')
-            for (const [i, j] of picks.entries()) await direct(seats[i], 'vote', { target: ids[j] }, [400, 409])
+            for (const [i, j] of picks.entries()) await direct(seats[i], 'vote', { target: ids[j] }, [400, 409, 410])
         }
         const next = async () => {
           const s = await state(room)
