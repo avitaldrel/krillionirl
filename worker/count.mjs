@@ -117,7 +117,7 @@ export function page(rows) {
   const today = dayOf(Date.now())
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Health • KrillionIRL</title><link rel="icon" href="/icon.svg"><style>
+<title>Health • KRILLIONIRL</title><link rel="icon" href="/icon.svg"><style>
 /* Its own colors, so a new look for the game can't make this unreadable. */
 @font-face { font-family: Departure; src: url(/departure/DepartureMono-Regular.woff2) format('woff2'); font-display: swap }
 * { box-sizing: border-box } html { background: #0a0c0d; color-scheme: dark }

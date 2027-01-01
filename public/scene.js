@@ -1,5 +1,5 @@
-// The home screen's picture: KRILLION upstairs, and IRL crashing through the ceiling
-// into a house, a store, a park and so on. Drawn in big pixels on one canvas.
+// The home screen's pictures: KRILLION upstairs, and IRL crashing through the ceiling
+// into a house, a store, a park and so on. On the floors below, one round of the game.
 //
 // It reads the page: the ceiling sits under .logo, the floor where .foot begins, and the
 // place is written into .place. Without this file the home screen still works.
@@ -529,18 +529,173 @@ const rooms = {
   },
 }
 
-let canvas = null
-let pen
-let room = {}
-let walls = {}
+/* One round, told on the floors below the first screen. The odd thing in the room on
+   the photo floor is what gets photographed there, and it wins on the last one. */
+
+// What each place has to photograph: the prompt it answers, what the player calls it,
+// and the second at which it stands in the picture.
+const finds = {
+  house: [['Looks guilty'], 'The cat'],
+  store: [['Somebody’s mom', 'bought this'], 'Garden gnome'],
+  park: [['Would survive', 'the apocalypse'], 'This pigeon'],
+  office: [['Required', 'but pointless'], 'Water cooler'],
+  mall: [['Most likely', 'to be haunted'], 'Mannequin'],
+  school: [['Should have', 'retired years ago'], 'Old globe'],
+  hotel: [['Hard to explain', 'to the police'], 'Lost suitcase'],
+  airport: [['Nobody would', 'steal it'], 'Same bag again', 2],
+  museum: [['You’d break it', 'within a week'], 'Old vase'],
+}
+const nth = (k) => places[((k % places.length) + places.length) % places.length]
+const write = (x, text, middle, y, color) => {
+  // The lettering is drawn on a grid of 11, so at this size its pixels are ours.
+  x.font = '11px Departure, monospace'
+  x.fillStyle = color
+  x.fillText(text, Math.round(middle - x.measureText(text).width / 2), Math.round(y))
+}
+const PHOTO = { w: 32, h: 32 }
+const photos = {}
+function photoOf(name) {
+  if (photos[name]) return photos[name]
+  const all = document.createElement('canvas')
+  all.width = all.height = 130
+  const r = { w: 130, h: 130, top: 0, floor: 112, left: 0 }
+  rooms[name].walls(all.getContext('2d'), r)
+  rooms[name].live(all.getContext('2d'), r, finds[name][2] || 0, -1, 0, 0, 0)
+  const c = (photos[name] = document.createElement('canvas'))
+  c.width = PHOTO.w
+  c.height = PHOTO.h
+  c.getContext('2d').drawImage(all, 98, 82, PHOTO.w, PHOTO.h, 0, 0, PHOTO.w, PHOTO.h)
+  return c
+}
+// A photo with a white edge, `zoom` times its size, standing on `bottom`.
+function print(x, name, middle, bottom, zoom, edge = '#f4efe6') {
+  const w = PHOTO.w * zoom
+  const h = PHOTO.h * zoom
+  const left = Math.round(middle - w / 2)
+  const top = Math.round(bottom - h - 2)
+  box(x, 'rgba(0,0,0,.4)', left, top, w + 4, h + 4)
+  box(x, edge, left - 2, top - 2, w + 4, h + 4)
+  x.drawImage(photoOf(name), left, top, w, h)
+  return top - 2
+}
+// Down through the ceiling at 0.3 s, there at 0.95 s, and up again at the end.
+const fall = (e, high, rest) =>
+  e < 0.3 ? high : e < 0.95 ? high + (rest - high) * ((e - 0.3) / 0.65) ** 2 : e < 5.5 ? rest : e < 6.7 ? rest - (rest - high) * ((e - 5.5) / 1.2) ** 1.6 : high
+// What the room does `a` seconds after something lands in it.
+function shock(a, gone) {
+  const hit = a > 0 && a < 2 ? Math.exp(-a * 3.2) * Math.cos(a * 16) : 0
+  return [hit, Math.round((a > 0 && !gone ? 3 : 0) + hit * 4), a > 0 && a < 0.75 ? Math.sin((a / 0.75) * Math.PI) * 26 : 0]
+}
+function cable(x, at, top, end) {
+  for (let c = end; c > top - 17; c -= 5) {
+    box(x, '#9aa6a0', at, c, 2, 3)
+    box(x, '#66716c', at - 1, c + 3, 4, 1)
+  }
+}
+const shade = (x, r) => box(x, 'rgba(10,12,13,.6)', 0, r.top, r.w, r.h)
+const votes = [[1, 1.7], [0, 2.1], [1, 2.5], [2, 2.9], [1, 3.3]] // which photo, and when
+
+// `e` is how far into the loop it is, and `k` counts the loops.
+const shows = {
+  prompt: {
+    place: (k) => nth(k + 2),
+    lands: 0.95,
+    draw(x, r, e, k, sink) {
+      const [lines] = finds[nth(k + 1)]
+      const tall = lines.length * 13 + 15
+      const y = Math.round(fall(e, r.top - 6, r.floor - 21)) + sink
+      cable(x, r.left + 64, r.top, y - tall - 3)
+      box(x, '#8d8371', r.left + 5, y - tall + 3, 124, tall)
+      box(x, '#f1e7d3', r.left + 2, y - tall, 124, tall)
+      lines.forEach((line, i) => write(x, line, r.left + 64, y - tall + 17 + i * 13, '#16130e'))
+    },
+  },
+  photo: {
+    place: (k) => nth(k + 1),
+    aside: 50, // brings the odd thing to the middle
+    lands: 2.3, // the flash startles it
+    draw(x, r, e, k) {
+      const name = nth(k + 1)
+      const [, called] = finds[name]
+      const middle = r.left + 114
+      const near = Math.min(1, Math.max(0, (e - 0.4) / 1.3))
+      const ease = near * near * (3 - 2 * near)
+      if (e < 2.3) {
+        // Looking around, and then there it is.
+        const cx = middle - 36 * (1 - ease)
+        const cy = r.floor - 14 - 34 * (1 - ease)
+        const w = 30 - 9 * ease
+        const h = 32 - 9 * ease
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1]) {
+            box(x, '#f4efe6', cx + sx * w - (sx > 0 ? 8 : 0), cy + sy * h, 8, 2)
+            box(x, '#f4efe6', cx + sx * w - (sx > 0 ? 2 : 0), cy + sy * h - (sy > 0 ? 6 : 0), 2, 8)
+          }
+        return
+      }
+      if (e > 2.5 && e < 6.6) {
+        shade(x, r)
+        const pop = e < 2.65 ? 1 : 2
+        const bottom = r.floor - 14
+        print(x, name, r.w / 2, pop === 1 ? bottom - 18 : bottom, pop)
+        const typed = called.slice(0, Math.max(0, Math.floor((e - 2.9) * 16)))
+        write(x, typed + (e > 2.8 && typed.length < called.length ? '_' : ''), r.w / 2, bottom + 15, '#ffd23e')
+      }
+      if (e < 2.7) box(x, `rgba(255,255,255,${Math.min(1, (2.7 - e) / 0.3)})`, 0, r.top, r.w, r.h)
+    },
+  },
+  vote: {
+    place: (k) => nth(k + 4),
+    lands: 9,
+    draw(x, r, e, k) {
+      shade(x, r)
+      const rest = r.top + Math.round((r.floor - r.top) * 0.6)
+      for (let n = 0; n < 3; n++) {
+        const middle = r.left + 21 + n * 44
+        const late = e - n * 0.18
+        const swing = late > 0.95 && late < 2 ? Math.round(Math.exp(-(late - 0.95) * 4) * Math.cos((late - 0.95) * 18) * 4) : 0
+        const y = fall(e < 4 ? late : e, r.top - 6, rest) + swing
+        const edge = print(x, nth(k + n), middle, y, 1, n === 1 && e > 3.8 ? colors.r : undefined)
+        cable(x, middle - 1, r.top, edge - 3)
+      }
+      const got = [0, 0, 0]
+      if (e < 5.6)
+        for (const [n, at] of votes) {
+          const mine = got[n]++
+          if (e < at) continue
+          const size = e < at + 0.12 ? 14 : 10
+          box(x, '#b23a46', r.left + 21 + n * 44 + (mine - (n === 1 ? 1 : 0)) * 12 - size / 2, rest + 14 - size / 2, size, size)
+        }
+    },
+  },
+  win: {
+    place: (k) => nth(k + 3),
+    lands: 0.95,
+    draw(x, r, e, k, sink, a) {
+      const name = nth(k + 1)
+      const y = Math.round(fall(e, r.top - 6, r.floor - 30)) + sink
+      const top = print(x, name, r.left + 65, y, 2)
+      cable(x, r.left + 64, r.top, top - 3)
+      if (a < 0.5 || e > 5.5) return
+      box(x, '#b23a46', r.left + 2, y, 126, 30)
+      write(x, finds[name][1], r.left + 65, y + 12, '#fff6ea')
+      write(x, '3 votes', r.left + 65, y + 25, '#fff6ea')
+    },
+  },
+}
+
+// Every canvas on the page: the first screen, and the floors below it.
+const stages = new Map()
 let timer = 0
 let began = 0
 
 // Whole device pixels for every drawn one, or the picture shimmers.
-function measure() {
-  const area = canvas.getBoundingClientRect()
+function measure(stage) {
+  const { canvas, show } = stage
+  const area = canvas.parentElement.getBoundingClientRect()
+  if (area.bottom < 0 || area.top > innerHeight || !area.width) return false
   const sharp = devicePixelRatio || 1
-  const scale = Math.max(1, Math.floor(Math.min(area.width / 130, area.height / 200) * sharp)) / sharp
+  const scale = Math.max(1, Math.floor(Math.min(area.width / 130, area.height / (show ? 130 : 200)) * sharp)) / sharp
   const w = Math.ceil(area.width / scale)
   const h = Math.ceil(area.height / scale)
   const edge = (name, side, other) => {
@@ -548,17 +703,19 @@ function measure() {
     const at = el && el.getBoundingClientRect()
     return at && at.height ? Math.round((at[side] - area.top) / scale) : other
   }
-  const top = edge('.logo', 'bottom', 0) + 6
-  const floor = edge('.foot', 'top', h)
-  if (room.w === w && room.h === h && room.top === top && room.floor === floor && canvas.width === w) return
-  room = { w, h, top, floor, left: Math.floor((w - 130) / 2) }
-  walls = {}
+  const top = show ? 10 : edge('.logo', 'bottom', 0) + 6
+  const floor = show ? h - 14 : edge('.foot', 'top', h)
+  const { room } = stage
+  if (room.w === w && room.h === h && room.top === top && room.floor === floor && canvas.width === w) return true
+  stage.room = { w, h, top, floor, left: Math.floor((w - 130) / 2) - ((show && show.aside) || 0) }
+  stage.walls = {}
   canvas.width = w
   canvas.height = h
   canvas.style.width = w * scale + 'px'
   canvas.style.height = h * scale + 'px'
+  return true
 }
-function wallsOf(name) {
+function wallsOf({ walls, room, show }, name) {
   if (walls[name]) return walls[name]
   const c = document.createElement('canvas')
   c.width = room.w
@@ -568,10 +725,12 @@ function wallsOf(name) {
   rooms[name].walls(x, room)
   // Upstairs, in the dark
   box(x, '#0a0c0d', 0, 0, w, top)
+  // Nothing comes through the ceiling where photos are taken.
+  const hole = !show || show === shows.prompt || show === shows.win
   if (rooms[name].leaves) {
     for (let i = (left % 9) - 9, k = 0; i < w; i += 5, k++) {
       const low = (k * 7) % 5
-      if (i > left + 48 && i < left + 76) continue
+      if (hole && i > left + 48 && i < left + 76) continue
       box(x, '#16281d', i, top - 7, 8, 7 + low)
       box(x, '#203a29', i + 2, top - 5 + low, 3, 2)
     }
@@ -580,72 +739,78 @@ function wallsOf(name) {
   for (let i = (left + 6) % 20; i < w; i += 20) box(x, '#13171a', i, 0, 4, top)
   box(x, '#39413f', 0, top - 5, w, 1)
   box(x, '#232a29', 0, top - 4, w, 4)
+  if (!hole) return (walls[name] = c)
   box(x, '#0a0c0d', left + 57, top - 5, 17, 5)
   box(x, '#0a0c0d', left + 55, top - 4, 3, 2)
   box(x, '#0a0c0d', left + 73, top - 2, 3, 2)
   return (walls[name] = c)
 }
-function draw(t) {
-  const x = pen
+function dust(x, r, a, rest) {
+  if (a <= 0 || a >= 2.6) return
+  const { left, top, floor } = r
+  for (let i = 0; i < 34; i++) {
+    const fade = 1 - a / 2.6
+    if (i < 18) box(x, `rgba(214,204,186,${0.6 * fade})`, left + 65 + (i % 2 ? 1 : -1) * (30 + ((i * 17) % 42) * (1 - Math.exp(-a * 3))), rest + 3 - ((i * 7) % 16) * Math.min(1, a * 2) + a * 3, i % 3 ? 1 : 2, 1)
+    else box(x, `rgba(190,200,190,${0.7 * fade})`, left + 56 + ((i * 11) % 20), Math.min(floor - 1, top + 1 + a * a * 90 + ((i * 13) % 20)), 1, i % 3 ? 1 : 2)
+  }
+}
+function drawLetters(x, r, e, sink) {
+  const { top, floor, left } = r
+  const bottom = Math.round(fall(e, top - 6, floor - 21)) + sink
+  for (const [color, off] of [['#8d8371', 2], ['#f1e7d3', 0]])
+    letters.forEach((rows, n) => rows.forEach((row, j) => [...row].forEach((on, i) => {
+      if (on === '1') box(x, color, left + 31 + n * 24 + i * 4 + off, bottom - 28 + j * 4 + off, 4, 4)
+    })))
+  return bottom
+}
+function draw(stage, t) {
+  const { canvas, pen: x, room, show } = stage
   const { top, floor, left } = room
-  const name = places[Math.floor(t / LOOP) % places.length]
-  for (const el of canvas.parentElement.querySelectorAll('.place')) if (el.textContent !== name) el.textContent = name
+  const k = Math.floor(t / LOOP)
+  const e = t - k * LOOP
+  const name = show ? show.place(k) : nth(k)
+  if (!show) for (const el of canvas.parentElement.querySelectorAll('.place')) if (el.textContent !== name) el.textContent = name
   // A keyboard leaves no height to fall through.
   if (floor - top < 60) return box(x, '#0a0c0d', 0, 0, room.w, room.h)
-  const e = t % LOOP
-  const high = top - 6
-  const rest = floor - 21
-  const a = e - 0.95 // seconds since it landed
-  const y = e < 0.3 ? high : e < 0.95 ? high + (rest - high) * ((e - 0.3) / 0.65) ** 2 : e < 5.5 ? rest : e < 6.7 ? rest - (rest - high) * ((e - 5.5) / 1.2) ** 1.6 : high
-  const hit = a > 0 && a < 2 ? Math.exp(-a * 3.2) * Math.cos(a * 16) : 0
-  const sink = Math.round((a > 0 && e < 5.6 ? 3 : 0) + hit * 4)
-  const jump = a > 0 && a < 0.75 ? Math.sin((a / 0.75) * Math.PI) * 26 : 0
-  x.drawImage(wallsOf(name), 0, 0)
+  const a = e - (show ? show.lands : 0.95) // seconds since it landed
+  const [hit, sink, jump] = shock(a, e >= 5.6)
+  x.drawImage(wallsOf(stage, name), 0, 0)
   x.save()
   x.beginPath()
   x.rect(0, top, room.w, room.h)
   x.clip()
   rooms[name].live(x, room, t, a, hit, sink, jump)
-  const bottom = Math.round(y + (a > 0 && e < 5.5 ? sink : 0))
-  for (const [color, off] of [['#8d8371', 2], ['#f1e7d3', 0]])
-    letters.forEach((rows, n) => rows.forEach((row, j) => [...row].forEach((on, i) => {
-      if (on === '1') box(x, color, left + 31 + n * 24 + i * 4 + off, bottom - 28 + j * 4 + off, 4, 4)
-    })))
+  const give = a > 0 && e < 5.5 ? sink : 0
+  if (show) show.draw(x, room, e, k, give, a)
+  const bottom = show ? 0 : drawLetters(x, room, e, give)
   x.restore()
-  for (let c = bottom - 31; c > top - 17; c -= 5) {
-    box(x, '#9aa6a0', left + 64, c, 2, 3)
-    box(x, '#66716c', left + 63, c + 3, 4, 1)
-  }
-  if (a > 0 && a < 2.6)
-    for (let i = 0; i < 34; i++) {
-      const fade = 1 - a / 2.6
-      if (i < 18) box(x, `rgba(214,204,186,${0.6 * fade})`, left + 65 + (i % 2 ? 1 : -1) * (30 + ((i * 17) % 42) * (1 - Math.exp(-a * 3))), rest + 3 - ((i * 7) % 16) * Math.min(1, a * 2) + a * 3, i % 3 ? 1 : 2, 1)
-      else box(x, `rgba(190,200,190,${0.7 * fade})`, left + 56 + ((i * 11) % 20), Math.min(floor - 1, top + 1 + a * a * 90 + ((i * 13) % 20)), 1, i % 3 ? 1 : 2)
-    }
+  if (!show) cable(x, left + 64, top, bottom - 31)
+  if (!show || show === shows.prompt || show === shows.win) dust(x, room, a, floor - 21)
 }
 function frame() {
-  if (!canvas || !canvas.isConnected) return stop()
+  for (const canvas of stages.keys()) if (!canvas.isConnected) stages.delete(canvas)
+  if (!stages.size) {
+    clearInterval(timer)
+    timer = 0
+    return
+  }
   if (document.hidden) return
-  measure()
-  // Standing still, the letters have already landed.
-  draw(calm.matches ? 4 : performance.now() / 1000 - began)
-}
-function stop() {
-  clearInterval(timer)
-  timer = 0
-  canvas = null
+  // Standing still, everything has already landed.
+  const t = calm.matches ? 4 : performance.now() / 1000 - began
+  for (const stage of stages.values())
+    // Each floor starts a little after the one above, and rests while out of sight.
+    if (measure(stage)) draw(stage, calm.matches ? t : t - stage.late)
 }
 
-// Called after every paint. Moving from home to the name keeps the same moment.
-export function scene(el) {
-  if (!el) return stop()
-  if (el !== canvas) {
-    canvas = el
-    pen = el.getContext('2d')
-    room = {}
-    began = began || performance.now() / 1000
+// Called after every paint. Moving from home to the code keeps the same moment.
+export function scene(all) {
+  began = began || performance.now() / 1000
+  let floors = 0
+  for (const canvas of all) {
+    const show = shows[canvas.dataset.show]
+    if (!stages.has(canvas)) stages.set(canvas, { canvas, pen: canvas.getContext('2d'), show, late: show ? ++floors * 0.5 : 0, room: {}, walls: {} })
   }
-  if (!timer) timer = setInterval(frame, 50)
+  if (!timer && stages.size) timer = setInterval(frame, 50)
   frame()
 }
-addEventListener('resize', () => canvas && frame())
+addEventListener('resize', () => stages.size && frame())
