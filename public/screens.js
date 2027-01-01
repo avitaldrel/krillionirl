@@ -246,8 +246,8 @@ function waiting(s, done, count, total) {
 // and one button. Everything else is in the menu. Later rounds open on the same page
 // with only the round in the viewfinder, so the prompt lands where people look.
 const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><header>${clock(s)}${button('menu', 'Menu')}</header>
-  <div class="body"><div class="aim">${fit(title, 'prompt')}</div><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
-    <small>${s.submits ? `${s.submits} of ${s.hunters || s.total} pictures in` : ''}</small></div></section>`
+  <div class="body"><div class="aim">${fit(title, 'prompt')}</div><div class="floor"><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
+    <small>${s.submits ? `${s.submits} of ${s.hunters || s.total} pictures in` : ''}</small></div></div></section>`
 
 // Before the first round every phone shows a small phone taking a picture, and then
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
@@ -255,9 +255,9 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
 const lesson = (late) => `<section class="screen start" style="--late:${-late.toFixed(2)}s"><ol class="steps">
   <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
-  <div class="show" aria-hidden="true"><div class="phone">${demo
+  <div class="show" aria-hidden="true"><div class="stand"><i class="cat"></i><div class="phone">${demo
     .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
-    .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand">👆</i></div></div></section>`
+    .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand"></i></div></div></div></section>`
 export const starting = (s, late = 0) =>
   s.intro > 2 ? lesson(late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 

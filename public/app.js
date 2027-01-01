@@ -317,7 +317,7 @@ function paint() {
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
-let lettering = false
+let lettering = 0
 // The box can also change under the text, when a font arrives or a line is added.
 const boxes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitAll()) : null
 function fitAll() {
@@ -344,9 +344,15 @@ function fitAll() {
 addEventListener('resize', fitAll)
 if (document.fonts)
   Promise.all([document.fonts.load('20px Departure'), document.fonts.load('800 20px Atkinson')]).then(() => {
-    lettering = true
+    lettering = lettering || 1
     fitAll()
   }, console.warn)
+// Lettering that comes late is wider or narrower than what stood in for it.
+if (document.fonts && document.fonts.addEventListener)
+  document.fonts.addEventListener('loadingdone', () => {
+    lettering++
+    fitAll()
+  })
 
 function show(next, values = {}) {
   view = next
@@ -593,8 +599,11 @@ function accept(s) {
     ui.starting = start > 0
     ui.late = Math.max(0, s.intro - start)
     if (ui.starting) setTimeout(tick, start * 1000 + 5)
-    // The pictures in it load while people are still joining.
-    if (s.phase === 'lobby') for (const src of screens.demo) new Image().src = src
+    // Its pictures and lettering load while people are still joining.
+    if (s.phase === 'lobby') {
+      for (const src of screens.demo) new Image().src = src
+      if (document.fonts) document.fonts.load('800 20px Grandstander').catch(console.warn)
+    }
     // Someone who reloads has seen it already, so they get the scores at once.
     if (before && screens.hasReveal(s)) ui.step = -1
     if (before && before.phase === 'end' && s.phase === 'lobby') replay = s.code

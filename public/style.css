@@ -17,6 +17,13 @@
   font-weight: 200 800;
   font-display: swap;
 }
+/* The hunt: the start, the prompt, the camera and the name. */
+@font-face {
+  font-family: Grandstander;
+  src: url(/grandstander/Grandstander.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark;
@@ -817,12 +824,26 @@ h1.number {
   font-size: min(62vw, 36vh);
 }
 
-/* Finding something is black and orange, like the first version: a viewfinder, one
-   line and one button. Nothing else is on the page. */
+/* Finding something happens in the living room of the home screen, with the lights
+   down: plain wallpaper behind the words, and its floor, its cat and its colors. One
+   drawn pixel is three of the page's, as in scene.js. */
 body[data-scene='hunt'] {
-  --go: #ff9d4d;
-  --hot: #ff9d4d;
-  --on-go: #1c0e02;
+  --hot: #ffd996;
+  --font: Grandstander, Atkinson, system-ui, sans-serif;
+  --shade: #8d8371;
+  --boards: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAcAQMAAAA++f9cAAAABlBMVEUpHBQhFhDHD94eAAAAIUlEQVR42mP8z8DAcJChgYGBgYGJgTokI8RMBoYG6pkJADZqBLP1K2nCAAAAAElFTkSuQmCC);
+  --cat: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAKCAYAAAC5Sw6hAAAAlElEQVR42mM4fObKfwYGBgYYTS5gQjaEEsOYGBgYGHw9PRiQaXSAz6Lemcv+985c9p8RXdLWRIcRl0HoanpnLoOLM6FrxOU9Qq5mxKUZ2QJ8YXfq7CWG4vQoRiZ0QXTNvTOX/cfmXRgwM9ZDBDayILJhJMcaNhvQA5Mkg7B5oTg9ivHwmStw79ma6DDCMIx/+MyV/wBBHlMQ9a4bCgAAAABJRU5ErkJggg==);
+  --hand: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAARCAYAAADUryzEAAAAqElEQVR42rWSsQ3EIAxFP+gGoKFznRGySpbIMDdFhkifhhGorTQUoUjPVaAcuiQW0f0KCfzszzdQyVhKxlJCi4yltG9r2rdVDNF4qP8CJP/xurpk7wAA1PUFEgMrMeAKlkG6JTr2Dvm9NpYSe1c61B3rcw3RZ0V3VkoKMbCirn8WYwtkmaf2RVrmCcP4Rgys9DHfFitfE0ggx+6ni5T9SaR+7b+kME/wAVP8WMxOo019AAAAAElFTkSuQmCC);
+}
+.seek,
+.start {
+  background: repeating-linear-gradient(90deg, #12211d 0 15px, #101d1a 15px 30px);
+}
+.floor {
+  flex: 1 0 auto;
+  padding: 0 var(--side) max(12vh, 24px);
+  background: var(--boards) 0 0 / 102px 84px;
+  image-rendering: pixelated;
 }
 .seek > header {
   display: grid;
@@ -840,17 +861,16 @@ body[data-scene='hunt'] {
   justify-self: end;
 }
 .seek > .body {
-  justify-content: center;
-  padding: 4px var(--side) max(9vh, 24px);
   text-align: center;
 }
 .seek p {
-  flex: none;
-  padding: 18px 0;
-  font-size: min(20px, 5vw);
+  padding: 18px 0 30px;
+  font-size: min(21px, 5.3vw);
+  font-weight: 600;
+  line-height: 1.25;
 }
 .seek small {
-  flex: none;
+  display: block;
   height: 30px;
   padding-top: 14px;
   color: var(--quiet);
@@ -860,38 +880,72 @@ body[data-scene='hunt'] {
   position: relative;
 }
 .seek .aim {
-  flex: 0 1 min(340px, 46vh);
+  flex: 0 1 400px;
   min-height: 0;
-  padding: 22px 20px;
+  margin: auto var(--side);
+  padding: 20px 18px;
+}
+.seek > .body > .aim {
+  margin-block: 4px 18px;
 }
 .seek .prompt {
   height: 100%;
 }
-.aim::before {
-  --arm: 26px;
+.seek .prompt span {
+  text-shadow: 0 3px #0a0f0e;
+}
+/* Each corner has a shade down and to the right, like the big letters. */
+.aim::before,
+.aim::after {
+  --arm: 30px;
   content: '';
   position: absolute;
   inset: 0;
-  border: 3px solid var(--hot);
+  border: 6px solid var(--go);
   -webkit-mask: conic-gradient(at var(--arm) var(--arm), #0000 75%, #000 0) 0 0 / calc(100% - var(--arm)) calc(100% - var(--arm));
   mask: conic-gradient(at var(--arm) var(--arm), #0000 75%, #000 0) 0 0 / calc(100% - var(--arm)) calc(100% - var(--arm));
   pointer-events: none;
 }
+.aim::before {
+  inset: 3px -3px -3px 3px;
+  border-color: var(--shade);
+}
 .go {
-  flex: none;
+  position: relative;
+  display: block;
+  width: 100%;
   height: 84px;
-  border-radius: 6px;
+  padding-bottom: 6px;
   color: var(--on-go);
   background: var(--go);
-  font-size: 30px;
+  box-shadow: inset 0 -6px var(--shade);
+  font-size: 32px;
   text-align: center;
 }
 .go:active {
-  background: #ffb478;
+  padding-bottom: 0;
+  background: #fff8ea;
+  box-shadow: none;
+}
+/* The cat sits on things, and a tap under it makes it jump. */
+.go::before,
+.cat {
+  content: '';
+  position: absolute;
+  right: 36px;
+  bottom: 100%;
+  width: 27px;
+  height: 30px;
+  background: var(--cat) 0 0 / 54px 30px;
+  image-rendering: pixelated;
+}
+.go:active::before {
+  background-position-x: -27px;
+  transform: translateY(-15px);
 }
 /* The same page before a later round, with only the viewfinder and the round in it. */
 .soon > header,
-.soon .body > :not(.aim) {
+.soon .floor > * {
   visibility: hidden;
 }
 
@@ -916,30 +970,45 @@ body[data-scene='hunt'] {
   line-height: 1.15;
 }
 .steps b {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  color: var(--on-go);
-  background: var(--go);
-  font-size: 24px;
+  color: var(--hot);
+  font-size: 1.5em;
+  line-height: 0.85;
+  text-align: center;
+}
+/* The phone stands on the floor, with the cat on top. */
+.start::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  height: 84px;
+  background: var(--boards) 0 0 / 102px 84px;
+  image-rendering: pixelated;
 }
 .show {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
-  padding: 0 var(--side) max(20px, env(safe-area-inset-bottom));
+  padding: 36px var(--side) max(33px, env(safe-area-inset-bottom));
 }
-.phone {
+.stand {
   position: relative;
   height: 100%;
   max-width: 100%;
   aspect-ratio: 3 / 4;
+}
+.stand .cat {
+  bottom: calc(100% + 12px);
+}
+.phone {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border: 5px solid #59626b;
-  border-radius: 26px;
-  background: #151b22;
+  background: #10151c;
+  box-shadow: 0 -12px var(--go), 0 6px var(--go), -6px 0 var(--go), 6px 0 var(--go), -6px -6px var(--go), 6px -6px var(--go), 3px 9px #0006, 9px 3px #0006, 6px 6px #0006;
 }
 .phone figure {
   --x: 4%;
@@ -966,7 +1035,7 @@ body[data-scene='hunt'] {
 }
 .phone .best {
   z-index: 2;
-  outline: 4px solid var(--go);
+  outline: 6px solid #d24a57;
 }
 .phone img {
   flex: 1;
@@ -979,8 +1048,8 @@ body[data-scene='hunt'] {
   flex: none;
   place-items: center;
   height: 36px;
-  color: var(--ink);
-  background: #323c46;
+  color: var(--on-red);
+  background: var(--red);
   font-size: 19px;
   font-weight: 800;
 }
@@ -989,8 +1058,7 @@ body[data-scene='hunt'] {
   background: none;
 }
 .phone .best figcaption {
-  color: var(--on-go);
-  background: var(--go);
+  background: #d24a57;
 }
 .phone .c, .phone .d, .phone .shot {
   opacity: 0.4;
@@ -1023,7 +1091,8 @@ body[data-scene='hunt'] {
   left: 0;
   width: 100%;
   height: 100%;
-  font: 400 54px/1 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif;
+  background: var(--hand) 6px 0 / 48px 51px no-repeat;
+  image-rendering: pixelated;
 }
 
 /* Camera */
@@ -1437,7 +1506,8 @@ body[data-scene='hunt'] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .seek .aim::before {
+  .seek .aim::before,
+  .seek .aim::after {
     animation: focus 0.35s cubic-bezier(0.1, 0.9, 0.3, 1) both;
   }
   .seek .prompt {
@@ -1447,12 +1517,12 @@ body[data-scene='hunt'] {
     from { opacity: 0; transform: scale(1.18); }
   }
   /* One clock for all of it. A phone that comes late starts in the middle. */
-  .steps li, .phone, .phone * {
+  .steps li, .stand, .phone * {
     animation: var(--t) linear var(--late, 0s) both;
   }
   .steps li:first-child { animation-name: first; }
   .steps li:last-child { animation-name: second; }
-  .phone { animation-name: rise; }
+  .stand { animation-name: rise; }
   .phone .shot { animation-name: shot; }
   .phone .shot img { animation-name: point; }
   .phone .shot figcaption { animation-name: label; }
@@ -1492,12 +1562,12 @@ body[data-scene='hunt'] {
   @keyframes white { 0%, 32% { opacity: 0; } 33% { opacity: 1; } 39%, to { opacity: 0; } }
   @keyframes join { 0%, 47% { transform: scale(0); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.2); } 53%, to { transform: none; } }
   @keyframes lose { 0%, 47% { opacity: 1; } 77% { opacity: 1; } 82%, to { opacity: 0.4; } }
-  @keyframes chosen { 0%, 73% { outline-color: #0000; } 74%, to { outline-color: var(--go); } }
+  @keyframes chosen { 0%, 73% { outline-color: #0000; } 74%, to { outline-color: #d24a57; } }
   @keyframes voted {
-    0%, 73% { color: var(--ink); background: #323c46; }
-    74%, to { color: var(--on-go); background: var(--go); }
+    0%, 73% { background: var(--red); }
+    74%, to { background: #d24a57; }
   }
-  /* The tip of the finger is at the top of the glyph, a little left of its middle. */
+  /* The tip of the finger is at the top, a little left of its middle. */
   @keyframes hand {
     0%, 20% { opacity: 0; transform: translate(70%, 100%); animation-timing-function: ease-out; }
     29% { opacity: 1; transform: translate(44%, 86%); }
@@ -1796,8 +1866,9 @@ textarea {
 @media (max-height: 639px) {
   .seek > header { height: 62px; }
   .seek > header .clock { font-size: 44px; }
-  .seek p { padding: 12px 0; }
-  .go { height: 72px; font-size: 27px; }
+  .seek p { padding: 12px 0 28px; }
+  .floor { padding-bottom: max(7vh, 20px); }
+  .go { height: 72px; font-size: 28px; }
   .steps { gap: 10px; padding: 16px var(--side) 12px; }
   .steps li { font-size: min(23px, 6.5vw); }
 }
@@ -1850,21 +1921,26 @@ textarea {
   .hunt .words { align-self: stretch; padding-right: 0; padding-left: 0; }
   .left { font-size: min(20vw, 30vh); }
   .seek > header { grid-area: 1 / 1 / 2 / 3; }
-  .seek > .body {
-    display: grid;
-    grid-area: 2 / 1 / 4 / 3;
-    grid-template: 1fr auto auto auto 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
-    column-gap: 32px;
-    padding-bottom: 28px;
+  /* The floor runs along the bottom, and the button stands beside the prompt. */
+  .seek::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    height: 42px;
+    background: var(--boards) 0 0 / 102px 84px;
+    image-rendering: pixelated;
   }
-  .seek .aim { grid-row: 1 / 6; align-self: center; height: min(100%, 420px); }
-  .seek p { grid-area: 2 / 2; }
-  .seek .go { grid-area: 3 / 2; height: clamp(72px, 20vh, 120px); }
-  .seek small { grid-area: 4 / 2; }
+  .seek > .body { flex-direction: row; grid-area: 2 / 1 / 4 / 3; gap: 32px; padding: 4px var(--side) 54px; }
+  .seek > .body > .aim { flex: 1.25 1 0; align-self: center; height: min(100%, 420px); margin: 0; }
+  .floor { flex: 1 1 0; align-self: center; padding: 0; background: none; }
+  .seek .go { height: clamp(72px, 20vh, 120px); }
   .start { grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; }
   .steps { align-content: center; gap: 24px; }
   .steps li { font-size: clamp(24px, 3.4vw, 48px); }
-  .show { padding-block: 16px; }
+  .show { grid-template-columns: auto; padding-block: 48px 20px; }
   .urgent .left { font-size: min(32vw, 62vh); }
   .watch h1 { font-size: min(7vw, 14vh); }
   .cam .body { display: grid; place-items: center; }
