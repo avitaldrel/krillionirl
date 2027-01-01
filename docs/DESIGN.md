@@ -67,3 +67,4 @@ Starting point, January 1, 2027: hosting shows 17 things to tap, the picture scr
 | --- | --- | --- |
 | 0 | 46 | Decisions 6, next tap 11, grandparent 7, human-made 5, reading 3, one-handed 8, fun 6 |
 | 1 | 78 | Drawings only. Home is one funny find, one sentence and one button. One main action on every screen. Decisions 18, next tap 17, grandparent 11, human-made 12, reading 8, one-handed 8, fun 4. Worst: the reveal is a layout and not a moment, and the host had to take a selfie before friends could scan |
+| 2 | 88 | The real screens. The host sees the QR code first, guests go from name to selfie, and the result is the photo alone, then the name, then the scores. Decisions 19, next tap 18, grandparent 13, human-made 13, reading 9, one-handed 9, fun 7. Worst: it hasn't been played by real people yet, so "fun" is a guess |

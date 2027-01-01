@@ -7,9 +7,9 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="A party game for real rooms. Get a prompt, photograph an object near you, and let everyone vote."
+      content="A photo game for everyone in the room. Get a prompt, photograph something you own, and the most niche wins."
     />
-    <title>KrillionIRL • The strangest thing in the room wins</title>
+    <title>KrillionIRL: the most niche thing in the room wins</title>
     <link rel="preload" href="/anybody/anybody-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -20,31 +20,8 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body data-scene="home">
-    <!-- The water. Each scene slides it up, so the game sinks as it goes. -->
-    <svg id="sea" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">
-      <path fill="#0d4a70" d="M0 0h100v120H0z" />
-      <path fill="#0b4166" d="M0 9Q50 8.4 100 9.8V120H0z" />
-      <path fill="#0a395c" d="M0 18Q50 19 100 17.6V120H0z" />
-      <path fill="#093152" d="M0 30Q50 29.2 100 30.6V120H0z" />
-      <path fill="#082a48" d="M0 40Q50 41 100 40.2V120H0z" />
-      <path fill="#07243f" d="M0 52Q50 51.4 100 50.6V120H0z" />
-      <path fill="#061e36" d="M0 62Q50 62.8 100 63V120H0z" />
-      <path fill="#05182d" d="M0 74Q50 73.2 100 74.4V120H0z" />
-      <path fill="#041325" d="M0 85Q50 86 100 85V120H0z" />
-      <path fill="#030f1e" d="M0 97Q50 96.2 100 96V120H0z" />
-      <path fill="#020b17" d="M0 108Q50 108.8 100 109V120H0z" />
-    </svg>
-    <div id="gauge" aria-hidden="true"><i></i></div>
-    <header></header>
     <main><p class="boot">Loading. If this stays, <a href="">refresh the page</a>.</p><noscript>KrillionIRL needs JavaScript to run.</noscript></main>
     <div id="live" role="status" class="unseen"></div>
-    <div id="link" role="status"></div>
-    <div id="warning"></div>
-    <div id="stinger" aria-hidden="true"></div>
-    <div id="notice" role="alert"></div>
-    <dialog aria-label="KrillionIRL">
-      <form method="dialog"><button aria-label="Close" class="icon">✕</button></form>
-      <div id="content"></div>
-    </dialog>
+    <div id="notes"><div id="link" role="status"></div><div id="notice" role="alert"></div></div>
   </body>
 </html>

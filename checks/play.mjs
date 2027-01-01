@@ -38,12 +38,24 @@ async function phone(name) {
 const shot = (page, name) => shots && page.screenshot({ path: path(shots, `${name}.png`) })
 async function photo(page, object) {
   await page.click('[data-do=camera]')
-  await page.waitForTimeout(900)
+  await page.waitForSelector('#krl-camera[data-stage=live]')
+  // The shutter ignores a tap this soon, so a double tap can't take a photo unseen.
+  await page.waitForTimeout(700)
   await page.click('[data-cam=shutter]')
-  // The camera ignores a tap this soon, so a double tap can't accept a photo unseen.
-  await page.waitForTimeout(800)
-  await page.click('[data-cam=use]')
   await page.fill('#object', object)
+}
+// The winner's photo, then the name, then the scores. Says what each step showed.
+async function reveal(page) {
+  const seen = {}
+  for (const step of [0, 1, 2]) {
+    await page.waitForSelector(`.reveal[data-step="${step}"]`, { timeout: 75000 })
+    seen[step] = await page.evaluate(() => {
+      const main = document.querySelector('main')
+      const photo = document.querySelector('.won').getBoundingClientRect()
+      return { text: main.innerText.trim(), photo: photo.height / innerHeight, slab: Boolean(main.querySelector('.slab')?.offsetHeight) }
+    })
+  }
+  return seen
 }
 const names = ['Ann', 'Ben', 'Cat', 'Dan']
 const all = await Promise.all(names.map(phone))
@@ -52,58 +64,76 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.click('[data-do=create]')
+  await ann.click('form .slab')
   await ann.fill('[name=name]', 'Ann')
+  await ann.click('form .slab')
+  await ann.waitForSelector('.lobby .qr svg')
+  check(true, 'a host types a name and sees the QR code next')
+  const code = (await ann.innerText('.lobby .number')).trim()
+  await ann.click('[data-do=options]')
   await ann.click('[data-key=rounds][data-value="1"]')
   await ann.click('[data-key=seconds][data-value="60"]')
-  await ann.click('form .primary')
+  await ann.click('form .slab')
   await ann.waitForSelector('.lobby')
-  const code = (await ann.innerText('.lobby .code')).trim()
   await Promise.all(
     [ben, cat, dan].map(async (p) => {
       const t = Date.now()
       await p.goto(`${base}/?join=${code}`)
       await p.fill('[name=name]', p.as)
-      await p.click('form .primary')
-      await p.waitForSelector('.hello')
+      await p.click('form .slab')
+      // The seat comes first, and then the selfie opens by itself over the lobby.
+      await p.waitForSelector('body[data-scene=lobby] .lobby')
       say(`     ${p.as} is in after ${Date.now() - t} ms`)
+      await p.waitForSelector('#krl-camera[data-stage=live]')
+      if (p === ben) {
+        await p.waitForTimeout(700)
+        await p.click('[data-cam=shutter]')
+      } else {
+        await p.click('[data-cam=other]')
+        await p.click('.emojis button')
+      }
+      await p.waitForSelector(`.lobby .faces:has-text("${p.as}")`)
     })
   )
-  await ann.waitForFunction(() => /4 players/.test(document.querySelector('main').innerText))
+  const four = () => ['Ann', 'Ben', 'Cat', 'Dan'].every((name) => document.querySelector('.faces')?.innerText.includes(name))
+  await Promise.all(all.map((p) => p.waitForFunction(four)))
+  await ann.waitForFunction(() => document.querySelectorAll('.faces img').length === 1 && document.querySelectorAll('.faces .emo').length >= 2)
   await shot(ann, '1-lobby')
-  check(true, 'four phones in one lobby')
+  check(true, 'four phones in one lobby, one with a selfie and two with an emoji')
 
+  await ann.click('[data-do=menu]')
+  await ann.click('[data-do=players]')
   await ann.click('[aria-label="Remove Dan"]')
   await ann.click('[data-do=remove]')
   await dan.waitForFunction(() => /removed you/i.test(document.body.innerText))
   await dan.goto(`${base}/?join=${code}`)
   await dan.waitForTimeout(2500)
-  if (await dan.locator('[name=name]').count()) await dan.click('form .primary').catch(() => {})
+  if (await dan.locator('[name=name]').count()) await dan.click('form .slab').catch(() => {})
   await dan.waitForTimeout(1500)
-  check(!(await dan.locator('.hello').count()), 'a removed player stays out after scanning again')
+  check(!(await dan.locator('body[data-scene=lobby]').count()), 'a removed player stays out after scanning again')
 
   await ann.click('[data-do=start]')
-  await Promise.all(rest.map((p) => p.waitForSelector('.shutter')))
+  await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
   await shot(ben, '2-hunt')
   check(new Set(await Promise.all(rest.map((p) => p.innerText('.prompt')))).size === 1, 'everyone has the same prompt')
 
   await photo(ben, 'Waffle iron')
-  await ben.click('.compose .primary')
-  await ben.waitForSelector('.in')
+  await ben.click('.compose .slab')
+  await ben.waitForSelector('.sent')
   await ben.click('[data-do=rename]')
   await ben.fill('#object', 'Waffle iron delu')
   await photo(cat, 'Doorst')
   await shot(cat, '3-typing')
   await photo(ann, 'Stapler')
   await ann.context().setOffline(true)
-  await ann.click('.compose .primary')
+  await ann.click('.compose .slab')
   await ann.waitForTimeout(6000)
   await shot(ann, '4-offline')
   await ann.context().setOffline(false)
-  await ann.waitForSelector('.in', { timeout: 20000 })
+  await ann.waitForSelector('.sent', { timeout: 20000 })
   check(true, 'a photo sent without signal arrives when the signal is back')
   await ann.reload()
-  await ann.waitForSelector('.in')
+  await ann.waitForSelector('.sent')
   check(true, 'reloading keeps the seat and the photo')
 
   await Promise.all(rest.map((p) => p.waitForSelector('.gallery', { timeout: 75000 })))
@@ -111,22 +141,33 @@ try {
   const seen = await ann.innerText('.gallery')
   check(/Waffle iron delu/i.test(seen), 'a half-typed edit counts at zero')
   check(/Doorst/i.test(seen), 'a half-typed name that was never sent counts at zero')
-  const vote = (p, object) => p.click(`[aria-label="Vote for ${object}"]`)
-  await Promise.all([vote(ann, 'Doorst'), vote(ben, 'Doorst'), vote(cat, 'Stapler')])
-  await Promise.all(rest.map((p) => p.waitForSelector('.winner')))
-  await shot(ben, '6-results')
-  check(/cat/i.test(await ben.innerText('.winner')), 'the photo with the most votes wins')
-
-  await ann.waitForTimeout(3000)
-  for (let i = 0; i < 4 && !(await ann.locator('.final').count()); i++) {
-    await ann.click('.dock .primary')
-    await ann.waitForTimeout(1500)
+  check(!/Stapler/i.test(seen), 'nobody is offered their own photo')
+  const vote = async (p, object) => {
+    await p.click(`.gallery button:has-text("${object}")`)
+    await p.click('[data-do=vote]')
   }
-  await Promise.all(rest.map((p) => p.waitForSelector('.final')))
+  const opened = Promise.all(rest.map(reveal))
+  await vote(ann, 'Doorst')
+  await vote(ben, 'Doorst')
+  await shot(ben, '5-voted')
+  await vote(cat, 'Stapler')
+  const [, results] = await opened
+  await shot(ben, '6-results')
+  check(!results[0].text && !results[0].slab && results[0].photo > 0.98, 'the winning photo fills the screen alone first')
+  check(/cat/i.test(results[1].text) && !results[1].slab, 'then the name of the photo with the most votes')
+  check(/Ann/.test(results[2].text) && results[2].photo >= 0.45, 'then the scores, with the photo still 45% of the screen')
+
+  await ben.waitForTimeout(8000)
+  check(await ben.locator('body[data-scene=results]').count(), 'nothing moves on from the results by itself')
+  const final = Promise.all(rest.map(reveal))
+  await ann.click('.slab')
+  await ann.waitForSelector('.final')
+  const [, , last] = await final
   await shot(cat, '7-champion')
-  check(/cat/i.test(await cat.innerText('.champion')), 'the champion screen names the winner')
-  await ann.click('.dock .primary')
-  await Promise.all(rest.map((p) => p.waitForSelector('.shutter')))
+  check(!/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
+  await ann.waitForTimeout(800)
+  await ann.click('.slab')
+  await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
   check(true, 'playing again takes everyone along')
 } catch (e) {
   problems.push(e.message.split('\n').slice(0, 4).join(' '))

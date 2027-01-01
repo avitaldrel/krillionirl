@@ -1,67 +1,68 @@
-// A prompt is about a person, not an object. "Has a hinge" gets a door. "You own
-// too many" gets a confession. Short and plain: the photo is the joke. Written
-// for a house, and most work with whatever is in a bag or a pocket.
+// Anyone can answer a prompt by looking around: at home, in a store, or in a
+// stranger's house. So no backstories ("Has outlived a relationship") and nothing
+// that needs a certain place. Short and plain: the photo is the joke.
 export const prompts = [
-  'You own too many',
-  'Nobody remembers buying it',
-  'You regret buying it',
-  'Bought for one occasion',
-  'Missing its other half',
-  'Should have been thrown out',
-  'Technically stolen',
-  'From a hobby you quit',
-  'Nobody knows what it’s for',
-  'Hidden when guests come',
-  'Hard to explain to guests',
-  'Would confuse a burglar',
-  'A gift you never liked',
-  'You’d lie about the price',
-  'Has caused an argument',
-  'Broken but still used',
-  'Bought after midnight',
-  'Not used since 2019',
-  'Only one person here uses it',
-  'Says too much about you',
-  'Bought to become a better person',
-  'Nobody admits it’s theirs',
-  'Has outlived a relationship',
-  'Wouldn’t pass airport security',
-  'Fixed by an amateur',
-  'Bought because of an ad',
-  'Somebody wants it gone',
-  'Older than anyone here',
+  'Most likely to be haunted',
   'Belongs in a museum',
-  'Awkward to inherit',
-  'You forgot you had it',
-  'Nobody else owns one',
-  'Used for the wrong job',
-  'Worst thing to step on',
-  'Should come with an apology',
-  'Hasn’t moved in a year',
-  'Kept just in case',
-  'Used to be someone else’s',
-  'Held together with tape',
-  'Only works sometimes',
-  'Looks expensive but isn’t',
+  'Suspicious next to a shovel',
+  'Wouldn’t pass airport security',
+  'You’d steal it if nobody was looking',
   'Nobody would steal it',
   'Too good to use',
-  'Still in its packaging',
-  'Nobody has cleaned it lately',
-  'Your phone replaced it',
-  'Way too specific',
-  'You’d never lend it',
-  'Only grandparents own one',
-  'Solves a tiny problem',
+  'Worst possible tattoo',
+  'Worst pillow',
+  'Worst first date gift',
+  'Worst anniversary gift',
+  'Worst thing to find in your bed',
+  'Worst thing to be buried with',
+  'Worst thing to hand a toddler',
+  'Worst weapon in a bar fight',
+  'Best thing to throw in a food fight',
+  'Best thing to hide behind',
+  'Technically edible',
+  'Hard to explain to the police',
+  'Wrong thing to bring to a funeral',
+  'Would confuse a caveman',
+  'Would survive the apocalypse',
+  'Would scare off a date',
+  'Would worry a cashier',
+  'A raccoon would want this',
+  'A villain would own this',
+  'A magician would use this',
+  'Your uncle owns three',
+  'Somebody’s mom bought this',
+  'Most Florida thing here',
+  'Only bought at 3 a.m.',
+  'Looks guilty',
+  'Looks illegal but isn’t',
+  'Has watched generations suffer',
+  'Should have retired years ago',
+  'Smells like middle school',
+  'You’d want gloves to touch it',
+  'You’d break it within a week',
+  'Nobody here has ever cleaned it',
+  'Nobody knows what it’s for',
+  'Required but pointless',
+  'Makes the worst noise',
+  'Someone owes us an explanation',
+  'Should have been thrown out',
 ]
 
-// Nothing comes up twice until everything has. `used` then starts over, keeping
-// only the last prompt, so a skip never draws the one on the screen.
+// Initials shared by many ordinary object names.
+export const letters = Array.from('ABCDFGHKLMNPRSTW', (letter) => `Starts with ${letter}`)
+const LETTER_CHANCE = 0.15
+
+// Nothing comes up twice until every prompt has. `used` then starts over, keeping
+// only the last one, so a skip never draws the one on the screen.
 export function pickPrompt(used = []) {
   const seen = new Set(used.map((item) => item.toLowerCase()))
-  const fresh = prompts.filter((item) => !seen.has(item.toLowerCase()))
-  if (!fresh.length) {
+  const fresh = (list) => list.filter((item) => !seen.has(item.toLowerCase()))
+  const normal = fresh(prompts)
+  const initials = fresh(letters)
+  if (!normal.length) {
     used.splice(0, used.length - 1)
     return pickPrompt(used)
   }
-  return fresh[Math.floor(Math.random() * fresh.length)]
+  const list = initials.length && Math.random() < LETTER_CHANCE ? initials : normal
+  return list[Math.floor(Math.random() * list.length)]
 }

@@ -37,7 +37,7 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 9 | Sound effects, music, warnings as time runs out | Synthesized sound, mute button, last-10-seconds ticks |
 | 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
-| 12 | Fewer letter prompts | None at all since January 1, 2027 |
+| 12 | Fewer letter prompts | About one round in seven |
 | 13 | Remove "leave things where they are" | Removed from the hunt screen |
 | 14 | How to play should be much easier. Bigger type in places | Three steps, shown not told |
 | 15 | Show the winner and who made what, bigger | Winner fills the screen with name and photo |
@@ -50,11 +50,11 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 22 | Must handle hundreds of players | Live rooms on Cloudflare Durable Objects, see below |
 | 23 | Drop the store, home and school choice | One set of prompts that works nearly anywhere. The host can add their own, see below |
 
-Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). Letter prompts are gone too.
+Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game).
 
 ## One set of prompts
 
-Nobody is asked where they are. There are 50, and each is about a person rather than an object: "You own too many" gets a confession and an argument, "Has a hinge" gets a door. Up to six plain words, never a joke in themselves, no letters. They are written for a house, because that is where people play. Avi, January 1, 2027: not corny, and the old house ones were the funny ones.
+Nobody is asked where they are. Avi, January 1, 2027: prompts can be hypothetical, because people play in stores and in strangers' houses. So anyone can answer by looking around ("Most likely to be haunted"), and there are no backstories ("Has outlived a relationship"). Separate sets for a house, Walmart, a mall and a school were drafted and dropped: the funny ones work anywhere. "Starts with B" comes up in about one round in seven. `public/stats.js` keeps a copy of the list, so change both.
 
 A host who wants something else opens "Add your own prompts" on the create screen, closed by default, and types one per line. Theirs are used first, in random order, then the normal set takes over.
 
@@ -153,13 +153,13 @@ A player is away after an `away` action older than 30 s, or 120 s without any re
 
 ## Added before launch
 
-Avi first called these later ideas, then asked for them now. Experimental ones sit behind a switch in Settings.
+Avi first called these later ideas, then asked for them now. Sound and anonymous stats are switches in the menu. Vibration and the Settings screen were cut in the redesign.
 
-- [ ] Settings screen: sound, music, vibration, anonymous stats, experiments.
-- [ ] Half-written names always count, including when editing something already sent.
+- [x] Switches for sound and anonymous stats.
+- [x] Half-written names always count, including when editing something already sent.
 - [ ] Deep analytics with PostHog (project 861216, free plan, IP addresses discarded, sent only from krillionirl.com): where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
-- [ ] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
-- [ ] Requests that time out: show the player what is happening and count how often it happens. This is on top of the retry rules and the failure counter.
+- [x] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
+- [x] Requests that time out: show the player what is happening and count how often it happens. This is on top of the retry rules and the failure counter.
 
 ## How we work
 

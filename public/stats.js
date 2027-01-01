@@ -1,7 +1,7 @@
 // Anonymous counts of how games go, sent straight to PostHog without its library.
 //
 // track(name, details)   counts something. Only what is listed in `events` gets out
-// allow(on)              follows the switch in Settings
+// allow(on)              follows the switch in the menu
 // blocked                true when the browser asks not to be tracked
 //
 // It never sends names, object names, custom prompts, room codes, seat keys, photos
@@ -28,20 +28,22 @@ const one = (...list) => (v) => (list.includes(v) ? v : undefined)
 // The host's own prompts are private. Only text from the normal set may go out.
 const prompt = (v) => (known.has(v) ? v : undefined)
 
-const goal = one('join', 'room', 'solo')
+const goal = one('join', 'room')
 const via = one('qr', 'link', 'code', 'return', 'direct')
 const why = one('code', 'full', 'locked', 'removed', 'offline', 'timeout', 'server', 'busy', 'limit', 'other', 'none')
-const judge = one('mix', 'niche', 'funny', 'weird')
 const camera = one('find', 'picture')
-const moves = one('join', 'photo', 'name', 'vote', 'start', 'next', 'skip', 'picture', 'lock', 'remove')
+const moves = one('join', 'photo', 'name', 'vote', 'start', 'next', 'skip', 'picture', 'lock', 'remove', 'options')
 
 const events = {
   page_opened: { via },
   join_started: { goal, via },
   join_finished: { goal, via, seconds: number, tries: number },
   join_failed: { goal, via, seconds: number, tries: number, reason: why, quit: yes },
-  room_created: { rounds: number, seconds: number, judge, solo: yes, own_prompts: number },
-  hunt_started: { round: number, rounds: number, seconds: number, players: number, judge, solo: yes, sudden: yes, host: yes, prompt },
+  room_created: {},
+  options_changed: { rounds: number, seconds: number, own_prompts: number },
+  // Skipped means the game began before they chose, so an emoji was picked for them.
+  picture_chosen: { how: one('selfie', 'emoji', 'skipped') },
+  hunt_started: { round: number, rounds: number, seconds: number, players: number, sudden: yes, host: yes, prompt },
   camera_opened: { for: camera },
   camera_blocked: { for: camera, reason: one('blocked', 'insecure', 'unsupported', 'load') },
   photo_taken: { seconds: number },
@@ -51,66 +53,61 @@ const events = {
   prompt_swapped: { prompt, seconds: number },
   vote_cast: { seconds: number, sudden: yes },
   // The host's phone counts these two, so each round and game counts once.
-  round_finished: { round: number, rounds: number, players: number, photos: number, votes: number, judge, solo: yes, sudden: yes, prompt },
-  game_finished: { players: number, rounds: number, solo: yes },
-  play_again: { players: number, solo: yes },
+  round_finished: { round: number, rounds: number, players: number, photos: number, votes: number, sudden: yes, prompt },
+  game_finished: { players: number, rounds: number },
+  play_again: { players: number },
   request_slow: { kind: moves, seconds: number, result: one('ok', 'late', 'refused', 'offline', 'timeout', 'server', 'busy', 'limit', 'other', 'left') },
-  settings_changed: { setting: one('effects', 'music', 'vibration', 'stats', 'burst', 'mute'), on: yes },
+  settings_changed: { setting: one('sound', 'stats'), on: yes },
 }
 
 // Copied from prompts.mjs, which only the server has. A prompt that is missing here
 // is simply not sent.
 const known = new Set([
-  'You own too many',
-  'Nobody remembers buying it',
-  'You regret buying it',
-  'Bought for one occasion',
-  'Missing its other half',
-  'Should have been thrown out',
-  'Technically stolen',
-  'From a hobby you quit',
-  'Nobody knows what it’s for',
-  'Hidden when guests come',
-  'Hard to explain to guests',
-  'Would confuse a burglar',
-  'A gift you never liked',
-  'You’d lie about the price',
-  'Has caused an argument',
-  'Broken but still used',
-  'Bought after midnight',
-  'Not used since 2019',
-  'Only one person here uses it',
-  'Says too much about you',
-  'Bought to become a better person',
-  'Nobody admits it’s theirs',
-  'Has outlived a relationship',
-  'Wouldn’t pass airport security',
-  'Fixed by an amateur',
-  'Bought because of an ad',
-  'Somebody wants it gone',
-  'Older than anyone here',
+  'Most likely to be haunted',
   'Belongs in a museum',
-  'Awkward to inherit',
-  'You forgot you had it',
-  'Nobody else owns one',
-  'Used for the wrong job',
-  'Worst thing to step on',
-  'Should come with an apology',
-  'Hasn’t moved in a year',
-  'Kept just in case',
-  'Used to be someone else’s',
-  'Held together with tape',
-  'Only works sometimes',
-  'Looks expensive but isn’t',
+  'Suspicious next to a shovel',
+  'Wouldn’t pass airport security',
+  'You’d steal it if nobody was looking',
   'Nobody would steal it',
   'Too good to use',
-  'Still in its packaging',
-  'Nobody has cleaned it lately',
-  'Your phone replaced it',
-  'Way too specific',
-  'You’d never lend it',
-  'Only grandparents own one',
-  'Solves a tiny problem',
+  'Worst possible tattoo',
+  'Worst pillow',
+  'Worst first date gift',
+  'Worst anniversary gift',
+  'Worst thing to find in your bed',
+  'Worst thing to be buried with',
+  'Worst thing to hand a toddler',
+  'Worst weapon in a bar fight',
+  'Best thing to throw in a food fight',
+  'Best thing to hide behind',
+  'Technically edible',
+  'Hard to explain to the police',
+  'Wrong thing to bring to a funeral',
+  'Would confuse a caveman',
+  'Would survive the apocalypse',
+  'Would scare off a date',
+  'Would worry a cashier',
+  'A raccoon would want this',
+  'A villain would own this',
+  'A magician would use this',
+  'Your uncle owns three',
+  'Somebody’s mom bought this',
+  'Most Florida thing here',
+  'Only bought at 3 a.m.',
+  'Looks guilty',
+  'Looks illegal but isn’t',
+  'Has watched generations suffer',
+  'Should have retired years ago',
+  'Smells like middle school',
+  'You’d want gloves to touch it',
+  'You’d break it within a week',
+  'Nobody here has ever cleaned it',
+  'Nobody knows what it’s for',
+  'Required but pointless',
+  'Makes the worst noise',
+  'Someone owes us an explanation',
+  'Should have been thrown out',
+  ...Array.from('ABCDFGHKLMNPRSTW', (letter) => 'Starts with ' + letter),
 ])
 
 function clean(name, details) {

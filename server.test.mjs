@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { rarity } from './objects.mjs'
-import { pickPrompt, prompts } from './prompts.mjs'
+import { letters, pickPrompt, prompts } from './prompts.mjs'
 import { play } from './rules.mjs'
 import { createServer } from './server.mjs'
 
@@ -570,20 +570,25 @@ test('pairs always use rarity and can continue after a minute on each screen', a
   assert.equal((await move(b, 'next')).phase, 'hunt')
 })
 
-test('one set of plain prompts, and none repeats before all are used', (t) => {
-  assert.ok(prompts.length >= 50)
-  assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
-  for (const p of prompts) {
-    assert.ok(p.split(' ').length <= 6, p)
-    assert.doesNotMatch(p, /ends with|starts with|shelf|price tag|class/i)
-  }
+test('one set of plain prompts with a letter now and then, and none repeats before all are used', () => {
+  const all = [...prompts, ...letters]
+  assert.ok(prompts.length >= 40)
+  assert.equal(new Set(all.map((p) => p.toLowerCase())).size, all.length)
+  for (const p of all) assert.ok(p.split(' ').length <= 8 && p.length <= 40, p)
   const used = []
-  const all = prompts.length
-  for (let round = 0; round < 3; round++) {
-    const last = used.at(-1)
-    for (let i = round ? 1 : 0; i < all; i++) used.push(pickPrompt(used))
-    assert.equal(new Set(used).size, all)
-    if (last) assert.equal(used[0], last)
+  const plain = new Set()
+  // Letters turn up in between and never stand in for the rest.
+  while (plain.size < prompts.length) {
+    const prompt = pickPrompt(used)
+    assert.ok(!used.includes(prompt), prompt)
+    used.push(prompt)
+    if (!letters.includes(prompt)) plain.add(prompt)
+  }
+  const last = used.at(-1)
+  for (let i = 0; i < 50; i++) {
+    const again = [...used]
+    assert.notEqual(pickPrompt(again), last)
+    assert.deepEqual(again, [last])
   }
 })
 

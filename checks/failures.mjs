@@ -21,7 +21,7 @@ const api = async (body) =>
     body: JSON.stringify(body),
   })).json()
 const room = () =>
-  api({ action: 'create', name: 'Host', rounds: 1, seconds: 180, judge: 'mix', solo: false, key: crypto.randomUUID() })
+  api({ action: 'create', name: 'Host', rounds: 1, seconds: 180, key: crypto.randomUUID() })
 
 // Opens a page, breaks it in one way, tries to join, then lets reports through.
 async function fail(name, { code, before, after, give = 3000 }) {
@@ -33,7 +33,7 @@ async function fail(name, { code, before, after, give = 3000 }) {
     await page.waitForSelector('[name=name]')
     await before?.(page)
     await page.fill('[name=name]', name)
-    await page.click('form .primary')
+    await page.click('form .slab')
     await page.waitForTimeout(give)
     await after?.(page)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -62,9 +62,10 @@ await Promise.all([
   fail('Camera', {
     code: open.code,
     after: async (p) => {
-      await p.waitForSelector('.hello')
+      await p.waitForSelector('body[data-scene=lobby]', { state: 'attached' })
       await api({ action: 'join', name: 'Three', key: crypto.randomUUID(), code: open.code })
       await api({ action: 'start', code: open.code, token: open.token })
+      await p.waitForSelector('[data-do=camera]')
       await p.click('[data-do=camera]')
       await p.waitForTimeout(2000)
     },

@@ -13,7 +13,8 @@ const instagram =
 // Lighthouse's slow 4G, as a phone feels it for each request.
 const slow4g = { latency: 562, downloadThroughput: 180000, uploadThroughput: 84375, offline: false }
 
-const inLobby = () => /You’re in\b/i.test(document.querySelector('main')?.innerText ?? '')
+// The page only takes this from a room that answered with a seat.
+const inLobby = () => document.body.dataset.scene === 'lobby'
 
 export async function browsers({ base, seed, rate = 0.45, only, tally, fail, note, running, playwright, qrFile, engine: wanted, closers }) {
   const folder = [playwright, process.env.PLAYWRIGHT_DIR, shared].find((d) => d && existsSync(path(d, 'playwright-core')))
@@ -45,7 +46,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   let keys = 0
   const key = () => `00000000-0000-4000-8000-${String(Date.now()).slice(-7)}${String(keys++).padStart(5, '0')}`
   async function makeRoom() {
-    const s = await api({ action: 'create', name: 'Host', rounds: 1, seconds: 90, location: 'anywhere', judge: 'mix', solo: false, key: key() })
+    const s = await api({ action: 'create', name: 'Host', rounds: 1, seconds: 90, key: key() })
     if (!s.code) throw Error(`could not create a room: ${s.status} ${s.error}`)
     const act = (action, extra = {}) => api({ action, code: s.code, token: s.token, ...extra })
     return { code: s.code, act, state: () => act('state') }
@@ -90,7 +91,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
       await box.waitFor({ timeout })
       await box.fill(who)
     }
-    const tap = (page) => page.locator('form .primary:visible').click()
+    const tap = (page) => page.locator('form .slab:visible').click()
     const lobby = async (page, what, timeout = 12000) => {
       try {
         await page.waitForFunction(inLobby, null, { timeout, polling: 50 })
@@ -99,6 +100,21 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
         const text = await page.locator('body').innerText().catch(() => '')
         throw Error(`${what}. The phone shows: "${text.replace(/\s+/g, ' ').slice(0, 140)}"`)
       }
+    }
+    // Seated is not enough. They also have to get past the picture, with or without
+    // a camera, to a lobby that shows their own name.
+    const settle = async (page, who, timeout = 12000) => {
+      const end = Date.now() + timeout
+      while (Date.now() < end) {
+        if (await page.evaluate((name) => !document.querySelector('#krl-camera') && [...document.querySelectorAll('.lobby .faces li')].some((li) => li.innerText.includes(name) && li.querySelector('.mine .emo')), who).catch(() => false)) return
+        for (const way of ['.emojis button', '#krl-camera [data-cam=other]']) {
+          const b = page.locator(way).first()
+          if (await b.isVisible().catch(() => false)) { await b.click({ timeout: 1000 }).catch(() => {}); break }
+        }
+        await wait(100)
+      }
+      const text = await page.locator('body').innerText().catch(() => '')
+      throw Error(`stuck between the seat and the lobby. The phone shows: "${text.replace(/\s+/g, ' ').slice(0, 140)}"`)
     }
     const scan = async (p, { who, kind, timeout, box } = {}) => {
       tally.attempts++
@@ -109,6 +125,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
       await lobby(p.page, 'never reached the lobby after one tap', timeout)
       tally.joined++
       if (kind) scanned(kind, Date.now() - began)
+      await settle(p.page, who ?? 'Robin', timeout)
     }
     const people = async (n) => {
       const s = await room.state()
@@ -218,7 +235,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   const sees = async (page, room, what, timeout) => {
     const { prompt } = await room.state()
     try {
-      await page.waitForFunction((text) => document.querySelector('main').innerText.toLowerCase().includes(text.toLowerCase()), prompt, { timeout, polling: 50 })
+      await page.waitForFunction((text) => document.querySelector('main').innerText.replace(/\s+/g, ' ').toLowerCase().includes(text.toLowerCase()), prompt, { timeout, polling: 50 })
     } catch { throw Error(what) }
   }
   both('no-websocket', async ({ room, phone, scan, people }) => {
@@ -309,7 +326,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     tally.attempts++
     await go(p.page, p.url)
     await type(p.page)
-    await p.page.locator('form .primary:visible').dblclick()
+    await p.page.locator('form .slab:visible').dblclick()
     await lobby(p.page, 'never reached the lobby after a double tap')
     tally.joined++
     await people(1)
@@ -322,13 +339,12 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
       for (let i = 0; i < 2; i++) {
         const name = p.page.locator('input[name=name]:visible')
         if (await name.count()) await name.fill('Typer')
-        await p.page.locator('form .primary:visible').click()
+        await p.page.locator('form .slab:visible').click()
         await wait(700)
         if (!(await p.page.locator('input[name=name]:visible').count())) break
       }
     }
     await go(p.page, p.door.url + '/')
-    await p.page.locator('[data-do=join]').first().click()
     let wrong = 101
     while ((await api({ action: 'state', code: String(wrong), token: 'x' })).status !== 404 || String(wrong) === room.code) wrong++
     await enter(String(wrong))
@@ -355,7 +371,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     await p.page.waitForFunction(() => /lock/i.test(document.body.innerText), null, { timeout: 8000 })
       .catch(() => { throw Error('a locked room is not explained within 8 s') })
     await room.act('lock', { locked: false })
-    const again = p.page.locator('form .primary:visible')
+    const again = p.page.locator('form .slab:visible')
     if (await again.count()) await again.click()
     await lobby(p.page, 'still out 10 s after the host unlocked the room', 10000)
     tally.joined++
@@ -366,10 +382,10 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   both('host-and-qr', async ({ phone, go, lobby, expect }) => {
     const host = await phone({ script: (n) => (n ? { delay: 0 } : { fault: 'lost' }) })
     await go(host.page, host.door.url + '/')
-    await host.page.locator('[data-do=create]').first().click()
+    await host.page.locator('form .slab:visible').click()
     await host.page.locator('input[name=name]:visible').fill('Hostess')
     await tapWhen(host.page)
-    const code = await host.page.waitForFunction(() => /^\d{3,4}$/.exec(document.querySelector('.code')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })
+    const code = await host.page.waitForFunction(() => /^\d{3,4}$/.exec(document.querySelector('.number')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })
       .then((h) => h.jsonValue(), () => { throw Error('the host never saw a room code after one lost reply') })
     await host.page.locator('.qr svg').first().waitFor().catch(() => { throw Error('the host’s screen has no QR code') })
     const drawn = await host.page.locator('.qr path').first().getAttribute('d')
@@ -391,7 +407,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     await host.page.waitForFunction(() => document.body.innerText.includes('Guest'), null, { timeout: 6000 })
       .catch(() => { throw Error('the host did not see the guest arrive within 6 s') })
   })
-  const tapWhen = (page) => page.locator('form .primary:visible').click()
+  const tapWhen = (page) => page.locator('form .slab:visible').click()
 
   const queue = Object.entries(tests).filter(([name]) => !only || only.some((o) => name.startsWith(o)))
   // Time the plain scans first, before the computer is busy.
