@@ -442,8 +442,9 @@ async function enter(body, { fallback, via }) {
       play('join')
       if (!saved.picked) {
         standOut()
-        // The seat is taken. Now they can become somebody. Asked once for each room.
-        if (code && state.phase === 'lobby' && saved.asked !== code) {
+        // The seat is taken. Now they can become somebody. Asked once for each room,
+        // and never a host who refreshed: that would cover the code people are scanning.
+        if (code && state.me !== state.host && state.phase === 'lobby' && saved.asked !== code) {
           remember({ asked: code })
           takeSelfie()
         }
