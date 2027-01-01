@@ -97,7 +97,7 @@ Required for launch. Avi must be able to see how many people could not get in, a
   - Firebase: 100 connections free, then $1 per GB. Ably: 500 monthly users free and no place for photos or rules. Convex: 1 GB of traffic free, then $0.132 per GB. Cloudflare charges nothing for traffic.
   - The weak spot: rooms live in one region, and Cloudflare's Durable Objects had several regional error spells of 20 minutes to 5 hours in autumn 2026, mostly in eastern North America. So when a new room can't start nearby, start it in another region. A room already in play can't move.
 - **Free only.** Avi's decision, December 31, 2026: nothing here may cost money. A 200-player, three-round game is about 9,000 of the 100,000 free requests a day (43 a player, measured), so about eleven such games a day. Spend requests carefully. The page itself is a static file, which is free and unlimited, so it still opens when the limit is hit and can say so. The free plan also allows only 10 ms of processing per request, so a photo upload must stay well under that.
-- **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
+- **Vercel: only a forward.** Since December 31, 2026, krillionirl.vercel.app sends everyone to krillionirl.com, keeping `?join=` codes (`vercel.json`). Neon is no longer used. The old host's code is in git history before that day.
 - **Local:** `npm start` runs the same rules in memory for development.
 
 The client works with both: it polls, and stops polling when a live socket is open.
@@ -108,7 +108,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 **Refusals.** 403 is a final no (wrong host, locked, full, removed) and 410 means too late; phones never retry either. 404 is no such room. 409 and 5xx are retried. A removed player's key gets 403 on every action and on the live socket, and their phone keeps that key so a rescan is refused too.
 
-**Other addresses.** `POST /count` takes failure reports, `GET /health` shows the totals, and `GET /api?room=<code>` says whether a room can be joined.
+**Other addresses.** `POST /count` takes failure reports, `GET /health` shows the totals, and every `/api` address carries `?room=<code>` so the move goes straight to its room.
 
 ### Actions
 

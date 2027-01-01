@@ -2,19 +2,7 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
-  "regions": ["iad1"],
-  "rewrites": [
-    { "source": "/api", "destination": "/api/game" },
-    { "source": "/p/:id", "destination": "/api/photo?id=:id" }
-  ],
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
-      ]
-    }
+  "redirects": [
+    { "source": "/(.*)", "destination": "https://krillionirl.com/$1", "permanent": false }
   ]
 }

@@ -3,6 +3,7 @@
 // openCamera({ title, note, facing, size, quality, square, endsAt, onPhoto, onShutter, onClose })
 //   Each open ends in exactly one call: onPhoto(dataUrl) with a photo, or onClose() without one.
 // closeCamera()          closes without a photo
+// usePhoto()             takes the photo that is waiting for "Use it", if any
 // isPicking()            true while the system camera or file picker is open
 // savePhoto(src, name)   resolves to 'shared', 'saved', 'cancelled' or 'failed'
 
@@ -232,7 +233,6 @@ function shoot(s) {
   s.frozenAt = performance.now()
   stop(s)
   stage(s, 'frozen')
-  navigator.vibrate?.(15)
   s.onShutter?.()
 }
 
@@ -543,6 +543,10 @@ export function closeCamera() {
   if (session) finish(session)
 }
 export const isPicking = () => !!picking
+// Takes the photo that waits for "Use it", if there is one.
+export function usePhoto() {
+  if (session?.stage === 'frozen' && !session.square) finish(session, session.photo)
+}
 
 // ---- Saving
 

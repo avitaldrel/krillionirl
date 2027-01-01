@@ -23,7 +23,7 @@ const { values: flags } = parseArgs({
 if (flags.help) {
   console.log(`node checks/join.mjs [options]
   --base <url>        test a server that is already running on this computer
-  --target <name>     or start one: local (default), hosted (Vercel's code), worker (Cloudflare's)
+  --target <name>     or start one: local (default), worker (Cloudflare's)
   --ref <commit>      start a committed version instead of the files here
   --root <folder>     start a copy of the repo somewhere else, to try a fix
   --seed <text>       repeat an earlier run's faults

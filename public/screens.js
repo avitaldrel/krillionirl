@@ -95,7 +95,7 @@ export function home(saved) {
         ? button('return', `Return to game ${escape(saved.code)}`, 'primary') +
           button('create', 'Host a game')
         : button('create', 'Host a game', 'primary')
-    }${button('join', 'Join a game')}${button('solo', 'Play solo', 'plain')}</div>
+    }${button('join', 'Join a game')}${<div class="row">${button('solo', 'Play solo', 'plain')}${button('settings', 'Settings', 'plain')}</div></div>
   </section>`
 }
 
@@ -202,7 +202,23 @@ export function howTo(s) {
 
 export const help = (s) => `<h3 class="display">How to play</h3>${howTo(s)}
   ${s ? '' : '<p>With one or two players, the rarest object wins instead.</p>'}
-  <p>Photograph objects, not people, and only where it’s allowed. Everyone in the room sees your photo.</p>`
+  <p>Photograph objects, not people, and only where it’s allowed. Everyone in the room sees your photo.</p>${s ? button('settings', 'Settings') : ''}`
+
+/* Settings */
+
+const toggle = (key, title, line, on, off = false) =>
+  `<button type="button" role="switch" class="switch" data-do="toggle" data-key="${key}" aria-checked="${on}" ${off ? 'disabled' : ''}><span><b>${title}</b>${line}</span><i></i></button>`
+
+export const settings = ({ on, muted, vibrates, private: hidden }) => `<h3 class="display">Settings</h3>
+  <div class="switches">${
+    toggle('effects', 'Sound effects', muted ? 'All sound is muted. Turn this on to hear it again.' : 'Taps, the clock and the big moments.', on('effects')) +
+    toggle('music', 'Music', 'A quiet loop on the host’s phone only.', on('music')) +
+    toggle('vibration', 'Vibration', vibrates ? 'Short buzzes for photos and the timer.' : 'This browser can’t make a phone buzz.', vibrates && on('vibration'), !vibrates) +
+    toggle('stats', 'Share anonymous stats', hidden ? 'Your browser asks sites not to track you, so this stays off.' : 'Counts what gets used. Never names, photos or your own prompts.', !hidden && on('stats'), hidden)
+  }</div>
+  <h3>Experiments</h3>
+  <div class="switches">${toggle('burst', 'Exploding timer', 'Pressure builds for ten seconds, then the clock bursts.', on('burst'))}</div>
+  <p class="hint">Saved on this phone.</p>`
 
 /* Lobby */
 
@@ -232,7 +248,7 @@ function crew(s) {
 }
 
 export const room = (s, link, canShare) => `<div class="ticket"><div class="code display">${s.code}</div>${qr(s, link)}
-  ${inviteButtons(s, canShare)}</div>${button('picture', `${face(byId(s, s.me))}Change my picture`, 'selfie')}${isHost(s) ? `<h3>${plural(s.total, 'player')}</h3>${crew(s)}` : ''}`
+  ${inviteButtons(s, canShare)}</div>${button('picture', `${face(byId(s, s.me))}Change my picture`, 'selfie')}${button('settings', 'Settings', 'selfie')}${isHost(s) ? `<h3>${plural(s.total, 'player')}</h3>${crew(s)}` : ''}`
 
 export function lobby(s, link, canShare) {
   const host = isHost(s),
@@ -316,10 +332,9 @@ export function hunt(s, ui) {
         ${nameField(ui.objectName, ui.nameError)}
         <button class="primary">${s.mine ? 'Save' : 'Send it'}</button>
         ${
-          composing
-            ? button('camera', 'Retake', 'plain')
-            : ''
-        }${s.mine ? button('keep', 'Keep what I sent', 'plain') : ''}</form>`
+          // A new photo replaces the old one at once, so only a name can go back.
+          composing || ui.retaken ? button('camera', 'Retake', 'plain') : button('keep', 'Keep the old name', 'plain')
+        }</form>`
   } else {
     body = button('camera', `${icons.camera}<span>Open camera</span>`, 'primary shutter') + (ui.lesson ? lesson(s) : '')
   }

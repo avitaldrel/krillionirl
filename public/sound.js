@@ -1,6 +1,6 @@
 // Every sound is made here with Web Audio, so there is nothing to download.
 //
-// sound.play(name)     tap join start tick hurry shutter sent vote reveal win tie error
+// sound.play(name)     tap join start tick hurry strain burst shutter sent vote reveal win tie error
 // sound.music(scene)   'lobby' | 'hunt' | 'vote' | 'results' | null
 // sound.urgency(0..1)  tightens the hunt and vote loops as time runs out
 // sound.muted          silences everything, remembered on this phone
@@ -120,6 +120,21 @@ const cues = {
     for (const [at, f] of [[0, 146.83], [0.17, 155.56], [0.5, 146.83], [0.67, 155.56]]) k.pulse(t + at, f, 0.5)
     k.ping(t, 622.25, 0.18, { dur: 0.45 })
     k.ping(t + 0.5, 622.25, 0.2, { dur: 0.45 })
+  },
+  // A hull taking the weight of the water
+  strain(k, t) {
+    k.tone({ t, f: 87.31, to: 104, dur: 0.5, type: 'sawtooth', gain: 0.24, attack: 0.16, lp: 620, echo: 0.3 })
+    k.tone({ t: t + 0.05, f: 233.08, to: 261.63, dur: 0.38, type: 'triangle', gain: 0.16, attack: 0.14, lp: 1300 })
+  },
+  // and giving way: it caves in, the sea hits, then glass and bubbles
+  burst(k, t) {
+    k.hiss({ t, f: 500, to: 3200, q: 0.9, dur: 0.1, gain: 0.3, attack: 0.08 })
+    const hit = t + 0.1
+    k.tone({ t: hit, f: 196, to: 49, dur: 0.55, type: 'triangle', gain: 0.8, attack: 0.003, lp: 900 })
+    k.hiss({ t: hit, f: 2600, to: 240, q: 0.6, dur: 0.6, gain: 0.6, attack: 0.002, echo: 0.3 })
+    for (const [at, f] of [[0.02, 1174.66], [0.07, 1567.98], [0.13, 1396.91], [0.2, 1760]])
+      k.tone({ t: hit + at, f, dur: 0.16, type: 'triangle', gain: 0.12, attack: 0.002, echo: 0.4 })
+    for (let i = 0; i < 7; i++) k.bubble(hit + 0.22 + i * 0.07, scale[3 + ((i * 4) % 8)], 0.15)
   },
   shutter(k, t) {
     k.hiss({ t, f: 2300, q: 0.8, dur: 0.035, gain: 0.6, attack: 0.001 })
@@ -333,7 +348,7 @@ export const sound = {
     if (!running() && performance.now() - touchedAt > 400) return
     const t = kit.ctx.currentTime + 0.01
     cues[name](kit, t)
-    if (['start', 'reveal', 'win', 'tie'].includes(name)) {
+    if (['start', 'reveal', 'win', 'tie', 'burst'].includes(name)) {
       // The music steps back for the big moments.
       const { gain } = kit.music
       gain.cancelScheduledValues(t)

@@ -1,7 +1,6 @@
 // Starts a private copy of a host on this computer. Nothing here can reach the
 // live site or the real database.
 //   local   server.mjs, as `npm start` runs it
-//   hosted  api/game.mjs and db.mjs, as Vercel runs them, on an in-memory database
 //   worker  worker/, as Cloudflare runs it, through wrangler dev
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
