@@ -392,13 +392,14 @@ export function end(s, { step = 2 } = {}, keepsakes = []) {
   const won = champions(s)
   const foot = s.canNext ? slab('next', 'Back to the room') : `<footer class="wait">${hostName(s)} takes you back to the room</footer>`
   const rest = s.players.filter((p) => !won.includes(p))
-  const table = board('Final scores', order(s, s.players).map((p) => row(s, face(p), p, standing(s, p))).join(''))
-  if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
   const ids = won.map((p) => p.id)
   const photos = keepsakes.filter((k) => ids.includes(k.player)).slice(-3)
+  const memories = photos.map((k) => `<li class="memory"><span>Winning photo: ${objectOf(k)}</span><img src="${escape(k.src)}" alt="${objectOf(k)}"></li>`).join('')
+  const table = board('Final scores', order(s, s.players).map((p) => row(s, face(p), p, standing(s, p))).join('') + memories)
+  if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
   const names = won.length < 4 ? `${list(won.map((p) => p.name))} ${won.length > 1 ? 'win' : 'wins'}` : rest.length ? `${won.length} winners` : 'Everybody wins'
   return reveal('final', step, 'Most niche person here',
-    won.slice(0, 6).map(face).join('') + (won.length === 1 && step > 1 ? photos.map((k) => `<img src="${escape(k.src)}" alt="${objectOf(k)}">`).join('') : ''),
+    won.slice(0, 6).map(face).join(''),
     `${fit(names, 'name')}<p>${plural(won[0].score, 'point')}${won.length > 1 ? ' each' : ''}</p>`,
     s, table, foot)
 }
