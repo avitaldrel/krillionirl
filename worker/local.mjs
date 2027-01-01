@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 
 const path = (name) => fileURLToPath(new URL(name, import.meta.url))
-const files = ['index.mjs', 'count.mjs', 'crash.mjs', 'create.mjs', 'room.mjs', 'shared.mjs', '../rules.mjs', '../prompts.mjs', '../objects.mjs']
+const files = ['index.mjs', 'count.mjs', 'crash.mjs', 'create.mjs', 'room.mjs', 'shared.mjs', '../rules.mjs', '../prompts.mjs', '../objects.mjs', '../words.mjs']
 
 // `keep`: a folder that outlives a restart. `database`: false to play without D1.
 export const local = ({ keep, database = false, onLog = () => {} } = {}) =>

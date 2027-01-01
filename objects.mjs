@@ -1,4 +1,9 @@
-// How niche an object is: 10 obvious, 40 common, 70 less common, 100 the rest.
+import { familiar, rare } from './words.mjs'
+
+// How niche an object is: 10 obvious, 40 common, 70 less common, 100 rare. Only a
+// name that is certainly a real thing gets 100: one listed there or in words.mjs.
+// A typo scores like the word it meant, 70 at most. An unknown name could be a brand
+// or a joke, so it gets 40, and nonsense gets 10.
 // Synonyms sit beside each other. Compounds are listed when their last word
 // would mislead ("tuning fork" is not a fork). Spaces are ignored when matching,
 // so "shoe horn" and "shoehorn" are the same entry.
@@ -27,7 +32,12 @@ const tiers = {
     car, bike, bicycle, plant, houseplant, flower, tree, leaf, rock, stone,
     stick, apple, banana, orange, food, snack, water, coffee, soda, coin, money,
     dollar, penny, toy, ball, dog, cat, person, man, woman, hand, comb, brush,
-    hairbrush, shelf, drawer, cabinet, umbrella, dish, ceiling
+    hairbrush, shelf, drawer, cabinet, umbrella, dish, ceiling,
+    me, myself, selfie, human, guy, girl, boy, kid, child, baby, friend, roommate,
+    mom, mum, mother, dad, father, parent, brother, sister, sibling, grandma,
+    grandmother, grandpa, grandfather, uncle, aunt, cousin, husband, wife,
+    boyfriend, girlfriend, foot, finger, thumb, toe, arm, leg, knee, elbow, face,
+    nose, eye, ear, mouth, hair, head, bread, sandwich, milk, egg, cheese, pizza
   `,
   40: `
     wine glass, sunglasses, measuring cup, wooden spoon, tongs, spatula, ladle,
@@ -67,7 +77,7 @@ const tiers = {
     lip balm, lipstick, mascara, makeup, nail polish, nail clipper, nail file,
     tweezers, cotton swab, q tip, cotton ball, floss, dental floss, mouthwash,
     band aid, bandage, thermometer, pill bottle, pill, medicine, vitamin,
-    hand sanitizer, conditioner, body wash, shower curtain, plunger, scale,
+    xbox, playstation, hand sanitizer, conditioner, body wash, shower curtain, plunger, scale,
     toilet brush, hammer, screwdriver, screw, nail, bolt, wrench, pliers, drill,
     tape measure, measuring tape, saw, axe, ladder, toolbox, rope, string, chain,
     shovel, rake, hose, flower pot, pot plant, watering can, cactus, succulent,
@@ -171,7 +181,13 @@ const tiers = {
     paint can stirrer, beach glass, sea glass, looking glass, stained glass,
     contact lens case, table saw, meat hammer, scale model, scratch card,
     punch card, time card, business card, spider plant, venus fly trap,
-    chair lift, windmill, tie dye kit, rain stick, glow stick, match box
+    chair lift, windmill, tie dye kit, rain stick, glow stick, match box,
+    glass eye, evil eye, phrenology head, mannequin head, doll head, deer head,
+    moose head, rabbits foot, prosthetic leg, wooden leg, voodoo doll, worry doll,
+    nesting doll, grappling hook, meat hook, chastity belt, straitjacket,
+    suit of armor, suit of armour, ship in a bottle, message in a bottle,
+    geiger counter, ventriloquist dummy, bear skin rug, tiger rug, throne,
+    electric chair, dentist chair, water bed, murphy bed, iron lung
   `,
 }
 
@@ -179,7 +195,7 @@ const irregular = { mice: 'mouse', men: 'man', women: 'woman', people: 'person' 
 
 // Wrappers that say nothing about the object: "pair of scissors" is scissors.
 const measures = /^(?:pair|roll|pack|packet|piece|bunch|set|stack|pile|bar|bit|lot|kind|type|stick|tube|sheet)s? of /
-const connectors = /^(.+?) (?:of|with|for|from|on|in|that|which|without|and) .+$/
+const connectors = /^(.+?) (?:full )?(?:of|with|for|from|on|in|that|which|without|and) .+$/
 
 function normalize(name) {
   return String(name ?? '')
@@ -217,9 +233,19 @@ for (const [key, score] of [...scores]) {
   if (!scores.has(single)) scores.set(single, score)
 }
 
+// What people type when they can't be bothered.
+const filler = new Set(normalize(`
+  i dont im thing things thingy thingamajig stuff something anything everything nothing none item items object objects
+  whatever idk dunno know idea it this that these those one here there what who why how yes yeah yep no nope
+  ok okay hi hello hey lol lmao haha hahaha wtf omg bruh um uh hmm test testing blah na nil null unknown
+  random abc xyz skip pass cool nice funny weird niche winner
+`).split(' '))
+
+for (const [score, list] of [[70, familiar], [100, rare]])
+  for (const word of list.trim().split(/\s+/)) if (!scores.has(word) && !filler.has(word)) scores.set(word, score)
+
 // Longest known ending wins, so describing words never add rarity.
-function lookup(phrase) {
-  const words = phrase.split(' ')
+function lookup(words) {
   for (let start = 0; start < words.length; start++) {
     const ending = words.slice(start)
     const last = ending.pop()
@@ -229,6 +255,38 @@ function lookup(phrase) {
       if (score) return score
     }
   }
+}
+
+const keys = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].flatMap((row) => [row, [...row].reverse().join('')])
+function nonsense(word) {
+  if (/[^a-z\d]/.test(word)) return false
+  for (let i = 0; i + 4 <= word.length; i++) if (keys.some((row) => row.includes(word.slice(i, i + 4)))) return true
+  if (word.length < 3 || filler.has(word) || /^\d+$/.test(word)) return true
+  // "ps5" is something.
+  return !/\d/.test(word) && (!/[aeiouy]/.test(word) || /(.)\1\1/.test(word) || /^(.{1,3})\1\1+$/.test(word))
+}
+
+// Every spelling one slip away: a letter missing, extra, wrong or swapped.
+function* slips(word) {
+  for (let i = 0; i <= word.length; i++) {
+    const before = word.slice(0, i)
+    const after = word.slice(i)
+    if (after) yield before + after.slice(1)
+    if (after.length > 1) yield before + after[1] + after[0] + after.slice(2)
+    for (const letter of 'abcdefghijklmnopqrstuvwxyz') {
+      yield before + letter + after
+      if (after) yield before + letter + after.slice(1)
+    }
+  }
+}
+function misspelled(word) {
+  if (word.length < 4 || word.length > 18 || !/^[a-z]+$/.test(word)) return
+  let score
+  for (const slip of slips(word)) {
+    const found = scores.get(slip)
+    if (found && !(found >= score)) score = found
+  }
+  return score && Math.min(70, score)
 }
 
 export function clean(name) {
@@ -246,5 +304,10 @@ export function rarity(name) {
   phrase = phrase.replace(measures, '').replace(/^(?:a|an|the|my) /, '')
   // "mug with a cat on it" is a mug, and "iphone 15" is an iphone.
   phrase = phrase.replace(connectors, '$1').replace(/(?: \d+)+$/, '')
-  return lookup(phrase) ?? 100
+  // "mug lol" is still a mug.
+  const words = phrase.split(' ')
+  const typed = words.length
+  while (words.length > 1 && nonsense(words.at(-1))) words.pop()
+  return (words.length > 1 && misspelled(words.join(''))) || lookup(words) ||
+    (nonsense(words.at(-1)) ? 10 : misspelled(words.at(-1)) ?? (words.length < typed ? 10 : 40))
 }

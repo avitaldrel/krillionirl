@@ -29,7 +29,7 @@ Done before this plan: join mid-game, rejoin, QR code, short room code, leave bu
 | 1 | Host swapped the prompt by accident and wrecked everyone's answer | Confirm first: it restarts the clock for everyone |
 | 2 | Move to voting as soon as everyone is in | Ignore people who closed the page, so they never hold it up |
 | 3 | Edit or retake after submitting | Edit button until time is up, photo or text |
-| 4 | Ties need a tiebreaker, "just revote for those two" | Automatic revote between the tied photos. A tied final gets one sudden-death round |
+| 4 | Ties need a tiebreaker, "just revote for those two" | Automatic revote between the tied photos. A tied final gets one sudden-death round. Votes that stay level go to the rarer object, and only equally rare ones share the win |
 | 5 | Results and leaderboard flash past | Host starts the next round. Leaderboard is its own clear moment |
 | 6 | Host logs out, game should pass on | Host is the first active player. They get it back when they return |
 | 7 | More time to vote | 45 s, 60 s in a crowd |
@@ -134,13 +134,14 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 - `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
-- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is
+- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is: 4 only for a real thing on the lists, at most 3 for a typo, 2 for an unknown name, 1 for nonsense
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
 - `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
 - `host`: id of the current host. `players[].away`: boolean
 - `players[].avatar`: `/p/<id>`, `creature:<n>` or null
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
 - `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
+- `entries[].rarer`: true for a winner picked by rarity, because the votes were level. Worth one point, like winning a revote
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
 - `champions`: player ids, in `end`
