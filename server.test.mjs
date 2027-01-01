@@ -812,10 +812,15 @@ test('a shared link shows a picture, and search engines find both pages', async 
   const page = await (await get('/')).text()
   const image = /property="og:image" content="https:\/\/krillionirl\.com(.+?)"/.exec(page)[1]
   const picture = await get(image)
-  assert.equal(picture.headers.get('content-type'), 'image/jpeg')
+  assert.equal(picture.headers.get('content-type'), 'image/png')
+  const bytes = Buffer.from(await picture.arrayBuffer())
+  assert.equal(bytes.readUInt32BE(16), 1200)
+  assert.equal(bytes.readUInt32BE(20), 630)
   // WhatsApp drops larger pictures.
-  assert.ok((await picture.arrayBuffer()).byteLength < 300_000)
+  assert.ok(bytes.length < 300_000)
   // Either one would make a shared ?join= link lose its room.
   assert.doesNotMatch(page, /rel="canonical"|property="og:url"/)
-  assert.equal((await get('/how-to-play.html')).status, 200)
+  const guide = await get('/how-to-play.html')
+  assert.equal(guide.status, 200)
+  assert.ok((await guide.text()).includes(`property="og:image" content="https://krillionirl.com${image}"`))
 })
