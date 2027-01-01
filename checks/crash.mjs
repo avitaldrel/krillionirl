@@ -27,10 +27,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 async function enter(page, address, name) {
   page.setDefaultTimeout(15000)
   await page.goto(address)
-  if (await page.locator('[data-do=host]').count()) await page.click('[data-do=host]')
-  else if (!(await page.locator('[name=name]').count())) await page.click('form .slab')
+  // The home screen asks for the name beside Host. An invitation asks for it with Join.
   await page.fill('[name=name]', name)
-  await page.click('form .slab')
+  await page.click((await page.locator('[data-do=host]').count()) ? '[data-do=host]' : 'form .slab')
   await page.waitForSelector('body[data-scene=lobby]', { state: 'attached' })
 }
 const codeOf = (page) => page.evaluate(() => new URLSearchParams(location.search).get('join'))
