@@ -137,6 +137,24 @@ try {
   const four = () => ['Ann', 'Ben', 'Cat', 'Dan'].every((name) => document.querySelector('.faces')?.innerText.includes(name))
   await Promise.all(all.map((p) => p.waitForFunction(four)))
   await ann.waitForFunction(() => document.querySelectorAll('.faces img').length === 1 && document.querySelectorAll('.faces .emo').length >= 2)
+  for (const guest of [ben, cat, dan]) {
+    await guest.waitForSelector('.guest-lobby .qr svg')
+    check(await guest.locator('.guest-lobby .number').innerText() === code &&
+      await guest.locator('.guest-lobby [data-do=copy]').isVisible() &&
+      !(await guest.locator('.guest-lobby [data-do=start]').count()) &&
+      !(await guest.locator('.guest-lobby [data-do=lock]').count()), `${guest.as} sees room QR and copy link, no Start or unlock`)
+    await guest.click('.guest-lobby [data-do=enlarge]')
+    await guest.waitForSelector('.huge .qr svg')
+    await guest.click('.huge .qr')
+  }
+  // Use the actual copy action and verify its payload rather than just its label.
+  await cat.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async value => { window.copiedInvite = value }
+    } })
+  })
+  await cat.click('.guest-lobby [data-do=copy]')
+  check(await cat.evaluate(code => new URL(window.copiedInvite).searchParams.get('join') === code, code), 'guest can copy the correct room invite')
   await shot(ann, '1-lobby')
   check(true, 'four phones in one lobby, one with a selfie and two with an emoji')
 

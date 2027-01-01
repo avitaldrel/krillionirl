@@ -71,7 +71,7 @@ const invite = (s, link, site) => `<div class="invite">
   <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Enlarge</span></button>
   <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : `Scan or enter\u00a0at <span class="site">${escape(site)}</span>`}</p>${number(s)}</div>
   <div class="sends">${
-    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big') : '') + button('copy', 'Copy link', 'big')
+    s.locked ? (isHost(s) ? button('lock', 'Unlock the room', 'big') : '') : (s.canShare ? button('share', 'Share invite', 'big') : '') + button('copy', 'Copy link', 'big')
   }</div></div>`
 
 /* Before a game */
@@ -172,8 +172,9 @@ function faces(s) {
 
 export function lobby(s, link, { site }) {
   if (!isHost(s))
-    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
-      `<footer class="wait">${hostName(s)} starts the game</footer>`)
+    return screen('lobby guest-lobby', head('', menu(s)),
+      `${invite(s, link, site)}<div class="crowd grow">${faces(s)}</div>`,
+      `<footer class="guest-wait"><p class="lesson">When a prompt appears, photograph something that fits.</p><p class="wait" role="status">${hostName(s)} starts the game</p></footer>`)
   // Get people in, see who is here, start. The rest is in the menu. Start never
   // leaves the screen: it is gray until there are three.
   const missing = fewest - s.total
@@ -205,7 +206,7 @@ export const menuPanel = (s, { muted, stats }) => {
 
 export const playersPanel = (s, link, site) =>
   screen('players', top(s, { left: 'Players', right: close }),
-    `${invite(isHost(s) ? s : { ...s, locked: false }, link, site)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
+    `${invite(s, link, site)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
       <ul class="people">${s.players
         .filter((p) => !p.left)
         .map((p) => `<li data-k="${p.id}"><span class="name">${escape(p.name)}${p.away ? ' <small>away</small>' : ''}</span>${

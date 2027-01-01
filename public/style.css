@@ -593,7 +593,7 @@ input:focus-visible {
   aspect-ratio: 3 / 4;
   height: auto;
 }
-.hosting .faces li > .face, .hosting .faces .mine {
+.lobby .faces li > .face, .lobby .faces .mine {
   aspect-ratio: 1;
 }
 /* A name is up to 20 letters, so it wraps and is never cut off. */
@@ -1832,7 +1832,7 @@ textarea {
   .ask .foot > label { max-width: 720px; margin-inline: auto; }
   .tip { display: none; }
   .ballot.three p { display: block; }
-  .hosting .body, .players .body { flex-direction: row; }
+  .lobby .body, .players .body { flex-direction: row; }
   /* Side by side, with a gap between steps and the pictures in line. */
   .front { scroll-snap-type: none; }
   .floors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; padding-inline: var(--side) var(--right); }
@@ -1980,7 +1980,7 @@ textarea {
 .screen > .slab:not(.shutter) { width: auto; margin: 8px var(--right) calc(12px + env(safe-area-inset-bottom)) var(--side); min-height: 64px; padding: 8px 16px; box-shadow: inset 0 -5px #a99c80; justify-content: center; }
 .launch { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .lobby .wait { color: var(--quiet); font-weight: 400; font-family: Atkinson, sans-serif; }
-.hosting .faces { grid-auto-rows: max-content; }
+.lobby .faces { grid-auto-rows: max-content; }
 .emojis { grid-template: none; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(76px, 1fr); overflow-y: auto; }
 .selfie-actions { display: flex; align-items: stretch; gap: 12px; padding: 8px var(--right) calc(16px + env(safe-area-inset-bottom)) var(--side); }
 .selfie-actions .solid { margin: 0; min-width: 100px; }
@@ -2025,3 +2025,8 @@ textarea {
 @media (max-width: 479px) {
   .screen.home.ask .logo, .keys .screen.home.ask .logo { padding: 6px var(--side); }
 }
+
+/* Guests can invite friends too; only the host gets Start. */
+.guest-wait { background: var(--bg); }
+.guest-wait .lesson { font-size: 18px; font-weight: 700; padding: 8px var(--side) 0; }
+.guest-wait .wait { font-size: 16px; padding: 4px var(--side) calc(20px + env(safe-area-inset-bottom)); }

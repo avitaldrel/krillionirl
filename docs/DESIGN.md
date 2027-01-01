@@ -124,3 +124,5 @@ Avi: the pixel text on the game screen is hard to read, the camera button is har
 - **Orange** is for the hunt: the prompt, the camera, the name and the wait after it. Other screens keep their colors.
 - **Lettering:** Atkinson Hyperlegible Next for everything people read, in normal capitals. Departure Mono is used on the logo, home pitch, Host and Join buttons, and inside the drawn rooms.
 - With reduced motion on, both lines are bright and the small phone shows the vote.
+
+- Guests now see the same lobby QR, room code, available Share invite and Copy link controls as the host. Only the host sees Start and room-management controls. Guests see the host status instead.
