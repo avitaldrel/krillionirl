@@ -28,7 +28,10 @@ async function open(t, { database = true } = {}) {
   t.after(() => host.dispose())
   const base = await host.ready
   const net = { mode: 'on', sent: [] }
+  // A phone from an earlier test may still be trying. It must not reach this one.
+  const address = { toString: () => '/count' }
   globalThis.fetch = async (url, init) => {
+    if (typeof url === 'object' && url !== address) throw new TypeError('Failed to fetch')
     net.sent.push(String(url))
     if (net.mode === 'off') throw new TypeError('Failed to fetch')
     const response = await real(new URL(url, base), init)
@@ -48,7 +51,7 @@ async function open(t, { database = true } = {}) {
   ).all()).results.map(({ kind, reason, n }) => [`${kind} ${reason}`, n]))
   const post = (body) => real(new URL('/count', base), { method: 'POST', body: JSON.stringify(body) })
   const make = () => send({ action: 'create', key: crypto.randomUUID(), name: 'Host' })
-  const counts = (store = memory()) => counter({ phone, storage: () => store, pace: 1 })
+  const counts = (store = memory()) => counter({ phone, storage: () => store, pace: 1, address })
   const join = (counts, code, key = crypto.randomUUID()) =>
     send({ action: 'join', code, name: 'Sam', key, attempt: counts.pass() })
   return { base, logs, net, db, totals, post, make, counts, join }
