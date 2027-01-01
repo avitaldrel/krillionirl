@@ -56,7 +56,8 @@ function dismiss(code) {
   if (recall().code === code) remember({ code: null, token: null })
 }
 
-// Anonymous stats are on until somebody turns them off in the menu.
+// Anonymous stats are on until somebody turns them off in the menu. Avi chose that a
+// browser asking not to be tracked doesn’t turn them off.
 const counted = () => (saved.settings || {}).stats !== false
 // Only the link people send each other says so. The QR code has no room to spare.
 const openedBy = !invited ? 'direct' : (saved.seats || {})[invited] ? 'return' : query.has('link') ? 'link' : 'qr'
@@ -232,7 +233,7 @@ function gameHtml() {
   const s = { ...state, muted: sound.muted, canShare }
   if (s.phase === 'hunt') s.remaining = Math.min(s.remaining, s.seconds)
   if (ui.starting) return screens.starting(s)
-  if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() && !(stats && stats.blocked) })
+  if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() })
   if (ui.panel === 'players') return screens.playersPanel(s, link)
   if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
   if (ui.panel === 'options') return screens.optionsPanel(ui)
@@ -1259,7 +1260,6 @@ const actions = {
     track('settings_changed', { setting: 'sound', on: !sound.muted })
   },
   stats() {
-    if (stats && stats.blocked) return toast('Your browser asks sites not to count, so this stays off.')
     const on = !counted()
     remember({ settings: { stats: on } })
     if (stats) stats.allow(on, phoneType())

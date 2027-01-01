@@ -27,10 +27,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 async function enter(page, address, name) {
   page.setDefaultTimeout(15000)
   await page.goto(address)
-  if (await page.locator('[data-do=host]').count()) await page.click('[data-do=host]')
-  else if (!(await page.locator('[name=name]').count())) await page.click('form .slab')
+  // The home screen asks for the name beside Host. An invitation asks for it with Join.
   await page.fill('[name=name]', name)
-  await page.click('form .slab')
+  await page.click((await page.locator('[data-do=host]').count()) ? '[data-do=host]' : 'form .slab')
   await page.waitForSelector('body[data-scene=lobby]', { state: 'attached' })
 }
 const codeOf = (page) => page.evaluate(() => new URLSearchParams(location.search).get('join'))
@@ -80,7 +79,11 @@ async function crashes() {
 async function live(robot) {
   const { base, health, server } = await serve()
   const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' })
-  if (!robot) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }))
+  // This person's browser also asks not to be tracked, which doesn't turn the stats off.
+  if (!robot) await context.addInitScript(() => {
+    for (const [key, value] of [['webdriver', false], ['globalPrivacyControl', true], ['doNotTrack', '1']])
+      Object.defineProperty(Navigator.prototype, key, { get: () => value, configurable: true })
+  })
   const sent = []
   const creates = []
   await context.route('**/*', async (r) => {
@@ -107,6 +110,19 @@ async function live(robot) {
     check(!create.test && /of 1 players/.test(text), 'a person on the live site is counted', text)
     check(sent.length && sent.every((e) => e.properties.model === 'Pixel 7' && /^Chrome \d/.test(e.properties.browser)),
       'PostHog hears which phone it is', JSON.stringify(sent[0]))
+    const asks = await page.evaluate(() => navigator.globalPrivacyControl === true && navigator.doNotTrack === '1')
+    check(asks && sent.length, 'a browser that asks not to be tracked is counted too')
+    await page.click('[data-do=menu]')
+    const button = page.locator('[data-do=stats]')
+    const before = await button.getAttribute('aria-checked')
+    await button.click()
+    const after = await button.getAttribute('aria-checked')
+    check(before === 'true' && after === 'false', 'the menu shows the stats on, and turns them off', before + ' ' + after)
+    sent.length = 0
+    await page.reload()
+    await page.waitForSelector('body[data-scene=lobby]', { state: 'attached' })
+    await wait(11500)
+    check(!sent.length, 'once turned off, nothing is sent, even after a reload', JSON.stringify(sent))
   }
   await context.close()
   server.close()
