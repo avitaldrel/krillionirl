@@ -1,16 +1,18 @@
-// Every sound is made here with Web Audio, so there is nothing to download.
+// Cues are made here with Web Audio. The music is two recordings by HoliznaCC0, both
+// CC0: "Make Funk" everywhere but the hunt, and the quicker "Breath" for the hunt.
 //
 // sound.play(name)     tap join start tick hurry burst shutter sent vote reveal win tie error
 // sound.music(scene)   'lobby' | 'hunt' | 'vote' | 'results' | null
-// sound.urgency(0..1)  tightens the hunt and vote loops as time runs out
 // sound.muted          silences everything, remembered on this phone
 // sound.musicOn        off until set. Turn it on for the host only, so twenty phones
-//                      in one room don't play twenty loops
-// sound.render(...)    the same sounds into a buffer, for tests
+//                      in one room don't play twenty loops, or download them
+// sound.render(name)   a cue into a buffer, for tests
 
 const KEY = 'krillionirl-muted'
 const LEVEL = 0.75
-const MUSIC = 0.3
+const MUSIC = 0.5
+// The cues are written in D minor and both songs sit on E, so everything moves up.
+const TUNE = 2 ** (2 / 12)
 
 // D minor pentatonic across three octaves. Everything is built from it, so a cue
 // always agrees with the music under it, and with the phone next to it.
@@ -40,7 +42,8 @@ function rig(ctx) {
   const dark = node('BiquadFilter', { type: 'lowpass', frequency: 1500 })
   const again = node('Gain', { gain: 0.42 })
   cues.connect(master)
-  music.connect(master)
+  // The recordings keep their top end.
+  music.connect(limit)
   send.connect(delay).connect(dark).connect(again).connect(delay)
   dark.connect(master)
   master.connect(soft).connect(limit).connect(ctx.destination)
@@ -72,8 +75,8 @@ function rig(ctx) {
     ctx, master, cues, music,
     tone({ f, to, glide, type = 'sine', lp, ...rest }) {
       const osc = node('Oscillator', { type })
-      osc.frequency.setValueAtTime(f, rest.t)
-      if (to) osc.frequency.exponentialRampToValueAtTime(to, rest.t + (glide ?? rest.dur))
+      osc.frequency.setValueAtTime(f * TUNE, rest.t)
+      if (to) osc.frequency.exponentialRampToValueAtTime(to * TUNE, rest.t + (glide ?? rest.dur))
       shape(osc, rest, ...(lp ? [node('BiquadFilter', { type: 'lowpass', frequency: lp })] : []))
     },
     hiss({ f, to, q = 1, type = 'bandpass', ...rest }) {
@@ -196,72 +199,29 @@ const cues = {
   },
 }
 
-// ---- Music. Each scene is asked for one eighth note at a time.
+// ---- Music
 
-const chance = (p) => Math.random() < p
-const any = (list) => list[Math.floor(Math.random() * list.length)]
-// Root notes, one per bar, so a loop takes eight bars to come round.
-const scenes = {
-  lobby: {
-    bpm: () => 72,
-    step(k, t, n, out) {
-      const bar = n >> 3
-      if (n % 8 === 0) k.pulse(t, any([73.42, 73.42, 87.31]) * 2, 0.42, { out, dur: 0.6 })
-      if (n % 16 === 6) k.ping(t, [587.33, 440, 523.25, 392][(bar >> 1) % 4], 0.24, { out, dur: 1.4 })
-      if (chance(0.16)) k.bubble(t + Math.random() * 0.2, any(scale.slice(4, 9)), 0.16, { out })
-      if (n % 32 === 0) pad(k, t, 13, [146.83, 220, 293.66], 0.16, out)
-    },
-  },
-  hunt: {
-    bpm: (u) => 92 + 32 * u,
-    step(k, t, n, out, u) {
-      const root = [146.83, 146.83, 174.61, 130.81][(n >> 4) % 4]
-      const hits = u > 0.6 ? [0, 2, 3, 4, 6, 7] : u > 0.25 ? [0, 3, 4, 6] : [0, 3, 6]
-      if (hits.includes(n % 8)) k.pulse(t, root, n % 8 ? 0.34 : 0.48, { out, dur: 0.24 })
-      if (n % 2) k.hiss({ t, f: 2600, q: 1.4, dur: 0.03, gain: 0.05 + 0.1 * u, attack: 0.002, out })
-      if (n % 16 === 4) k.ping(t, u > 0.6 ? 622.25 : 587.33, 0.2, { out, dur: 1 })
-      if (u > 0.4 && n % 4 === 2) k.tone({ t, f: [293.66, 311.13][(n >> 3) % 2], dur: 0.16, type: 'triangle', gain: 0.22 * u, lp: 1400, out })
-      if (chance(0.1)) k.bubble(t, any(scale.slice(5, 11)), 0.13, { out })
-    },
-  },
-  vote: {
-    bpm: (u) => 84 + 20 * u,
-    step(k, t, n, out, u) {
-      // A sly walking line with a raised eyebrow.
-      const line = [146.83, 0, 220, 207.65, 196, 0, 174.61, 0, 146.83, 0, 261.63, 220, 233.08, 0, 220, 0][n % 16]
-      if (line) {
-        k.tone({ t, f: line, dur: 0.26, type: 'triangle', gain: 0.24, lp: 1100, out })
-        k.tone({ t, f: line * 2, dur: 0.2, type: 'triangle', gain: 0.22, lp: 1600, out })
-      }
-      if (n % 8 === 4) k.hiss({ t, f: 1900, q: 1.2, dur: 0.05, gain: 0.13, attack: 0.002, out })
-      if (n % 32 === 14) k.ping(t, 698.46, 0.16, { out })
-      if (u > 0.5 && n % 2) k.tone({ t, f: 587.33, dur: 0.05, gain: 0.12 * u, type: 'triangle', out })
-    },
-  },
-  results: {
-    bpm: () => 80,
-    step(k, t, n, out) {
-      const chord = [[146.83, 293.66, 369.99, 440], [196, 293.66, 392, 493.88]][(n >> 4) % 2]
-      if (n % 8 === 0) k.pulse(t, chord[0], 0.4, { out, dur: 0.5 })
-      if ([1, 3, 4, 6].includes(n % 8)) k.tone({ t, f: any(chord.slice(1)), dur: 0.5, type: 'triangle', gain: 0.17, echo: 0.3, lp: 1800, out })
-      if (n % 16 === 10) k.ping(t, 880, 0.12, { out })
-      if (chance(0.08)) k.bubble(t, any(chord.slice(1)), 0.14, { out })
-    },
-  },
-}
-function pad(k, t, dur, notes, gain, out) {
-  for (const f of notes)
-    for (const bend of [0.997, 1.003])
-      k.tone({ t, f: f * bend, dur, type: 'triangle', gain: gain / notes.length, attack: dur * 0.45, lp: 700, out })
-}
-
-// Fills the time from `from` to `until` with a scene's notes. Returns where it stopped.
-function compose(kit, track, until, urgency) {
-  const scene = scenes[track.name]
-  while (track.at < until) {
-    scene.step(kit, track.at, track.n++, track.out, urgency)
-    track.at += 30 / scene.bpm(urgency)
-  }
+const songs = { lobby: 'funk', hunt: 'breath', vote: 'funk', results: 'funk' }
+// Each file is one loop with a little spare at both ends, because some browsers add a
+// moment of silence to an MP3. Playing from START for `length` always joins up.
+const START = 0.3
+const length = { funk: 77.57576, breath: 73.58491 }
+const clips = {}
+function load(name) {
+  if (clips[name]) return
+  const { ctx } = kit
+  clips[name] = fetch(`/music/${name}.mp3`)
+    .then((reply) => (reply.ok ? reply.arrayBuffer() : Promise.reject(Error('Music ' + reply.status))))
+    .then((data) => new Promise((done, fail) => ctx.decodeAudioData(data, done, fail)))
+    .then((buffer) => {
+      clips[name] = buffer
+      conduct()
+    })
+    .catch(() => {
+      // A game without music is still a game. Try again later.
+      delete clips[name]
+      setTimeout(conduct, 15000)
+    })
 }
 
 // ---- Playing
@@ -269,9 +229,9 @@ function compose(kit, track, until, urgency) {
 const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext
 let kit = null
 let track = null
-let timer = 0
 let wanted = null
-let urgency = 0
+// Where each song was left, so the lobby's carries on after a hunt.
+const left = {}
 let musicOn = false
 let touchedAt = -Infinity
 let muted = false
@@ -299,42 +259,42 @@ function wake() {
   if (!running()) kit.ctx.resume().catch(() => {})
   conduct()
 }
-function fade(old) {
-  const { ctx } = kit
-  const { gain } = old.out
-  gain.cancelScheduledValues(ctx.currentTime)
-  gain.setTargetAtTime(0, ctx.currentTime, 0.25)
-  // The echo and a long pad may still be going, so give them time to finish.
-  const end = ctx.createConstantSource()
-  end.onended = () => old.out.disconnect()
-  end.start()
-  end.stop(ctx.currentTime + 2)
+function fade({ name, source, out, began }) {
+  const now = kit.ctx.currentTime
+  left[name] = (now - began) % length[name]
+  out.gain.cancelScheduledValues(now)
+  out.gain.setTargetAtTime(0, now, 0.25)
+  source.onended = () => out.disconnect()
+  source.stop(now + 2)
 }
-// Starts, changes or stops the loop to match what is wanted right now.
+// Starts, changes or stops the song to match what is wanted right now.
 function conduct() {
   if (!kit) return
-  const name = musicOn && !muted && !document.hidden ? wanted : null
+  const name = (musicOn && !muted && !document.hidden && songs[wanted]) || null
   if (track && track.name !== name) {
     fade(track)
     track = null
   }
-  if (name && !track && running()) {
-    const out = kit.ctx.createGain()
-    out.gain.value = 0.0001
-    out.gain.setTargetAtTime(1, kit.ctx.currentTime, 0.5)
-    out.connect(kit.music)
-    track = { name, out, n: 0, at: kit.ctx.currentTime + 0.1 }
-  }
-  if (track && !timer) timer = setInterval(ahead, 120)
-  if (!track) timer = clearInterval(timer) ?? 0
-  if (track) ahead()
-}
-function ahead() {
-  if (!track || !running()) return
-  const now = kit.ctx.currentTime
-  // After a stall, carry on from now rather than rushing to catch up.
-  if (track.at < now) track.at = now + 0.05
-  compose(kit, track, now + 0.4, urgency)
+  if (!name || !running()) return
+  load(name)
+  const buffer = clips[name]
+  if (track || !(buffer instanceof AudioBuffer)) return
+  const { ctx } = kit
+  const now = ctx.currentTime
+  const out = ctx.createGain()
+  out.gain.value = 0.0001
+  out.gain.setTargetAtTime(1, now, 0.3)
+  out.connect(kit.music)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.loop = true
+  source.loopStart = START
+  source.loopEnd = START + length[name]
+  source.connect(out)
+  source.start(now, START + (left[name] || 0))
+  track = { name, source, out, began: now - (left[name] || 0) }
+  // The hunt starts at once, so its song has to be here already.
+  load('breath')
 }
 
 if (globalThis.document) {
@@ -367,12 +327,8 @@ export const sound = {
     }
   },
   music(scene) {
-    wanted = scenes[scene] ? scene : null
-    if (!wanted) urgency = 0
+    wanted = songs[scene] ? scene : null
     conduct()
-  },
-  urgency(value) {
-    urgency = Math.min(1, Math.max(0, Number(value) || 0))
   },
   get muted() {
     return muted
@@ -394,11 +350,9 @@ export const sound = {
     conduct()
   },
   cues: Object.keys(cues),
-  async render(name, seconds = 4, { scene = false, urgency: u = 0 } = {}) {
+  async render(name, seconds = 4) {
     const ctx = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100)
-    const k = rig(ctx)
-    if (!scene) cues[name](k, 0.01)
-    else compose(k, { name, out: k.music, n: 0, at: 0 }, seconds, u)
+    cues[name](rig(ctx), 0.01)
     return ctx.startRendering()
   },
 }

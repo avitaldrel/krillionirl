@@ -51,7 +51,7 @@ Out of 100, scored by someone who didn't build it, from screenshots and by playi
 
 | Points | Question | Full marks |
 | --- | --- | --- |
-| 20 | How many decisions before playing? | Host: a name, then Start. Guest: a name |
+| 20 | How many decisions before playing? | Host: Host, a name, then Start. Guest: a name |
 | 20 | Is the next tap obvious within two seconds, on every screen? | One main action, nothing competing |
 | 15 | Would someone's grandparent finish a round without asking? | Yes, with no instructions |
 | 15 | Does it look like a person made it, for this game? | Nothing from the list above, and recognizable with the logo off |
@@ -71,3 +71,33 @@ Starting point, January 1, 2027: hosting shows 17 things to tap, the picture scr
 | 3 | 91 | The reveal has a setup: the prompt, a camera flash, the photo, the name, the scores. Someone who scans sees what the game is before typing a name. Ties of any size show every photo. Decisions 19, next tap 18, grandparent 14, human-made 14, reading 9, one-handed 9, fun 8. Worst: still no real room has played it |
 | 4 | 90 | A new reviewer who had never seen the game scored round 3 at 83, and this at 90. The prompt stays on screen while naming, the rabbit's face is in the picture on every phone, the host's first screen fits short iPhones, and every result says why: votes, no votes, or picked by the game. Decisions 18, next tap 18, grandparent 13, human-made 14, reading 10, one-handed 9, fun 8 |
 | 5 | 91 | Nobody wins a round without votes, and a host with one friend reads "Two can play. Three can vote." More polish without real players would be guessing. Next comes a real room |
+
+## The theme (January 1, 2027)
+
+Avi: the blue version looks kiddish, the rabbit photo is random, and the music is terrible. Use [krillion.io](https://krillion.io/) as the reference for clean. The rest of the changes are solid, so keep the flow. "There should be a theme… it could be more animated but it should be with a purpose."
+
+Five animated options are in [themes.html](design/themes.html): Descent, Lights out, Darkroom, Permanent collection, The lineup. In each, one idea runs the clock, the vote and the reveal. 
+
+Music: replace the synthesized loops in `public/sound.js` with recorded tracks. Four 30-second samples are in `docs/design/music`, from HoliznaCC0's [Busted Guitar (LOFI EDIT)](https://freemusicarchive.org/music/holiznacc0/busted-guitar-lofi-edit) and [BASSIC](https://freemusicarchive.org/music/holiznacc0/bassic). Each track's page says CC0 and not AI generated.
+
+Avi, later on January 1, 2027, after seeing those: Descent for the home screen only, with his own spin. Voting and the later screens keep their existing layout: all the photos with their names, tap one to see it. No sinking photos. Music samples A and B are out, which leaves C (Make Funk) and D (Breath).
+
+Five home screens built on Descent are in [home.html](design/home.html): What sinks, Flooded living room, Last phone, Anchor, Bathtub. He picked the living room and the anchor.
+
+Round two, in [home-2.html](design/home-2.html). Avi asked for:
+
+- At least one without the ocean, because water is Krillion's thing.
+- "Host" and "Join" instead of "Start".
+- A line that explains the game and says it can be played anywhere, not only in a house. Ours: "Photograph the strangest thing in this house / store / office."
+
+It shows his two picks and three dry rooms: The drop (IRL crashes through the ceiling into a living room, a store, an office), Lights out, Niche rises.
+
+**Avi picked The drop, and it is built.** IRL crashes through the ceiling, and where it lands is where you could be playing:
+
+- **The line:** "Photograph the most niche thing in this house." Only the place changes, because two changing words were hard to read. "Most niche" and not "strangest", because most niche is what wins. Avi also likes "strangest" and wants to compare the two: the final word is his.
+- **Nine places,** seven seconds each: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
+- **Host and Join** are equal on purpose, the one exception to one main action per screen. Join asks for the room number, then a name.
+- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
+- **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
+- **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
+- With reduced motion on, the letters have already landed and nothing moves.

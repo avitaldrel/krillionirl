@@ -1,46 +1,26 @@
-/* KrillionIRL. One flat blue. Cyan is the one thing to tap. Pink is a vote and the
-   person it makes win. Players' photos are the only decoration. */
+/* KrillionIRL. A dark room and big pixels. Cream is the one thing to tap. Red is a
+   vote and the person it makes win. Yellow is the word or the clock that changes. */
 
-/* Two plain files, cut from the variable font with fontTools. Safari's engine drew the
-   variable one as hairlines, or with its letters on top of each other. */
+/* One weight. The range stops browsers from faking a bold. */
 @font-face {
-  font-family: Anybody;
-  src: url(/anybody/anybody-caps.woff2) format('woff2');
-  font-weight: 900;
-  font-stretch: 62%;
-  font-display: swap;
-}
-@font-face {
-  font-family: Anybody;
-  src: url(/anybody/anybody-black.woff2) format('woff2');
-  font-weight: 900;
-  font-stretch: 75%;
-  font-display: swap;
-}
-@font-face {
-  font-family: DM;
-  src: url(/dm-sans/files/dm-sans-latin-500-normal.woff2) format('woff2');
-  font-weight: 400 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: DM;
-  src: url(/dm-sans/files/dm-sans-latin-700-normal.woff2) format('woff2');
-  font-weight: 700;
+  font-family: Departure;
+  src: url(/departure/DepartureMono-Regular.woff2) format('woff2');
+  font-weight: 100 900;
   font-display: swap;
 }
 
 :root {
   color-scheme: dark;
-  --bg: #0d4a70;
-  --deep: #083650;
-  --ink: #f6fbff;
-  --quiet: #bcd6e6;
-  --cyan: #4fe3ff;
-  --on-cyan: #03202f;
-  --pink: #ff62a9;
-  --on-pink: #2b0118;
-  --display: Anybody, 'Arial Narrow', Impact, sans-serif;
+  --bg: #0a0c0d;
+  --deep: #1a1f21;
+  --ink: #f4efe6;
+  --quiet: #b5b3aa;
+  --go: #f1e7d3;
+  --on-go: #16130e;
+  --hot: #ffd23e;
+  --red: #b23a46;
+  --on-red: #fff6ea;
+  --font: Departure, ui-monospace, Menlo, Consolas, monospace;
   --side: max(20px, env(safe-area-inset-left));
   --right: max(20px, env(safe-area-inset-right));
   --bar: 56px;
@@ -68,7 +48,7 @@ body {
   margin: 0;
   color: var(--ink);
   background: var(--bg);
-  font: 500 18px/1.35 DM, system-ui, sans-serif;
+  font: 16.5px/1.35 var(--font);
   overscroll-behavior: none;
 }
 h1, h2, p, ul, ol, fieldset {
@@ -106,7 +86,7 @@ button {
   cursor: progress;
 }
 :focus-visible {
-  outline: 4px solid #fff;
+  outline: 4px solid var(--hot);
   outline-offset: -4px;
 }
 h1:focus {
@@ -131,22 +111,17 @@ h1:focus {
 
 /* Lettering */
 .big {
-  font-family: var(--display);
-  font-weight: 900;
-  font-stretch: 75%;
+  font-weight: 400;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 h1.big {
-  font-size: 44px;
+  font-size: 36px;
 }
 .caps {
   text-transform: uppercase;
-  font-stretch: 62%;
-  line-height: 0.92;
-  letter-spacing: 0.005em;
-  word-spacing: 0.05em;
+  line-height: 0.95;
 }
 /* What players typed can be anything, so it may break anywhere. */
 .name {
@@ -191,14 +166,14 @@ h1.big {
   padding-left: var(--side);
 }
 .code {
-  font-size: 24px;
+  font-size: 20px;
 }
 .clock {
-  color: var(--cyan);
+  color: var(--hot);
   font-variant-numeric: tabular-nums;
 }
 header .clock {
-  padding: 3px 8px;
+  padding: 5px 8px;
   font-size: 30px;
 }
 .body {
@@ -242,8 +217,8 @@ header .text {
 .lesson {
   max-width: 20em;
   padding: 16px var(--side) 2px;
-  font-size: 30px;
-  line-height: 1.05;
+  font-size: 22px;
+  line-height: 1.2;
 }
 .problem {
   padding: 0 var(--side);
@@ -261,20 +236,21 @@ header .text {
   width: 100%;
   min-height: var(--slab);
   padding: 4px var(--side) calc(4px + env(safe-area-inset-bottom));
-  color: var(--on-cyan);
-  background: var(--cyan);
+  color: var(--on-go);
+  background: var(--go);
   font-size: 36px;
   transition: background-color 0.1s;
 }
 .slab:focus-visible {
-  outline-color: var(--on-cyan);
+  outline-color: var(--on-go);
 }
 .slab:active {
-  background: #fff;
+  color: var(--on-go);
+  background: var(--hot);
 }
-.pink {
-  color: var(--on-pink);
-  background: var(--pink);
+.red {
+  color: var(--on-red);
+  background: var(--red);
 }
 .shutter {
   justify-content: center;
@@ -282,9 +258,9 @@ header .text {
 .shutter i {
   width: 68px;
   height: 68px;
-  background: var(--on-cyan);
+  background: var(--on-go);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 5px var(--on-cyan), inset 0 0 0 9px var(--cyan);
+  box-shadow: inset 0 0 0 5px var(--on-go), inset 0 0 0 9px var(--go);
 }
 
 /* Messages sit under the header, where they never cover the clock or the slab. The
@@ -299,77 +275,134 @@ header .text {
 }
 #notes > :not(:empty) {
   padding: 10px var(--side);
-  color: var(--on-cyan);
+  color: var(--on-go);
   background: var(--ink);
   font-weight: 700;
   border-top: 2px solid var(--bg);
 }
 
-/* Home */
-.home h1 {
-  padding: 18px var(--side) 12px;
-  font-size: 34px;
-  line-height: 1.05;
-  text-wrap: wrap;
+/* Home. scene.js measures .logo and .foot, and builds the room between them. */
+.home > :not(.scene) {
+  position: relative;
 }
-.home h1 span {
+.home > .body {
+  grid-row: 1 / 3;
+  justify-content: space-between;
+}
+.home.ask > .body {
+  grid-row: 2;
+}
+.scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.home .logo {
+  flex: none;
+  padding-top: calc(14px + env(safe-area-inset-top));
+  font-size: min(17.5vw, 11vh);
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: nowrap;
+}
+.home.ask .logo {
+  padding-top: 0;
+}
+/* The picture drops these three letters itself. */
+.scene[width] ~ .body .logo span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.foot {
+  flex: none;
+  padding: 16px var(--side) calc(18px + env(safe-area-inset-bottom));
+}
+.pitch {
+  max-width: 26em;
+  margin: 0 auto;
+  font-size: min(5.5vw, 26px);
+  line-height: 1.3;
+  text-align: center;
+}
+.pitch span {
   display: block;
 }
-.home img {
-  object-position: 50% 72%;
+.place {
+  color: var(--hot);
+  font-weight: 400;
 }
-.home .grow {
-  background: #b7ab8b;
-}
-.joiner {
+.two {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 0 var(--side) 16px;
-  font-size: 20px;
-  font-weight: 700;
+  max-width: 640px;
+  margin: 18px auto 0;
+}
+.two button {
+  flex: 1;
+  min-height: 76px;
+  background: var(--bg);
+  border: 4px solid var(--go);
+  font-size: 32px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.two .host {
+  color: var(--on-go);
+  background: var(--go);
+}
+.two button:active {
+  color: var(--on-go);
+  background: var(--hot);
+  border-color: var(--hot);
+}
+.two + .text {
+  display: block;
+  margin: 8px auto -10px;
 }
 input {
   border-bottom: 4px solid;
-  caret-color: var(--cyan);
+  caret-color: var(--hot);
 }
 input:focus-visible {
-  border-color: var(--cyan);
+  border-color: var(--hot);
   outline: none;
 }
-.joiner input {
-  width: 136px;
-  height: 56px;
-  padding-left: 6px;
-  font-size: 40px;
-  letter-spacing: 0.1em;
-}
 ::placeholder {
-  color: #9fc3d8;
+  color: #8a8880;
   opacity: 1;
 }
 
 /* One question */
-.ask .side {
-  padding-bottom: 18px;
-}
 .ask label {
   display: block;
-  padding: 18px var(--side) 0;
-  font-size: 44px;
+  font-size: 22px;
 }
-.ask h1 ~ label {
-  padding-top: 4px;
-  font-size: 26px;
+.ask .problem {
+  padding: 0 0 10px;
+}
+.ask .pitch {
+  margin-bottom: 14px;
 }
 .ask input {
   display: block;
   width: 100%;
-  height: 64px;
-  margin-top: 10px;
-  font: 700 32px DM, system-ui, sans-serif;
+  height: 60px;
+  margin-top: 6px;
+  font-size: 32px;
   letter-spacing: 0;
+}
+.ask input.big {
+  letter-spacing: 0.1em;
+}
+/* A keyboard leaves room for the question and little else. */
+.keys .ask .logo {
+  display: none;
+}
+.keys .ask > .body {
+  justify-content: flex-end;
 }
 .plain .body {
   justify-content: flex-end;
@@ -377,11 +410,11 @@ input:focus-visible {
   padding: 0 var(--side) 28px;
 }
 .plain h1 {
-  font-size: min(17vw, 10.5vh);
-  line-height: 0.94;
+  font-size: min(12.5vw, 8.5vh);
+  line-height: 1;
 }
 .plain p {
-  font-size: 22px;
+  font-size: 20px;
 }
 
 /* Faces */
@@ -402,15 +435,15 @@ input:focus-visible {
 }
 .face .big {
   font-size: 44px;
-  font-size: min(96cqw, 90cqh);
+  font-size: min(90cqw, 90cqh);
 }
 .face.away > * {
   opacity: 0.35;
 }
 .face.self {
   place-content: center start;
-  padding: 10px;
-  font-size: 19px;
+  padding: 8px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.15;
   text-align: left;
@@ -444,13 +477,9 @@ input:focus-visible {
 .number {
   font-variant-numeric: tabular-nums;
 }
-h1.number.long {
-  letter-spacing: -0.05em;
-  font-stretch: 62%;
-}
 h1.number {
-  line-height: 0.78;
-  letter-spacing: -0.03em;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
 }
 .qr {
   background: #fff;
@@ -471,7 +500,7 @@ h1.number {
 }
 .alone .number {
   padding: 6px var(--side) 0;
-  font-size: min(42vw, 19vh);
+  font-size: min(42vw, 18vh);
 }
 .alone p {
   padding: 16px var(--side) 12px;
@@ -488,7 +517,7 @@ h1.number {
 }
 .first .faces {
   flex: none;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   width: 112px;
 }
 .first .mine {
@@ -505,7 +534,13 @@ h1.number {
   padding: 6px var(--side) 20px;
 }
 .pair .number {
-  font-size: 112px;
+  font-size: 100px;
+}
+.pair .long {
+  font-size: 74px;
+}
+.alone .number.long {
+  font-size: min(34vw, 18vh);
 }
 .pair .qr {
   flex: none;
@@ -535,7 +570,7 @@ h1.number {
   container-type: size;
 }
 .emojis button:active {
-  background: var(--cyan);
+  background: var(--go);
 }
 
 /* Hunt */
@@ -568,24 +603,23 @@ h1.number {
   flex: none;
   padding: 10px 0;
   font-size: min(30vw, 17vh);
-  font-stretch: 75%;
   line-height: 0.8;
   text-align: center;
 }
 .hunt .slab {
   min-height: calc(var(--slab) * 1.3);
-  font-size: 42px;
+  font-size: 38px;
 }
 .watch .words p {
   margin-top: 16px;
   font-size: 22px;
 }
 .watch h1 {
-  font-size: min(15vw, 9vh);
+  font-size: min(12vw, 8vh);
 }
 /* The last ten seconds belong to the clock. */
 .urgent header .clock {
-  color: var(--on-cyan);
+  color: var(--on-go);
   background: var(--ink);
 }
 .urgent .left {
@@ -650,7 +684,7 @@ h1.number {
 }
 .cam .body > h1 {
   padding: 14px var(--side);
-  font-size: min(34px, 8.6vw);
+  font-size: min(24px, 5.9vw);
   text-wrap: nowrap;
 }
 .cam-help {
@@ -662,7 +696,7 @@ h1.number {
 }
 .cam-help h2 {
   padding: 0 var(--side);
-  font-size: 44px;
+  font-size: 34px;
 }
 .cam-help p {
   padding: 14px var(--side) 6px;
@@ -695,12 +729,12 @@ h1.number {
 }
 .side > h1.name {
   padding: 18px var(--side) 0;
-  font-size: 40px;
+  font-size: 32px;
 }
 .band {
   padding: 14px var(--side);
-  color: var(--on-pink);
-  background: var(--pink);
+  color: var(--on-red);
+  background: var(--red);
 }
 .band p {
   font-weight: 700;
@@ -746,15 +780,16 @@ h1.number {
   margin: 7px 0 9px;
   padding: 0 8px;
   overflow: hidden;
-  font: 900 24px/1 var(--display);
-  font-stretch: 75%;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.05;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 .tip {
   align-self: center;
   padding: 0 14px;
-  font-size: 38px;
+  font-size: 27px;
 }
 .ballot.three p {
   display: none;
@@ -770,7 +805,8 @@ h1.number {
 .nmany b {
   margin: 4px 0 6px;
   padding: 0 6px;
-  font: 700 15px/1.12 DM, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.12;
 }
 .whole {
   background: var(--deep);
@@ -842,8 +878,8 @@ h1.number {
 .winner {
   flex: none;
   padding: 12px var(--side);
-  color: var(--on-pink);
-  background: var(--pink);
+  color: var(--on-red);
+  background: var(--red);
 }
 .winner h1 {
   height: 72px;
@@ -911,7 +947,7 @@ h1.number {
   height: 45px;
   padding-right: var(--right);
   border-top: 3px solid var(--bg);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.12;
 }
@@ -928,8 +964,7 @@ h1.number {
 }
 .table small {
   color: var(--quiet);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 13.5px;
 }
 .table b {
   font-size: 30px;
@@ -937,7 +972,7 @@ h1.number {
 }
 .none h1 {
   padding: 24px var(--side);
-  font-size: min(17vw, 10.5vh);
+  font-size: min(12.5vw, 8.5vh);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1027,7 +1062,7 @@ h1.number {
   width: 100%;
   min-height: 68px;
   padding: 0 var(--side);
-  font-size: 40px;
+  font-size: 34px;
 }
 .list .small {
   align-self: flex-start;
@@ -1084,7 +1119,7 @@ h1.number {
   height: 64px;
   color: var(--quiet);
   border-bottom: 6px solid transparent;
-  font-size: 44px;
+  font-size: 38px;
 }
 .pick [aria-pressed='true'] {
   color: var(--ink);
@@ -1127,32 +1162,31 @@ textarea {
     --bar: 48px;
     --slab: 72px;
   }
-  h1.big { font-size: 34px; }
-  .ask label { padding-top: 10px; font-size: 34px; }
-  .ask h1 ~ label { padding-top: 0; font-size: 20px; }
+  h1.big { font-size: 28px; }
   .slab { font-size: 30px; }
-  .home h1 { padding: 10px var(--side) 6px; font-size: 27px; }
-  .joiner { padding-bottom: 8px; font-size: 18px; }
-  .joiner input { width: 112px; height: 48px; font-size: 32px; }
-  .home img { object-position: 50% 58%; }
-  .ask .side { padding-bottom: 10px; }
-  .ask input { height: 52px; font-size: 26px; }
-  .tip { font-size: 30px; }
+  .foot { padding-top: 10px; padding-bottom: 12px; }
+  .two { margin-top: 12px; }
+  .two button { min-height: 62px; font-size: 27px; }
+  .ask label { font-size: 18px; }
+  .ask input { height: 48px; font-size: 26px; }
+  .ask .pitch { margin-bottom: 8px; }
+  .tip { font-size: 22px; }
   .pair { padding-bottom: 10px; }
-  .pair .number { font-size: 80px; }
+  .pair .number { font-size: 76px; }
+  .pair .long { font-size: 58px; }
   .pair .qr { width: 104px; }
   .alone .body { gap: 4px; }
   .alone .qr { width: 35vh; min-height: 35vh; margin-top: 0; }
-  .alone .number { font-size: 92px; }
+  .alone .number, .alone .number.long { font-size: 80px; }
   .alone p { padding: 8px var(--side) 6px; font-size: 17px; }
   .first .faces { width: 92px; }
-  .first .self { padding: 6px; font-size: 16px; }
+  .first .self { padding: 6px; font-size: 12.5px; }
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; font-size: 16px; }
   .rule, .words .rule, .words .note { padding-top: 8px; font-size: 18px; }
   .wait { padding: 8px var(--side) 14px; font-size: 18px; }
-  .lesson { padding-top: 8px; font-size: 24px; }
-  .hunt .slab { font-size: 36px; }
+  .lesson { padding-top: 8px; font-size: 19px; }
+  .hunt .slab { font-size: 32px; }
   .cam:not(.selfie) > header { height: 60px; }
   .cam header h1 { height: 46px; }
   .cam-view { max-height: calc(var(--h, var(--full)) - 60px - var(--slab)); }
@@ -1160,13 +1194,13 @@ textarea {
   .shutter i { width: 56px; height: 56px; }
   .named { padding-top: 0; padding-bottom: 8px; }
   .named input { height: 48px; font-size: 22px; }
-  .side > h1.name { padding-top: 10px; font-size: 30px; }
+  .side > h1.name { padding-top: 10px; font-size: 25px; }
   .ballot { padding-bottom: 8px; }
   .ballot h1 { height: 40px; }
   .ballot p { font-size: 18px; }
-  .gallery b { margin: 4px 0 6px; font-size: 19px; }
+  .gallery b { margin: 4px 0 6px; font-size: 15px; }
   .nmany { grid-auto-rows: minmax(128px, 1fr); }
-  .nmany b { font-size: 14px; }
+  .nmany b { font-size: 12px; }
   .reveal[data-step='2'] .won { height: 45.5vh; }
   .winner { padding: 5px var(--side) 6px; }
   .winner p { margin-top: 0; font-size: 17px; }
@@ -1177,13 +1211,14 @@ textarea {
   .table small { margin-left: 8px; font-size: 14px; }
   .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table b { font-size: 22px; }
-  .items button { min-height: 52px; font-size: 32px; }
+  .items button { min-height: 52px; font-size: 28px; }
   .list .rule { padding-bottom: 10px; }
   .people li { min-height: 48px; font-size: 19px; }
   .opts .body { gap: 10px; padding-bottom: 10px; }
-  .pick button { height: 52px; font-size: 36px; }
+  .pick button { height: 52px; font-size: 30px; }
+  .pick { gap: 14px; }
   .fill { min-height: 110px; }
-  .cam-help h2 { font-size: 34px; }
+  .cam-help h2 { font-size: 28px; }
 }
 
 /* Sideways and on a laptop the slab stands up under the right thumb. */
@@ -1200,7 +1235,7 @@ textarea {
     width: clamp(170px, 21vw, 320px);
     height: 100%;
     padding: 20px 20px 20px;
-    font-size: clamp(34px, 3.6vw, 60px);
+    font-size: clamp(25px, 2.9vw, 48px);
   }
   .screen > .shutter { align-items: center; }
   /* Messages stop where the slab starts. */
@@ -1208,29 +1243,32 @@ textarea {
   .wide, .wide.grow { flex-direction: row; }
   .wide > * { flex: 1 1 0; min-width: 0; min-height: 0; }
   .wide > .side { display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
-  .home h1 { font-size: clamp(34px, 4.4vw, 76px); }
-  .home h1 span { white-space: nowrap; }
-  /* Sideways, the keyboard leaves room for the field and little else. */
-  .keys .home h1 { display: none; }
+  .home > .body { grid-row: 1 / 4; }
+  .home.ask > .body { grid-row: 2 / 4; }
+  .home .logo { padding-top: 10px; font-size: min(14vw, 17vh); }
+  .pitch { max-width: none; }
+  .ask .foot > label { max-width: 720px; margin: 0 auto; }
   .tip { display: none; }
   .ballot.three p { display: block; }
   .alone .body { flex-direction: row; align-items: center; gap: 4vw; }
   .alone .qr { width: min(32vw, 70vh); min-height: min(32vw, 70vh); margin-right: 0; }
   .alone .side { flex: 1; min-width: 0; }
   .alone .number { padding-left: 0; font-size: min(15vw, 28vh); }
+  .alone .number.long { font-size: min(13vw, 28vh); }
   .alone p { padding-left: 0; }
   .first { padding-left: 0; }
   .lobby:not(.alone) .body, .players .body { flex-direction: row; }
   .pair { flex-direction: column; justify-content: center; gap: 20px; width: clamp(200px, 24vw, 380px); }
   .pair .qr { width: min(100%, 38vh); }
   .pair .number { font-size: clamp(84px, 10vw, 170px); }
+  .pair .long { font-size: clamp(70px, 8vw, 136px); }
   .faces { grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 14vw, 190px), 1fr)); }
   .emojis { grid-template: repeat(2, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); }
   .hunt .body { flex-direction: row; align-items: flex-end; gap: 24px; padding: 0 var(--side) 20px; }
   .hunt .words { align-self: stretch; padding-right: 0; padding-left: 0; }
   .left { font-size: min(20vw, 30vh); }
   .urgent .left { font-size: min(32vw, 62vh); }
-  .watch h1 { font-size: min(8vw, 16vh); }
+  .watch h1 { font-size: min(7vw, 14vh); }
   .cam .body { display: grid; place-items: center; }
   .cam-view, .selfie .cam-view { width: auto; height: 100%; max-width: 100%; max-height: none; aspect-ratio: 4 / 3; }
   .selfie .body { grid-template-rows: minmax(0, 1fr) auto; }
@@ -1250,7 +1288,7 @@ textarea {
   .reveal .side { justify-content: flex-start; }
   .winner h1 { height: clamp(50px, 14vh, 150px); }
   .final .winner h1 { height: clamp(56px, 18vh, 190px); }
-  .plain h1, .none h1 { font-size: min(9vw, 20vh); }
+  .plain h1, .none h1 { font-size: min(7.5vw, 17vh); }
   .opts .body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px 48px; }
   .opts .fill { grid-area: 1 / 2 / 3 / 3; }
   .list .body { justify-content: flex-start; }
@@ -1262,20 +1300,25 @@ textarea {
   .crowd .faces { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
   .first .faces { width: 92px; }
   .alone .body { align-items: flex-start; }
-  .first .self { padding: 6px; font-size: 16px; }
+  .first .self { padding: 6px; font-size: 12.5px; }
   .alone p { padding: 10px 0 8px; font-size: 17px; }
   .pair { gap: 12px; padding-bottom: 0; }
   .wait { padding: 6px var(--side) 12px; }
   .rule { padding-top: 6px; font-size: 18px; }
   .list .rule { margin: 0; padding-bottom: 6px; }
   .items { display: grid; grid-template-columns: 1fr 1fr; }
-  .items button { min-height: 60px; font-size: 32px; }
-  .home h1 { padding: 0 var(--side) 4px; font-size: 30px; }
-  .joiner { padding-bottom: 4px; font-size: 17px; }
+  .items button { min-height: 60px; font-size: 27px; }
+  .foot { padding-top: 8px; padding-bottom: 10px; }
+  .two { margin-top: 8px; }
+  .two button { min-height: 54px; font-size: 26px; }
+  .pitch { font-size: 18px; }
+  .ask .pitch { margin-bottom: 4px; }
+  .ask label { font-size: 17px; }
+  .ask input { height: 48px; margin-top: 0; font-size: 26px; }
   .cam:not(.selfie) > header { height: 52px; }
   .cam header h1 { height: 40px; }
   .cam .body > h1 { padding: 6px var(--side); font-size: 24px; }
-  .gallery b { font-size: 20px; }
+  .gallery b { font-size: 16px; }
   .winner { padding: 8px var(--side); }
   .winner p { font-size: 18px; }
   .table li { height: 42px; }
@@ -1283,26 +1326,26 @@ textarea {
   .table small { margin-left: 8px; }
   .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .people li { min-height: 48px; }
-  .pick button { height: 56px; font-size: 38px; }
+  .pick button { height: 56px; font-size: 32px; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
   :root { --side: 32px; --right: 32px; --bar: 76px; }
   body { font-size: 20px; }
   .code { font-size: 32px; }
   header .clock { font-size: 44px; }
-  .joiner { font-size: 24px; }
+  .two button { min-height: 92px; font-size: 42px; }
+  .pitch { font-size: 30px; }
   .rule, .wait, .alone p, .words .rule, .words .note, .watch .words p { font-size: 26px; }
-  .ask label { font-size: 72px; }
-  .lesson { font-size: 48px; }
-  .ask h1 ~ label { font-size: 36px; }
-  .ask input { height: 84px; font-size: 44px; }
+  .ask label { font-size: 28px; }
+  .lesson { font-size: 34px; }
+  .ask input { height: 76px; font-size: 42px; }
   .first .faces { width: 150px; }
-  .gallery b { font-size: clamp(24px, 2.4vw, 40px); }
-  .nmany b { font-size: 20px; }
+  .gallery b { font-size: clamp(18px, 1.8vw, 30px); }
+  .nmany b { font-size: 16px; }
   .ballot p { font-size: 28px; }
   .table li { grid-template-columns: 96px minmax(0, 1fr) auto; height: 72px; font-size: 24px; }
   .table b { font-size: 40px; }
   .table small { font-size: 18px; }
-  .side > h1.name { font-size: 60px; }
+  .side > h1.name { font-size: 46px; }
   .named input { height: 64px; font-size: 34px; }
 }

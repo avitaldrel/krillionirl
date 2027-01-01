@@ -63,29 +63,33 @@ const qr = (s, link) =>
 
 /* Before a game */
 
-const picture = '<div class="grow"><img src="/home.jpg" alt="A stuffed rabbit head with antlers, hung on a wall" decoding="async"></div>'
-const pitch = `<h1 class="big">${bound('Photograph the thing most likely to be haunted.')} <span>Most niche wins.</span></h1>`
+// scene.js draws on the canvas, drops IRL under the title, and changes the place.
+const stage = '<canvas class="scene" aria-hidden="true"></canvas>'
+const logo = '<h1 class="big logo" aria-label="KrillionIRL">Krillion<span>IRL</span></h1>'
+const pitch = '<p class="pitch">Photograph the most niche <span>thing in this <b class="place">house</b>.</span></p>'
 
-export function home({ code = '', error, last }) {
-  return `<form class="screen home" data-type="home" novalidate>
-    ${head('KrillionIRL', last ? button('return', `Back to room ${escape(last)}`) : '')}
-    <div class="body wide">${picture}
-      <div class="side">${pitch}
-        ${problem(error)}
-        <label class="joiner">Got a room number?<input class="big" name="code" maxlength="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="000" value="${escape(code)}"></label></div></div>
-    <button class="big slab">${/^\d{3,4}$/.test(code) ? `Join ${code}` : 'Start a game'}</button></form>`
-}
+export const home = ({ last }) => `<section class="screen home">${stage}
+  <div class="body">${logo}<div class="foot">${pitch}
+    <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
+    ${last ? button('return', `Back to room ${escape(last)}`) : ''}</div></div></section>`
+
+// One field on the floor of the same room.
+const question = (type, left, text, error, field, go) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
+  ${head(left, button('home', 'Back'))}
+  <div class="body">${logo}<div class="foot">${text}${problem(error)}${field}</div></div>
+  <button class="big slab">${go}</button></form>`
+
+export const join = ({ code = '', error }) =>
+  question('join', 'Join', '', error,
+    `<label>Room number<input class="big" name="code" maxlength="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="000" value="${escape(code)}"></label>`,
+    /^\d{3,4}$/.test(code) ? `Join ${code}` : 'Join')
 
 // A guest lands here straight from the QR code, so this is where they learn what
 // the game is. A host has just read it.
-export function name({ code, name = '', error }) {
-  return `<form class="screen home ask" data-type="name" novalidate>
-    ${head(code ? `Room ${escape(code)}` : 'New game', button('home', 'Back'))}
-    <div class="body wide">${picture}
-      <div class="side">${code ? pitch : ''}${problem(error)}
-        <label class="big">Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label></div></div>
-    <button class="big slab">${code ? 'Join' : 'Open the room'}</button></form>`
-}
+export const name = ({ code, name = '', error }) =>
+  question('name', code ? `Room ${escape(code)}` : 'New game', code ? pitch : '', error,
+    `<label>Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`,
+    code ? 'Join' : 'Open the room')
 
 // Shown until the room answers. It never gives up on its own.
 export function entering({ code, slow, dead, error }) {
@@ -245,7 +249,7 @@ export function vote(s, ui) {
     return screen('open', top(s),
       `<div class="wide grow"><div class="grow whole"><img src="${escape(found.src)}" alt=""></div><div class="side"><h1 class="big name">${objectOf(found)}</h1>
         <div>${button('shut', 'Back')}${isHost(s) && !found.mine ? button('kick', 'Remove', 'text', `data-target="${found.id}" aria-label="Remove this photo and its player"`) : ''}</div></div></div>`,
-      s.canVote === false || found.mine ? '' : button('vote', 'Vote for this', 'big slab pink', `data-target="${found.id}"`))
+      s.canVote === false || found.mine ? '' : button('vote', 'Vote for this', 'big slab red', `data-target="${found.id}"`))
   const n = entries.length
   const note = s.canVote === false ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : entries.length < 2 ? 'Tap it. It’s this or nothing' : 'Tap the most niche'
   return screen('voting', top(s),
