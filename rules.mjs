@@ -180,8 +180,6 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
     vote: null,
     away: false,
     seat: room.entries.length ? randomInt(room.entries.length) : 0,
-    // Somebody could otherwise open the link again and again to vote for themselves.
-    ...(room.phase === 'vote' && { late: true }),
   }
   room.players.push(player)
   return player
@@ -201,10 +199,7 @@ function clearRound(room) {
   room.entries = []
   room.dealt = 0
   room.left = []
-  for (const p of room.players) {
-    p.vote = null
-    delete p.late
-  }
+  for (const p of room.players) p.vote = null
   room.deadline = 0
   room.prompt = ''
 }
@@ -226,7 +221,7 @@ const host = (room) => room.players.find((p) => !p.away) ?? room.players[0]
 // too, and keep that right if somebody returns. Two rivals could only vote for
 // each other, so they share the win instead.
 function rivalsVote({ players, entries }, rivals) {
-  const others = players.some((p) => !rivals.has(p.id) && !p.late && (!p.away || p.vote))
+  const others = players.some((p) => !rivals.has(p.id) && (!p.away || p.vote))
   const here = entries.filter((e) => rivals.has(e.playerId)).length
   return here > 2 && (!others || players.some((p) => rivals.has(p.id) && p.vote))
 }
@@ -237,8 +232,7 @@ function eligibility(room) {
   const mayVote = rivals && room.phase === 'vote' && rivalsVote(room, rivals)
   return {
     hunt: (p) => !finalists || finalists.has(p.id),
-    // `late`: they joined after this vote began.
-    vote: (p) => !p.late && (mayVote || !rivals?.has(p.id)),
+    vote: (p) => mayVote || !rivals?.has(p.id),
     cards: tied && room.entries.filter((e) => tied.has(e.playerId)).slice(0, sample),
   }
 }
@@ -323,7 +317,7 @@ function countVotes(room, now, answers) {
   const winners = highest(entries, count)
   if (winners.length > 1 && players.length >= 3 && !room.finalists) {
     const tied = new Set(winners.map((e) => e.playerId))
-    if (players.some((p) => !p.away && !p.late && !tied.has(p.id))) {
+    if (players.some((p) => !p.away && !tied.has(p.id))) {
       room.revote = [...tied]
       for (const p of players) p.vote = null
       room.deadline = Math.min(now, room.deadline) + 20_000
@@ -404,13 +398,11 @@ function advancePhase(room, now, answers) {
     room.phase = 'vote'
     room.deadline = Math.min(room.deadline + grace, now) + voteSeconds(room) * 1000
   }
-  // Somebody who may only watch must not end the vote for phones that are locked.
-  const unwatched = players.every((p) => p.away || p.late)
   while (room.phase === 'vote') {
     const eligible = eligibility(room)
     if (now < room.deadline && entries.length >= 2 &&
         (!room.revote || eligible.cards.length >= 2) &&
-        (unwatched || players.some((p) => !p.away && !p.vote && eligible.vote(p)))) return
+        (deserted || players.some((p) => !p.away && !p.vote && eligible.vote(p)))) return
     countVotes(room, now, answers)
   }
 }
@@ -499,7 +491,6 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
       canNext: reveal && (me === owner || room.ready),
       canHunt: phase === 'hunt' && eligible.hunt(me),
       canVote: phase === 'vote' && eligible.vote(me),
-      ...(phase === 'vote' && me.late && { late: true }),
       mine: phase === 'hunt' && mine ? { object: mine.object, src: src(mine.id) } : null,
       players: seen.has(me) ? rows : [...rows, row(me)],
       entries: cards.map((e) => ({

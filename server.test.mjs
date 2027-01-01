@@ -217,10 +217,7 @@ test('latecomers join a running game by room code, in capitals or not', async (t
   assert.equal(vote.phase, 'vote')
   const d = await move({ code: a.code }, 'join', { name: 'Later' })
   assert.equal(d.entries.length, 3)
-  // They are in at once, but this vote began without them.
-  assert.deepEqual([d.canVote, d.late, d.voters, d.total], [false, true, 3, 4])
-  await move(d, 'vote', { target: vote.entries[0].id }, 410)
-  for (const p of [a, b, c]) {
+  for (const p of [a, b, c, d]) {
     const target = vote.entries.find((e) => p !== c || !e.mine).id
     const own = (await move(p, 'state')).entries.find((e) => e.mine)?.id
     await move(p, 'vote', {
@@ -228,32 +225,7 @@ test('latecomers join a running game by room code, in capitals or not', async (t
     })
   }
   assert.equal((await move(d, 'state')).phase, 'results')
-  // From the next round on they are like everybody else.
-  await move(a, 'next')
-  await move(a, 'next')
-  for (const p of [a, b, c]) await move(p, 'submit', { photo })
-  const next = await move(d, 'submit', { photo })
-  assert.deepEqual([next.phase, next.canVote, next.late, next.voters], ['vote', true, undefined, 4])
   await move({ code: '000' }, 'join', { name: 'Lost' }, 404)
-})
-
-test('latecomers neither settle a tie nor end a vote that others are still in', async (t) => {
-  const { players: [a, b, c], move, elapse } = await game(t, 3)
-  await move(a, 'start')
-  for (const p of [a, b, c]) await move(p, 'submit', { photo, object: 'find ' + p.me })
-  const { entries } = await move(a, 'state')
-  const of = (p) => entries.find((e) => e.object === 'find ' + p.me).id
-  // Every phone locks. Only the newcomer is looking.
-  for (const p of [a, b, c]) await move(p, 'away')
-  elapse(31)
-  const d = await move({ code: a.code }, 'join', { name: 'Later' })
-  assert.deepEqual([d.phase, d.voters], ['vote', 0])
-  for (const p of [a, b]) await move(p, 'state')
-  await move(a, 'vote', { target: of(b) })
-  // c is still away, so nobody may settle a tie between a and b. They share it.
-  const over = await move(b, 'vote', { target: of(a) })
-  assert.equal(over.phase, 'results')
-  assert.equal(over.entries.filter((e) => e.winner).length, 2)
 })
 
 test('a crowd votes on fair samples and follows its host', async (t) => {

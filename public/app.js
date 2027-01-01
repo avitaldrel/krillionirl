@@ -622,7 +622,7 @@ function arrive(before) {
   } else if (s.phase === 'vote') {
     ui.steppedAt = Date.now()
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
-    say(s.late ? 'Voting began before you joined. You’re in right after this.' : s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
+    say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
   } else if (s.phase === 'results' || s.phase === 'end') {
     if (ui.step < 0) unveil()
     else if (screens.hasReveal(s)) announce()
