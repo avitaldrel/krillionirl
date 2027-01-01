@@ -51,18 +51,33 @@ async function photo(page, object) {
   await page.fill('#object', object)
 }
 // The prompt again, the winner's photo, the name, then the scores. Says what each step showed.
-async function reveal(page) {
-  const seen = {}
-  for (const step of [-1, 0, 1, 2]) {
-    await page.waitForSelector(`.reveal[data-step="${step}"]`, { timeout: 75000 })
-    seen[step] = await page.evaluate(() => {
-      const main = document.querySelector('main')
-      const photo = document.querySelector('.won').getBoundingClientRect()
-      return { text: main.innerText.trim(), photo: photo.height / innerHeight, slab: Boolean(main.querySelector('.slab')?.offsetHeight) }
-    })
-  }
-  return seen
-}
+// The page takes its own notes, because the first step lasts 1.7 seconds and a busy
+// computer can look too late.
+const reveal = (page) =>
+  page.evaluate(() => new Promise((done, fail) => {
+    const seen = {}
+    const look = () => {
+      const step = document.querySelector('.reveal')?.dataset.step
+      // Until it starts over, this may still be the end of the last one.
+      if (step === undefined || seen[step] || (step !== '-1' && !seen['-1'])) return
+      seen[step] = {}
+      // By then the step has settled.
+      setTimeout(() => {
+        const main = document.querySelector('main')
+        const now = main.querySelector('.reveal')?.dataset.step
+        if (now !== step) return fail(Error(`step ${step} of the reveal was gone after 200 ms`))
+        const photo = main.querySelector('.won').getBoundingClientRect()
+        Object.assign(seen[step], { text: main.innerText.trim(), photo: photo.height / innerHeight, slab: Boolean(main.querySelector('.slab')?.offsetHeight) })
+        if (step !== '2') return
+        watch.disconnect()
+        done(seen)
+      }, 200)
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-step'] })
+    look()
+    setTimeout(() => fail(Error('the reveal never finished')), 90000)
+  }))
 const names = ['Ann', 'Ben', 'Cat', 'Dan']
 const all = await Promise.all(names.map(phone))
 const [ann, ben, cat, dan] = all
@@ -70,13 +85,14 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.fill('[name=name]', 'Ann')
   await ann.click('[data-do=host]')
+  await ann.fill('[name=name]', 'Ann')
+  await ann.click('form .slab')
   await ann.waitForSelector('.lobby .qr svg')
   await ann.waitForSelector('#krl-camera[data-stage=live]')
   await shot(ann, '0-selfie')
   await ann.click('#krl-camera [data-cam=close]')
-  check(!(await ann.locator('#krl-camera').count()), 'a host sends a name, gets the selfie, and Skip leads to the QR code')
+  check(!(await ann.locator('#krl-camera').count()), 'a host taps Host, types a name, gets the selfie, and Skip leads to the QR code')
   await shot(ann, '0-alone')
   const audio = ann.locator('header [data-do=sound]')
   await audio.click()

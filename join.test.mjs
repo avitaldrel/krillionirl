@@ -6,14 +6,16 @@ import vm from 'node:vm'
 import { linkedRoom } from './public/net.js'
 
 // boot.js on a page that never gets past "Loading", with a clock that is turned by hand.
-function boot({ search = '', name = '', stuck = true, readyState = 'complete' } = {}) {
-  const page = { reloads: 0, notes: new Map(), timers: [], on: {} }
+function boot({ search = '', name = '', stuck = true, readyState = 'complete', sheet = {} } = {}) {
+  const link = { sheet, remove: () => page.removed++ }
+  const page = { removed: 0, added: [], reloads: 0, notes: new Map(), timers: [], on: {} }
   const window = {
     name, URLSearchParams, Date, Number,
     location: { search, reload: () => page.reloads++ },
     localStorage: { setItem: (key, value) => page.notes.set(key, value) },
-    document: { readyState, addEventListener: () => {}, documentElement: {}, querySelector: () => (stuck ? {} : null) },
-    getComputedStyle: () => ({ getPropertyValue: () => '#000' }),
+    document: { readyState, addEventListener: () => {}, documentElement: {}, querySelector: (s) => (s.startsWith('link') ? link : stuck ? {} : null),
+      createElement: () => ({}), head: { append: (el) => page.added.push(el) } },
+    getComputedStyle: () => ({ getPropertyValue: () => (sheet ? '#000' : '') }),
     addEventListener: (type, work) => (page.on[type] = work),
     setTimeout: (work, ms) => page.timers.push({ work, ms }),
   }
@@ -54,6 +56,18 @@ test('a file that hangs is fetched again, though the page never finishes loading
   hopeless.on.load()
   hopeless.wait(60000)
   assert.equal(hopeless.reloads, 0)
+})
+
+test('a stylesheet that hangs is replaced, without losing the page', () => {
+  const page = boot({ search: '?join=KF3', stuck: false, sheet: null })
+  page.wait(6000)
+  assert.equal(page.removed, 1)
+  assert.equal(page.added.length, 1)
+  assert.match(page.added[0].href, /^\/style\.css\?again=/)
+  assert.equal(page.reloads, 0)
+  const fine = boot({ stuck: false })
+  fine.wait(6000)
+  assert.equal(fine.removed + fine.added.length, 0)
 })
 
 test('a link still leads to its room when an app adds something to it', () => {

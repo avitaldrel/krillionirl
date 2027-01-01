@@ -1,7 +1,8 @@
 // The selfie opens by itself once a name is sent. It must never keep anybody out.
 //   node checks/selfie.mjs [address]
 // A host and a guest each try a camera that is blocked, missing, busy, silent, not
-// there at all, or whose code never loads. Takes about 20 seconds.
+// there at all, or whose code never loads. Then a host with a working camera
+// refreshes, and nothing may cover the QR code. Takes about 20 seconds.
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 
@@ -19,6 +20,7 @@ const cameras = {
   silent: 'navigator.mediaDevices.getUserMedia = () => new Promise(() => {})',
   'not there': "Object.defineProperty(Navigator.prototype, 'mediaDevices', { get: () => undefined })",
   'not loaded': '',
+  working: "navigator.mediaDevices.getUserMedia = async () => { const c = document.createElement('canvas'); c.width = c.height = 480; c.getContext('2d').fillRect(0, 0, 480, 480); return c.captureStream(10) }",
 }
 async function phone(camera) {
   const context = await browser.newContext(devices['Pixel 7'])
@@ -37,7 +39,7 @@ async function settled(page, camera) {
   await page.waitForTimeout(600)
   if (!(await page.locator('.lobby .mine .emo').isVisible())) throw Error('something covers the lobby')
 }
-await Promise.all(Object.keys(cameras).map(async (camera) => {
+await Promise.all(Object.keys(cameras).filter((c) => c !== 'working').map(async (camera) => {
   try {
     const host = await phone(camera)
     await host.goto(base)
@@ -70,6 +72,23 @@ await Promise.all(Object.keys(cameras).map(async (camera) => {
     console.log(`FAIL ${problems.at(-1)}`)
   }
 }))
+try {
+  const host = await phone('working')
+  await host.goto(base)
+  await host.fill('[name=name]', 'Host')
+  await host.click('[data-do=host]')
+  await host.click('#krl-camera[data-stage=live] [data-cam=close]')
+  // Even when the phone has forgotten that it asked.
+  await host.evaluate(() => localStorage.setItem('krillionirl', JSON.stringify({ ...JSON.parse(localStorage.getItem('krillionirl')), asked: '' })))
+  await host.reload()
+  await host.waitForSelector('.lobby .qr svg')
+  await host.waitForTimeout(4000)
+  if (await host.locator('#krl-camera').count()) throw Error('the selfie covers the QR code')
+  console.log('ok   working: it opens for a host, and a refresh never covers the QR code')
+} catch (error) {
+  problems.push(`working: ${error.message.split('\n')[0]}`)
+  console.log(`FAIL ${problems.at(-1)}`)
+}
 console.log(problems.length ? `\n${problems.length} problems` : '\nNobody was kept out.')
 // Chrome can hang while it closes on a busy computer. That says nothing about the game.
 await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000))])

@@ -77,11 +77,12 @@ const stage = '<canvas class="scene" aria-hidden="true"></canvas>'
 const logo = '<h1 class="big logo" aria-label="KRILLIONIRL">Krillion<span>IRL</span></h1>'
 const pitch = '<p class="pitch">Photograph the strangest <span>thing in this <b class="place">house</b>.</span></p>'
 
-const nameField = (name, hint) =>
-  `<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="${hint}" value="${escape(name)}">`
+const nameField = (name) =>
+  `<label>Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`
 
 // One round, told on the floors below the first screen. scene.js plays each one in
-// a loop, and the photo taken on the second floor is the one that wins on the last.
+// a loop, and the photo taken on the second floor is the one that wins on the last. Each
+// starts with its number and its line, so it is clear which picture the line belongs to.
 const floors = [
   ['prompt', 'Everyone gets the same prompt'],
   ['photo', 'Photograph something that fits. You have 90 seconds'],
@@ -89,39 +90,39 @@ const floors = [
   ['win', 'Most niche wins'],
 ]
 const how = `<div class="floors">${floors
-  .map(([show, text]) => `<section><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div><h2 class="big">${text}</h2></section>`)
+  .map(([show, text], i) => `<section><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div></section>`)
   .join('')}</div>
   <div class="last"><p>A free photo party game for two or more friends in the same room. No app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
 
 // The tapped button says it is working, and its screen stays until the room is there.
 const BUSY = 'aria-busy="true"'
 
-// Everyone needs a name, so that comes first. Then Host opens a room at once, and
-// Join only asks for the code.
-export const home = ({ last, name = '', error, busy }) => `<div class="front"><section class="screen home">${stage}
-  <div class="body">${logo}<form class="foot" data-type="home" novalidate>${pitch}${problem(error)}
-    <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
-    <div class="two">${busy === 'go' ? button('host', 'Opening', 'big host', BUSY) : button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
+// Nothing to fill in here. Host and Join ask for the name on the next screen.
+export const home = ({ last, busy }) => `<div class="front"><section class="screen home">${stage}
+  <div class="body">${logo}<div class="foot">${pitch}
+    <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
     <p class="count">2–20 players</p>
-    ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</form></div></section>
+    ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</div></div></section>
   <nav class="how">${button('how', 'How it works')}<a class="text" href="/how-to-play">Rules</a></nav>${how}</div>`
 
-// One field on the floor of the same room.
+// What to fill in, on the floor of the same room.
 const question = (type, left, text, error, field, go, busy) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
   ${head(left, button('home', 'Back'))}
   <div class="body">${logo}<div class="foot">${text}${problem(error)}${field}</div></div>
   <button class="big slab" ${busy ? BUSY : ''}>${go}</button></form>`
 
 export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
-export const join = ({ code = '', error, busy }) =>
+export const join = ({ code = '', name = '', error, busy }) =>
   question('join', 'Join', '', error,
-    `<label>Room code<input class="big" name="code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KF3" value="${escape(code)}"></label>`,
-    isCode(code) ? `${busy ? 'Joining' : 'Join'} ${room(code)}` : 'Join', busy)
+    `<label>Room code<input class="big" name="code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KF3" value="${escape(code)}"></label>${nameField(name)}`,
+    isCode(code) ? `${busy ? 'Joining' : 'Join'}\u00a0${room(code)}` : 'Join', busy)
 
 // A guest lands here straight from the QR code, so this is where they learn what
-// the game is.
+// the game is. A host has no code yet, and has just read it.
 export const name = ({ code, name = '', error, busy }) =>
-  question('name', `Room ${room(code)}`, pitch, error, `<label>Your name${nameField(name, 'go')}</label>`, busy ? 'Joining' : 'Join', busy)
+  code
+    ? question('name', `Room ${room(code)}`, pitch, error, nameField(name), busy ? 'Joining' : 'Join', busy)
+    : question('name', 'Host', '', error, nameField(name), busy ? 'Opening' : 'Open the room', busy)
 
 // Shown until the room answers. It never gives up on its own.
 export function entering({ code, slow, dead, error }) {

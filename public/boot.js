@@ -45,4 +45,11 @@ addEventListener('load', () => {
   setTimeout(check, 1500 * (tries + 1))
 })
 // A file that hangs, neither arriving nor failing, holds back `load` for minutes.
+// While it is the stylesheet, the phone draws nothing at all, so that one goes first.
+setTimeout(() => {
+  const link = document.querySelector('link[rel=stylesheet]')
+  if (!link || link.sheet) return
+  link.remove()
+  restyle()
+}, 6000)
 setTimeout(check, 12000 + 4000 * tries)
