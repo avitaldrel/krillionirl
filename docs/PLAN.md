@@ -136,7 +136,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `phase`: `lobby | hunt | vote | results | end`
 - `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
-- `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
+- `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death. `canVote` is also false, and `late` true, for whoever joined after that vote began
 - `host`: id of the current host. `players[].away`: boolean
 - `players[].avatar`: `/p/<id>`, `creature:<n>` or null
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results

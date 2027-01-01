@@ -282,7 +282,7 @@ export function vote(s, ui) {
       s.canVote === false || found.mine ? '' : button('vote', 'Vote for this', 'big slab red', `data-target="${found.id}"`))
   const n = entries.length
   const voting = s.canVote !== false
-  const note = !voting ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : n < 2 ? 'Vote for it. It’s this or nothing' : 'Vote for the most niche'
+  const note = s.late ? 'Voting began before you joined. You’re in right after this' : !voting ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : n < 2 ? 'Vote for it. It’s this or nothing' : 'Vote for the most niche'
   return screen('voting', top(s),
     `<div class="ballot ${n === 3 ? 'three' : ''}">${fit(s.prompt)}<p>${note}</p></div>
     <div class="gallery grow n${n < 7 ? n : 'many'}">${entries
