@@ -48,9 +48,57 @@ const letters = [
 
 // `x` is the pen. Everything is placed from the middle of the room, the ceiling (top)
 // and the floor, so it fits any screen.
+//
+// Every drawn pixel becomes eight or nine on a phone, so a soft edge here is a blurry
+// picture there. Nothing may land between two pixels: no arc(), rotate() or fillText()
+// straight onto a scene, and no smoothing when a picture is made bigger.
 const box = (x, color, a, b, w, h) => {
+  const left = Math.round(a)
+  const top = Math.round(b)
   x.fillStyle = color
-  x.fillRect(Math.round(a), Math.round(b), w, h)
+  x.fillRect(left, top, Math.round(a + w) - left, Math.round(b + h) - top)
+}
+const sheet = (w, h) => {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const x = c.getContext('2d')
+  x.imageSmoothingEnabled = false
+  return [c, x]
+}
+// Drawn once and kept, because a scene is painted twenty times a second.
+const baked = {}
+const bake = (key, w, h, paint) => {
+  if (!baked[key]) {
+    const [c, x] = sheet(w, h)
+    paint(x)
+    baked[key] = c
+  }
+  return baked[key]
+}
+// Rings of light around a lamp, the widest first.
+const glow = (x, a, b, color, from, step) => {
+  const c = bake(['glow', color, from, step].join(), from * 2, from * 2, (pen) => {
+    for (let n = from; n > 5; n -= step)
+      for (let y = -n; y < n; y++) {
+        const half = Math.round(Math.sqrt(n * n - (y + 0.5) ** 2))
+        box(pen, color, from - half, from + y, half * 2, 1)
+      }
+  })
+  x.drawImage(c, Math.round(a) - from, Math.round(b) - from)
+}
+// Something flat that no longer hangs level: its columns slide down, then its rows slide
+// left, always by whole pixels. `a` and `b` are the top middle.
+const tilted = (x, key, a, b, w, h, slope, paint) => {
+  const pad = Math.ceil(Math.max(w, h) * slope) + 1
+  const c = bake(key, w + pad * 2, h + pad * 2, (pen) => {
+    const [flat, one] = sheet(w, h)
+    paint(one)
+    const [half, two] = sheet(w, h + pad * 2)
+    for (let i = 0; i < w; i++) two.drawImage(flat, i, 0, 1, h, i, pad + Math.round((i - w / 2) * slope), 1, h)
+    for (let j = 0; j < h + pad * 2; j++) pen.drawImage(half, 0, j, w, 1, pad - Math.round((j - pad) * slope), j, w, 1)
+  })
+  x.drawImage(c, Math.round(a - w / 2) - pad, Math.round(b) - pad)
 }
 const stripes = (x, r, a, b) => {
   box(x, a, 0, r.top, r.w, r.floor - r.top)
@@ -73,23 +121,15 @@ const window_ = (x, a, b, t) => {
   box(x, '#6a5a5d', a - 4, b + 32, 28, 2)
 }
 const painting = (x, a, b, crooked) => {
-  x.save()
-  x.translate(a + 10, b)
-  if (crooked) x.rotate(0.22)
-  box(x, '#b08a4a', -10, 0, 20, 15)
-  box(x, '#26302d', -8, 2, 16, 11)
-  box(x, '#d9c9a8', -3, 4, 6, 5)
-  box(x, '#7a4a3c', -5, 9, 10, 4)
-  x.restore()
+  tilted(x, 'painting' + crooked, a + 10, b, 20, 15, crooked ? 0.22 : 0, (pen) => {
+    box(pen, '#b08a4a', 0, 0, 20, 15)
+    box(pen, '#26302d', 2, 2, 16, 11)
+    box(pen, '#d9c9a8', 7, 4, 6, 5)
+    box(pen, '#7a4a3c', 5, 9, 10, 4)
+  })
 }
 const lamp = (x, a, floor, on, sway) => {
-  if (on)
-    for (let r = 40; r > 5; r -= 7) {
-      x.fillStyle = 'rgba(255,214,150,.05)'
-      x.beginPath()
-      x.arc(a + 7 + sway, floor - 46, r, 0, 7)
-      x.fill()
-    }
+  if (on) glow(x, a + 7 + sway, floor - 46, 'rgba(255,214,150,.05)', 40, 7)
   box(x, '#17140f', a + 6, floor - 40, 2, 38)
   box(x, '#17140f', a + 1, floor - 2, 12, 2)
   box(x, on ? '#ffe7b8' : '#5f5a50', a + sway, floor - 51, 14, 3)
@@ -197,13 +237,7 @@ const rooms = {
       box(x, '#7d3440', l + 16, y + 7, 98, 13 - sink)
       box(x, '#652833', l + 16, y + 12, 98, 1)
       const on = !(a > 0 && a < 0.5 && Math.floor(a * 10) % 2)
-      if (on)
-        for (let n = 22; n > 5; n -= 6) {
-          x.fillStyle = 'rgba(255,214,150,.06)'
-          x.beginPath()
-          x.arc(l + 7, f - 32, n, 0, 7)
-          x.fill()
-        }
+      if (on) glow(x, l + 7, f - 32, 'rgba(255,214,150,.06)', 22, 6)
       box(x, '#2b1c18', l + 1, f - 20, 13, 20)
       box(x, '#b08a4a', l + 6, f - 13, 3, 1)
       box(x, '#b08a4a', l + 7, f - 28, 1, 8)
@@ -280,13 +314,7 @@ const rooms = {
       const { left: l, floor: f, top } = r
       const on = !(a > 0 && a < 0.5 && Math.floor(a * 10) % 2)
       const tall = Math.min(74, f - top - 12)
-      if (on)
-        for (let n = 30; n > 5; n -= 6) {
-          x.fillStyle = 'rgba(255,214,150,.06)'
-          x.beginPath()
-          x.arc(l + 10, f - tall + 4, n, 0, 7)
-          x.fill()
-        }
+      if (on) glow(x, l + 10, f - tall + 4, 'rgba(255,214,150,.06)', 30, 6)
       box(x, '#12181a', l + 9, f - tall, 3, tall)
       box(x, '#12181a', l + 6, f - 3, 9, 3)
       box(x, on ? '#ffe0a6' : '#5f5a50', l + 7, f - tall, 7, 8)
@@ -485,14 +513,11 @@ const rooms = {
       box(x, '#3a2023', 0, f - 20, w, 20)
       box(x, '#5f383c', 0, f - 21, w, 1)
       box(x, '#6b4247', 0, top, w, 2)
-      for (const at of [-70, 20, 86, 176]) {
-        x.fillStyle = 'rgba(255,226,170,.07)'
-        x.beginPath()
-        x.moveTo(l + at + 12, top)
-        x.lineTo(l + at - 10, f - 20)
-        x.lineTo(l + at + 34, f - 20)
-        x.fill()
-      }
+      for (const at of [-70, 20, 86, 176])
+        for (let y = top; y < f - 20; y++) {
+          const half = Math.round((22 * (y - top)) / (f - 20 - top))
+          box(x, 'rgba(255,226,170,.07)', l + at + 12 - half, y, half * 2, 1)
+        }
       boards(x, r, '#2c201a', '#241a15')
     },
     live(x, r, t, a, hit, sink, jump) {
@@ -509,14 +534,12 @@ const rooms = {
       box(x, '#16181c', l + 25 + look, high + 12, 1, 1)
       box(x, '#16181c', l + 29 + look, high + 12, 1, 1)
       // Modern art, no longer level
-      x.save()
-      x.translate(l + 100, high + 2)
-      if (a > 0) x.rotate(0.2)
-      box(x, '#e8e2d2', -15, 0, 32, 24)
-      box(x, '#b23a46', -11, 4, 10, 16)
-      box(x, '#ffd23e', 1, 4, 12, 7)
-      box(x, '#2a4d85', 1, 13, 12, 7)
-      x.restore()
+      tilted(x, 'modern' + (a > 0), l + 101, high + 2, 32, 24, a > 0 ? 0.2 : 0, (pen) => {
+        box(pen, '#e8e2d2', 0, 0, 32, 24)
+        box(pen, '#b23a46', 4, 4, 10, 16)
+        box(pen, '#ffd23e', 16, 4, 12, 7)
+        box(pen, '#2a4d85', 16, 13, 12, 7)
+      })
       const y = f - 20
       box(x, '#d9d3c6', l + 20, y, 90, 4)
       box(x, '#b9b2a3', l + 24, y + 4, 82, 13)
@@ -555,26 +578,33 @@ const finds = {
   museum: [['You’d break it', 'within a week'], 'Old vase'],
 }
 const nth = (k) => places[((k % places.length) + places.length) % places.length]
+// The lettering is drawn on a grid: 11 pixels to a line and 7 to a letter. Browsers smudge
+// letters this small, so each line is written 8 times as big and one pixel in 8 is kept.
+const LETTER = 7
 const write = (x, text, middle, y, color) => {
-  // The lettering is drawn on a grid of 11, so at this size its pixels are ours.
-  x.font = '11px Departure, monospace'
-  x.fillStyle = color
-  x.fillText(text, Math.round(middle - x.measureText(text).width / 2), Math.round(y))
+  const font = '88px Departure'
+  if (!document.fonts || !document.fonts.check(font)) return
+  const w = text.length * LETTER
+  const c = bake(['text', color, text].join(), w, 15, (pen) => {
+    const [, big] = sheet(w * 8, 15 * 8)
+    big.font = font + ', monospace'
+    big.fillStyle = color
+    big.fillText(text, 0, 11 * 8)
+    pen.drawImage(big.canvas, 0, 0, w, 15)
+  })
+  x.drawImage(c, Math.round(middle - w / 2), Math.round(y) - 11)
 }
 const PHOTO = { w: 32, h: 32 }
 const photos = {}
 function photoOf(name) {
   if (photos[name]) return photos[name]
-  const all = document.createElement('canvas')
-  all.width = all.height = 130
+  const [all, pen] = sheet(130, 130)
   const r = { w: 130, h: 130, top: 0, floor: 112, left: 0 }
-  rooms[name].walls(all.getContext('2d'), r)
-  rooms[name].live(all.getContext('2d'), r, finds[name][2] || 0, -1, 0, 0, 0)
-  const c = (photos[name] = document.createElement('canvas'))
-  c.width = PHOTO.w
-  c.height = PHOTO.h
-  c.getContext('2d').drawImage(all, 98, 82, PHOTO.w, PHOTO.h, 0, 0, PHOTO.w, PHOTO.h)
-  return c
+  rooms[name].walls(pen, r)
+  rooms[name].live(pen, r, finds[name][2] || 0, -1, 0, 0, 0)
+  const [c, x] = sheet(PHOTO.w, PHOTO.h)
+  x.drawImage(all, 98, 82, PHOTO.w, PHOTO.h, 0, 0, PHOTO.w, PHOTO.h)
+  return (photos[name] = c)
 }
 // A photo with a white edge, `zoom` times its size, standing on `bottom`.
 function print(x, name, middle, bottom, zoom, edge = '#f4efe6') {
@@ -720,16 +750,14 @@ function measure(stage) {
   stage.walls = {}
   canvas.width = w
   canvas.height = h
+  stage.pen.imageSmoothingEnabled = false // a new size turns it on again
   canvas.style.width = w * scale + 'px'
   canvas.style.height = h * scale + 'px'
   return true
 }
 function wallsOf({ walls, room, show }, name) {
   if (walls[name]) return walls[name]
-  const c = document.createElement('canvas')
-  c.width = room.w
-  c.height = room.h
-  const x = c.getContext('2d')
+  const [c, x] = sheet(room.w, room.h)
   const { w, top, left } = room
   rooms[name].walls(x, room)
   // Upstairs, in the dark

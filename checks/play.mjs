@@ -65,10 +65,11 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.fill('[name=name]', 'Ann')
   await ann.click('[data-do=host]')
+  await ann.fill('[name=name]', 'Ann')
+  await ann.click('form .slab')
   await ann.waitForSelector('.lobby .qr svg')
-  check(true, 'a host types a name and sees the QR code next')
+  check(true, 'a host taps Host, types a name and sees the QR code next')
   const audio = ann.locator('header [data-do=sound]')
   await audio.click()
   check(await audio.innerText() === 'Unmute', 'host can mute directly from the lobby')
