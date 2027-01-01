@@ -233,6 +233,23 @@ test('live phones: updates, dead sockets, the end', async (t) => {
   await move(a, 'leave')
 })
 
+test('a connection that floods the room is closed, and the others stay', async (t) => {
+  const { move, game, live } = await open(t)
+  const [a, b] = await game(2)
+  const [flood, calm] = [await live(a), await live(b)]
+  for (let i = 0; i < 300; i++) flood.ws.send('ping')
+  await until(() => flood.closed === 4000, 15000)
+  assert.equal(flood.seen.filter((s) => s === 'pong').length, 12)
+  // The seat is untouched: the same phone may connect again.
+  const back = await live(a)
+  for (const phone of [back, calm]) {
+    phone.ws.send('ping')
+    await until(() => phone.seen.includes('pong'))
+    assert.equal(phone.closed, null)
+  }
+  assert.equal((await move(a, 'state')).total, 2)
+})
+
 test('answers reach D1 once, and a game never notices D1 is gone', async (t) => {
   const table = readFileSync(new URL('migrations/0001_answers.sql', import.meta.url), 'utf8')
   const play = async ({ move, game }, settings) => {

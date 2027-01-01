@@ -12,6 +12,9 @@ const insert = `INSERT OR IGNORE INTO answers
 // over it only waits: phones try again by themselves after a 429.
 export const arrivals = 500
 
+// Our own phones send one ping every 45 seconds or more.
+export const pings = 12
+
 // One room, in one place, one thing at a time. Everything needed to carry on is
 // in storage before any phone hears about it, so this object may be restarted,
 // moved or put to sleep at any moment.
@@ -22,6 +25,7 @@ export class Room extends DurableObject {
     this.sent = new WeakMap()
     this.alarmAt = Infinity
     this.arrivals = meter(arrivals)
+    this.pings = meter(pings)
     this.load()
     // The change that was being sent when the object stopped may be missing.
     if (this.room && ctx.getWebSockets().length) this.pushSoon()
@@ -292,7 +296,12 @@ export class Room extends DurableObject {
   }
 
   webSocketMessage(socket, message) {
-    if (message !== 'ping') return this.close(socket, 4000, 'Reconnect')
+    // What was already on its way when the connection closed.
+    if (socket.readyState !== WebSocket.OPEN) return
+    // Each message uses up the day's free allowance, and no rule in front of the
+    // Worker can see them. A new connection is a request, which those rules do see.
+    if (message !== 'ping' || this.pings.full(socket)) return this.close(socket, 4000, 'Reconnect')
+    this.pings.add(socket)
     const { token } = socket.deserializeAttachment()
     const result = this.room && this.apply([{ action: 'state', code: this.room.code, token }])[0]
     if (result?.status !== 200) return this.close(socket, 4004, 'Seat gone')
