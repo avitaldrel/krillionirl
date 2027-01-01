@@ -45,6 +45,10 @@ function forget(code) {
   const { [code]: _, ...seats } = recall().seats || {}
   remember({ seats, ...(saved.code === code && { code: null, token: null }) })
 }
+// A removed player keeps the old key. With a new one they could walk back in.
+function dismiss(code) {
+  if (recall().code === code) remember({ code: null, token: null })
+}
 
 /* ---- Extras. The game works without them, so none may stop it from loading. */
 
@@ -80,6 +84,7 @@ let moving = null
 let polledAt = 0
 let pressedAt = 0
 let failures = 0
+let lostAt = 0 // when the failures began
 let limited = false // the free requests of the day are used up
 let entry = 0 // grows to cancel an older attempt to get in
 let wake = () => {}
@@ -89,7 +94,7 @@ let keepsakes = read('sessionStorage', 'krillionirl-photos', { photos: [] })
 
 const counts = counter()
 
-const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false, lesson: false, boardDue: 0, boardAt: 0 })
+const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false, lesson: false, boardDue: 0, boardAt: 0, nameError: '' })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
@@ -293,6 +298,17 @@ const pause = (ms) =>
     }
   })
 
+// Waiting changes nothing after one of these.
+const refused = ({ status, data }) => status === 403 && /removed you|solo game/.test(data.error)
+const gone = 'That game is over, or the host removed you.'
+// A message that has to be read stays on the page. A toast would be gone.
+function removed(code, message) {
+  if (/removed you from/.test(message)) dismiss(code)
+  else forget(code)
+  home()
+  show('join', { error: message })
+}
+
 const limitText = (seat) =>
   `Today’s free limit is used up. The game opens again around ${limitEnds().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.${seat ? ' Your place is saved.' : ''}`
 
@@ -302,9 +318,15 @@ async function enter(body, { fallback }) {
   counts.start(code)
   show('entering', { code })
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
-  const slow = setTimeout(() => {
-    if (mine === entry && view === 'entering' && !form.slow) show('entering', { code, slow: true })
-  }, 3500)
+  // Slow at first. A server that stays silent is out of reach, so say that instead.
+  let began = Date.now()
+  const report = (error) =>
+    show('entering', { code, slow: true, error, dead: !error && Date.now() - began >= 10000 })
+  const slow = setInterval(() => {
+    if (mine !== entry || view !== 'entering' || form.error) return
+    const waited = Date.now() - began
+    if ((waited >= 3500 && !form.slow) || (waited >= 10000 && !form.dead)) report()
+  }, 500)
   for (let tries = 1; mine === entry; tries++) {
     let reply
     try {
@@ -316,7 +338,7 @@ async function enter(body, { fallback }) {
     const { status, data } = reply
     limited = Boolean(reply.limit)
     if (status === 200 && data.phase) {
-      clearTimeout(slow)
+      clearInterval(slow)
       counts.done(data.code)
       accept(data)
       play('join')
@@ -324,7 +346,7 @@ async function enter(body, { fallback }) {
       return data
     }
     if (status === 404 && code) {
-      clearTimeout(slow)
+      clearInterval(slow)
       counts.trouble('refused', 'code')
       counts.stop()
       forget(code)
@@ -333,7 +355,7 @@ async function enter(body, { fallback }) {
       return
     }
     if (status === 400) {
-      clearTimeout(slow)
+      clearInterval(slow)
       counts.trouble('refused', 'other')
       counts.stop()
       fallback(data.error)
@@ -341,12 +363,22 @@ async function enter(body, { fallback }) {
     }
     // Locked or full can change, so say so and keep the place in line.
     const blocked = status > 400 && status < 500 && status !== 408 && status !== 429
-    if (blocked) counts.trouble('refused', /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : 'other')
+    if (blocked) began = Date.now()
+    if (blocked) counts.trouble('refused', /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : /removed/.test(data.error) ? 'removed' : 'other')
     else counts.trouble('failed', reasonFor(reply))
-    show('entering', { code, slow: true, error: limited ? limitText(code) : blocked && data.error })
+    if (refused(reply)) {
+      clearInterval(slow)
+      counts.stop()
+      if (/removed you from/.test(data.error)) dismiss(code)
+      else forget(code)
+      history.replaceState(null, '', '/')
+      show('join', { error: data.error })
+      return
+    }
+    report(limited ? limitText(code) : blocked && data.error)
     await pause((limited ? 30000 : Math.min(5000, 1000 * tries)) + Math.random() * 500)
   }
-  clearTimeout(slow)
+  clearInterval(slow)
 }
 const enterRoom = (code, name) => {
   remember({ name })
@@ -380,7 +412,7 @@ async function createRoom(type, name) {
   if (promptError) {
     paint()
     $('.own').open = true
-    $('.own textarea').focus()
+    pointAt($('.own textarea'))
     return
   }
   if (!solo) remember({ name })
@@ -479,7 +511,7 @@ function arrive(before) {
     const winners = s.entries.filter((e) => e.winner)
     if (before) play(winners.some((e) => e.mine) ? 'win' : winners.length > 1 ? 'tie' : 'reveal')
     const names = winners.map((e) => e.name).join(' and ')
-    say(!names ? 'Nobody won this round.' : s.solo ? `${winners[0].points} metres` : `${names} won the round with ${winners.map((e) => e.object).join(' and ')}`)
+    say(!names ? 'Nobody won this round.' : s.solo ? `${winners[0].points} metres` : `${names} won the round with ${winners.map((e) => e.object || 'an unnamed object').join(' and ')}`)
   } else if (s.phase === 'end') {
     if (before) play('win')
     say($('main h2').textContent)
@@ -519,7 +551,14 @@ function connectLive() {
 }
 function connection() {
   const lost = view === 'game' && (failures > 1 || limited)
-  $('#link').textContent = !lost ? '' : limited ? limitText(true) : 'Reconnecting. Your place is saved.'
+  lostAt = failures ? lostAt || Date.now() : 0
+  $('#link').textContent = !lost
+    ? ''
+    : limited
+    ? limitText(true)
+    : Date.now() - lostAt < 10000
+    ? 'Reconnecting. Your place is saved.'
+    : 'The game can’t be reached right now. Your place is saved, and this page keeps trying.'
 }
 function connected() {
   failures = 0
@@ -536,13 +575,12 @@ async function refresh() {
   polledAt = Date.now()
   const seat = credentials
   try {
-    const { status, data, limit } = await send({ action: 'state', ...seat }, { timeout: 8000 })
+    const reply = await send({ action: 'state', ...seat }, { timeout: 8000 })
     if (seat !== credentials) return
+    const { status, data, limit } = reply
     limited = limit
-    if (status === 404) {
-      forget(seat.code)
-      return home('That game is over, or the host removed you. Join again or host a new one.')
-    }
+    if (refused(reply)) return removed(seat.code, data.error)
+    if (status === 404) return removed(seat.code, gone)
     if (status === 200) {
       connected()
       receive(data)
@@ -579,13 +617,10 @@ async function move(action, extra = {}) {
         if (data.phase) accept(data)
         return data
       }
-      if (status === 404) {
-        forget(seat.code)
-        home('That game is over, or the host removed you. Join again or host a new one.')
-        return
-      }
+      if (refused(reply)) return void removed(seat.code, data.error)
+      if (status === 404) return void removed(seat.code, gone)
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
-        if (extra.photo) counts.add('photo', status === 409 ? 'late' : 'other')
+        if (extra.photo) counts.add('photo', status === 410 ? 'late' : 'other')
         toast(data.error || 'That didn’t work. Try once more.', true)
         refresh()
         return
@@ -826,6 +861,28 @@ async function loadLink(code) {
 
 /* ---- Taps and forms */
 
+// An error and its field must never hide behind the button bar or the keyboard.
+let faulty
+function pointAt(field) {
+  faulty = field
+  field.focus({ preventScroll: true })
+  reveal()
+}
+function reveal() {
+  if (!faulty || !faulty.isConnected || document.activeElement !== faulty) return
+  const seen = window.visualViewport || { offsetTop: 0, height: innerHeight }
+  const bar = main.querySelector('.dock')
+  const bottom = Math.min(seen.offsetTop + seen.height, bar ? bar.getBoundingClientRect().top : Infinity)
+  const box = faulty.closest('.field').getBoundingClientRect()
+  if (box.top < seen.offsetTop + 8 || box.bottom > bottom - 8) window.scrollBy(0, box.top - seen.offsetTop - 12)
+}
+if (window.visualViewport) {
+  // With the keyboard open, messages pinned to the top could sit out of sight.
+  const follow = () => document.documentElement.style.setProperty('--seen', visualViewport.offsetTop + 'px')
+  visualViewport.addEventListener('scroll', follow)
+  visualViewport.addEventListener('resize', () => (follow(), reveal()))
+}
+
 const actions = {
   help: () => modal(screens.help(state)),
   home: () => home(),
@@ -877,6 +934,10 @@ const actions = {
     ui.boardAt = Date.now()
     play('reveal')
   },
+  more: () =>
+    $('.ranking').scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    }),
   unboard() {
     ui.board = false
     ui.boardDue = 0
@@ -959,15 +1020,21 @@ document.addEventListener('input', ({ target }) => {
   if (target.id === 'object') {
     ui.objectName = target.value
     keepDraft()
+    if (ui.nameError) {
+      ui.nameError = ''
+      paint()
+    }
   }
   if (target.name === 'code') target.value = target.value.replace(/\D/g, '').slice(0, 4)
   if (target.name === 'name' || target.name === 'prompts') form[target.name] = target.value
 })
-function submitFind(b) {
-  const object = ui.objectName.trim()
-  if (!object) {
-    $('#object').focus()
-    return toast('Type what it is, then send.', true)
+function submitFind(b, timeUp) {
+  const object = ui.objectName.trim() || (timeUp && state.mine ? state.mine.object : '')
+  if (!object && !timeUp) {
+    ui.nameError = 'Type what it is, then send.'
+    play('error')
+    paint()
+    return pointAt($('#object'))
   }
   const extra = { object, huntId: state.huntId }
   if (ui.photo) extra.photo = ui.photo
@@ -992,7 +1059,7 @@ main.addEventListener('submit', (event) => {
   const again = (error) => {
     form.error = error
     paint()
-    field.focus()
+    pointAt(field)
   }
   if (type === 'code') {
     if (!/^\d{3,4}$/.test(value)) return again('The code is three or four numbers. It’s on the host’s screen.')
@@ -1032,10 +1099,14 @@ function tick() {
   }
   lastSecond = left
   if (sound.urgency) sound.urgency(left < 30 ? 1 - left / 30 : 0)
-  // Out of time with a finished entry: send it rather than lose it.
-  if (!left && hunting && !ui.autoSent && !moving && (ui.photo || ui.renaming) && ui.objectName.trim()) {
+  // Out of time: send what there is rather than lose it, even without a name.
+  // Only a letter prompt with one or two players can't go without one.
+  if (left || !hunting || ui.autoSent || moving) return
+  const named = Boolean(ui.objectName.trim() || (state.mine && state.mine.object))
+  const letter = state.total < 3 && /^Starts with [A-Z]$/.test(state.prompt)
+  if (ui.photo ? named || !letter : ui.renaming && ui.objectName.trim()) {
     ui.autoSent = true
-    submitFind(main.querySelector('.compose .primary'))
+    submitFind(main.querySelector('.compose .primary'), true)
   }
 }
 function pollDelay() {
