@@ -1,5 +1,6 @@
-// One whole game in real browsers, against any address, including the live site:
-//   node checks/play.mjs https://krillionirl.com [screenshot folder]
+// One whole game in real browsers. Use the test copy: these players and their
+// answers are counted like anybody's. For the live site there is site.mjs.
+//   node checks/play.mjs https://krillionirl-test.avitaldrel.workers.dev [screenshot folder]
 // Four phones join. One is removed, one loses signal while sending, and two are
 // still typing when the clock runs out. Takes about 90 seconds.
 import { mkdirSync } from 'node:fs'

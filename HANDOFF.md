@@ -7,7 +7,9 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 - **Live at https://krillionirl.com** since December 31, 2026, on Cloudflare's free plan. The code is on `main`; `next` is where changes are built.
 - `www.krillionirl.com` (Worker `krillionirl-www`, in `worker/www/`) and https://krillionirl.vercel.app (`vercel.json`) only forward there, keeping `?join=`.
 - **Failures:** https://krillionirl.com/health.
-- **Test copy:** Worker `krillionirl-test` with the database `krillionirl-test`. Run large simulated crowds there, never on the live site.
+- **Alert:** GitHub runs `checks/site.mjs` every hour (`.github/workflows/site.yml`) and emails when the site is down, a game can't be played, or people were turned away because the free limit ran out.
+- **Google:** Search Console, signed in as the project's owner, property `krillionirl.com`, verified by a TXT record in Cloudflare. Keep that record.
+- **Test copy:** https://krillionirl-test.avitaldrel.workers.dev with its own database. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds and `checks/play.mjs` there, never on the live site: their players and answers would be counted as real.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 
 - **On `next`, not live yet:** the new look (The drop), Host and Join, recorded music, and room codes like KF3 (number-only codes of rooms already open keep working). See "The theme" in [the design standard](docs/DESIGN.md). Waiting on Avi: "most niche" or "strangest" in the home line (`pitch` in `public/screens.js`), and his yes to release.
@@ -16,9 +18,9 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 Pushing to `main` releases it. Cloudflare (Workers Builds, connected to this repo only) runs the server tests, then deploys. A failed test stops it. Other branches never go live, so work on `next`.
 
-1. On `next`: `npm test`, `cd worker && npm test`, and `node checks/join.mjs --target worker`.
+1. On `next`: `npm test` (it includes the Worker's tests) and `node checks/join.mjs --target worker`. Then update the test copy and run `checks/site.mjs` and `checks/play.mjs` on it. There, play.mjs says a host on a short phone can't see every button, only because that address is long enough to wrap.
 2. When nobody is playing (`/health` shows rooms opened), merge `next` into `main` and push. A new file in `worker/migrations` has to be applied first, from `worker/`: `npx wrangler d1 migrations apply krillionirl-answers --remote`.
-3. `node checks/play.mjs https://krillionirl.com` plays a whole game in real browsers on the live site.
+3. `node checks/site.mjs` checks the live site: pages, icons, link preview, sitemap, forwards, and two phones playing. It leaves no trace in the numbers.
 
 To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. Then revert the commit on `main`, or the next push brings it back.
 

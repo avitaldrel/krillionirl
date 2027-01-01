@@ -34,7 +34,8 @@ Needs Node.js 24.2 or newer. Run `npm start`, then open http://localhost:3177. P
 
 - `npm test` checks the rules.
 - `node checks/join.mjs` tries to break joining with lost replies, bad networks and real browsers. Add `--target worker` for the Cloudflare code. It floods servers on purpose, so it only accepts this computer.
-- `node checks/play.mjs <address>` plays a whole game with four browsers, and works on the live site.
+- `node checks/site.mjs <address>` checks that the site is up, playable and findable. It checks the live site when given no address, and GitHub runs it every hour.
+- `node checks/play.mjs <address>` plays a whole game with four browsers. Its players are counted as real ones, so use the test copy.
 - `node checks/failures.mjs <address>` forces each kind of failure and shows what the counter says. Never on the live site.
 
 ## Privacy
