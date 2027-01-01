@@ -14,6 +14,10 @@ const maxPlayers = 250
 // Past this size a room is a crowd: each phone gets a few photos and the top
 // of the scoreboard, and only the host moves the game along.
 const crowd = 8
+const sample = 6
+const podium = 4
+// A photo sent in the last second still has to cross the venue's Wi-Fi.
+const grace = 4000
 // A crowd's photos take longer to reach every phone.
 const voteSeconds = (room) => (isCrowd(room) ? 45 : 30)
 const isCrowd = (room) => room.players.length > crowd
@@ -62,6 +66,7 @@ function makeRoom(rooms, data) {
 
 function addPlayer(room, name, key) {
   check(!room.solo || !room.players.length, 'That’s a solo game.', 409)
+  check(!room.locked, 'The host locked this room.', 409)
   check(room.players.length < maxPlayers, 'Room is full.', 409)
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
   if (room.solo && !name) name = 'You'
@@ -128,7 +133,7 @@ function ballot(room, me) {
   const { entries, dealt } = room
   if (!dealt || dealt <= crowd) return entries
   return entries.filter(
-    (e) => e.playerId !== me.id && (e.n - me.seat + dealt) % dealt < crowd
+    (e) => e.playerId !== me.id && (e.n - me.seat + dealt) % dealt < sample
   )
 }
 
@@ -143,7 +148,7 @@ function advance(room, now) {
   const { entries, players } = room
   if (
     room.phase === 'hunt' &&
-    (now >= room.deadline || entries.length === players.length)
+    (now >= room.deadline + grace || entries.length === players.length)
   ) {
     // Two players would only ever vote for each other, so rarity decides.
     if (players.length < 3 || entries.length < 2) {
@@ -162,7 +167,7 @@ function advance(room, now) {
     })
     room.dealt = entries.length
     room.phase = 'vote'
-    room.deadline = Math.min(room.deadline, now) + voteSeconds(room) * 1000
+    room.deadline = Math.min(room.deadline + grace, now) + voteSeconds(room) * 1000
   }
   if (
     room.phase === 'vote' &&
@@ -177,10 +182,28 @@ function advance(room, now) {
   }
 }
 
+function removePlayer(room, player, now) {
+  room.players = room.players.filter((p) => p !== player)
+  room.entries = room.entries.filter((e) => e.playerId !== player.id)
+  if (room.players.length === 1 && room.phase !== 'lobby') {
+    clearRound(room)
+    room.phase = 'end'
+    room.since = now
+  } else if (room.players.length) {
+    for (const p of room.players) {
+      if (!room.entries.some((e) => e.id === p.vote)) p.vote = null
+    }
+    advance(room, now)
+  }
+}
+
 // Anyone can continue a small game, so a missing host never strands it. A crowd
-// waits for its host, or half a minute if the host has gone quiet.
+// waits for its host, or half a minute if the host has gone quiet. Only the host
+// can start a crowd over, because that wipes the final scores.
 const canNext = (room, me, now) =>
-  !isCrowd(room) || me === room.players[0] || now - room.since > 30_000
+  !isCrowd(room) ||
+  me === room.players[0] ||
+  (room.phase === 'results' && now - room.since > 30_000)
 
 function snapshot(room, me, now, have) {
   const { players, phase, round, rounds, seconds, entries } = room
@@ -202,7 +225,7 @@ function snapshot(room, me, now, have) {
         ? entries
         : [...entries]
             .sort((a, b) => b.points - a.points)
-            .filter((e, i) => i < crowd || e.playerId === me.id)
+            .filter((e, i) => i < podium || e.playerId === me.id)
   return {
     code: room.code,
     token: me.token,
@@ -223,6 +246,7 @@ function snapshot(room, me, now, have) {
     place: 1 + players.filter((p) => p.score > me.score).length,
     canNext: reveal && canNext(room, me, now),
     crowd: isCrowd(room),
+    locked: Boolean(room.locked),
     voteSeconds: voteSeconds(room),
     players: listed.map(({ id, name, score, vote }) => ({
       id,
@@ -272,7 +296,7 @@ export function play(rooms, data) {
     me = room.players.find((p) => p.token === token)
     check(me, gone, 404)
     const { players, entries, phase } = room
-    if (['start', 'skip'].includes(action)) {
+    if (['start', 'skip', 'lock', 'remove'].includes(action)) {
       check(me === players[0], 'Only the host can do that.', 403)
     }
     switch (action) {
@@ -369,20 +393,20 @@ export function play(rooms, data) {
           room.round++
         }
         break
+      case 'lock':
+        room.locked = data.locked === true
+        break
+      case 'remove': {
+        // Votes are anonymous, so the host may name a photo instead of a player.
+        const id = entries.find((e) => e.id === target)?.playerId ?? target
+        const player = players.find((p) => p.id === id)
+        check(player !== me, 'You can’t remove yourself.')
+        if (player) removePlayer(room, player, now)
+        break
+      }
       case 'leave':
-        room.players = players.filter((p) => p !== me)
-        room.entries = entries.filter((e) => e.playerId !== me.id)
+        removePlayer(room, me, now)
         if (!room.players.length) rooms.delete(code)
-        else if (room.players.length === 1 && phase !== 'lobby') {
-          clearRound(room)
-          room.phase = 'end'
-          room.since = now
-        } else {
-          for (const p of room.players) {
-            if (!room.entries.some((e) => e.id === p.vote)) p.vote = null
-          }
-          advance(room, now)
-        }
         return { ok: true }
       default:
         check(false, 'Unknown action.')

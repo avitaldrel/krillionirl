@@ -562,6 +562,13 @@ dialog .qr {
   border-bottom: 1px solid var(--rule);
   overflow-wrap: anywhere;
 }
+button.kick {
+  min-height: 0;
+  margin: -10px -12px -10px -4px;
+}
+.player > span {
+  flex: 1;
+}
 .player b {
   flex-shrink: 0;
   font: 600 15px/1.3 var(--mono);

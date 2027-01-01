@@ -125,17 +125,33 @@ export default async function handler(req, res) {
   } catch {}
   if (!data || typeof data !== 'object' || Array.isArray(data))
     return res.status(400).json({ error: 'Expected a game action.' })
+  const began = Date.now()
   const ip = req.headers['x-real-ip'] || ''
   try {
     if (!(await allow(ip, data.action)))
       throw fail('Too many tries from this network. Wait a while.', 429)
     const alone = ['create', 'state'].includes(data.action)
-    return res.status(200).json(await (alone ? move(data) : queue(data)))
+    const result = await (alone ? move(data) : queue(data))
+    // Open pages reload themselves between rounds when this changes.
+    return res
+      .status(200)
+      .json({ ...result, build: process.env.VERCEL_DEPLOYMENT_ID })
   } catch (e) {
     if (!e.status) console.error(e)
-    // Short codes are easy to guess, so wrong guesses use up joins faster.
+    if (!e.status || [409, 429, 503].includes(e.status))
+      console.warn(
+        JSON.stringify({
+          status: e.status || 503,
+          action: String(data.action).slice(0, 20),
+          code: codeOf(data).slice(0, 5),
+          ms: Date.now() - began,
+          message: e.message,
+        })
+      )
+    // Short codes are easy to guess, so wrong guesses use up joins faster, but
+    // not so fast that one prankster locks out a venue. Locking stops guessers.
     if (data.action === 'join' && e.status === 404)
-      await allow(ip, 'join', 15).catch(() => {})
+      await allow(ip, 'join', 2).catch(() => {})
     return res.status(e.status || 503).json({
       error: e.status
         ? e.message

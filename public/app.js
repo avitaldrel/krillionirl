@@ -21,6 +21,12 @@ const panel = (html) => `<section class="panel stack">${html}</section>`
 // Remembers the nickname and last seat, so scanning a code goes straight in.
 const saved = JSON.parse(localStorage.krillionirl || '{}')
 let link = {}
+let build, autoSent
+const forget = () => {
+  delete saved.code
+  delete saved.token
+  localStorage.krillionirl = JSON.stringify(saved)
+}
 let state,
   credentials = JSON.parse(sessionStorage.krillionirl || 'null')
 let photo,
@@ -65,7 +71,11 @@ function home() {
           `<li data-tier="${points}"><span>${name}</span><span class="tier">${tier}</span><b>${points}</b></li>`
       )
       .join('')}</ol></figure></div>
-    <div class="start">${button('create', 'Host a game', 'primary')}${button(
+    <div class="start">${
+      saved.code && Date.now() - saved.at < 3600_000
+        ? button('return', 'Return to game ' + escape(saved.code), 'primary')
+        : ''
+    }${button('create', 'Host a game', 'primary')}${button(
     'join',
     'Join a game'
   )}${button('solo', 'Play solo →', 'plain solo')}</div></section>`
@@ -151,11 +161,16 @@ function invite(s) {
     <div class="qr" role="img" aria-label="QR code to join game ${s.code}">${
     link.code === s.code ? link.svg : ''
   }</div>
+    ${s.locked ? '<p class="hint">Locked. Nobody new can join.</p>' : ''}
     <div class="invite">${canShare ? button('share', 'Invite friends') : ''}${button(
     'copy',
     'Copy invite link',
     'plain solo'
-  )}</div></div>`
+  )}${
+    s.me === s.host
+      ? button('lock', s.locked ? 'Unlock room' : 'Lock room', 'plain solo')
+      : ''
+  }</div></div>`
 }
 async function loadLink(code) {
   if (link.code === code) return
@@ -196,7 +211,16 @@ function scoreboard(s) {
               ? 'Host'
               : 'Ready'
             : p.score
-        }</b></div>`
+        }</b>${
+          s.me === s.host && p.id !== s.me
+            ? button(
+                'kick',
+                '✕',
+                'plain kick',
+                `data-target="${p.id}" aria-label="Remove ${escape(p.name)}"`
+              )
+            : ''
+        }</div>`
     )
     .join('')}${
     s.total > s.players.length
@@ -424,7 +448,8 @@ async function request(action, extra = {}) {
         ...extra,
         have: state?.entries.map((e) => e.id),
       }),
-      signal: AbortSignal.timeout(12000),
+      // Photos can be slow on shared Wi-Fi. Giving up early would restart them.
+      signal: AbortSignal.timeout(poll && state?.phase === 'lobby' ? 12000 : 30000),
     })
     const s = await response.json()
     failures = 0
@@ -436,12 +461,15 @@ async function request(action, extra = {}) {
       if (
         credentials &&
         response.status === 404
-      )
+      ) {
+        forget()
         home()
+      }
       toast(s.error)
       return
     }
     if (action === 'leave') {
+      forget()
       home()
       return
     }
@@ -450,7 +478,7 @@ async function request(action, extra = {}) {
     if (!s.solo) {
       const { name } = s.players.find((p) => p.id === s.me)
       localStorage.krillionirl = JSON.stringify(
-        Object.assign(saved, credentials, { name })
+        Object.assign(saved, credentials, { name, at: Date.now() })
       )
       loadLink(s.code)
     }
@@ -492,6 +520,10 @@ async function request(action, extra = {}) {
       if (moved) announce(s)
     }
     state = s
+    build ??= s.build
+    // Pick up a new version between rounds. The seat survives a reload.
+    if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && !dialog.open)
+      return location.reload()
     tick()
     return s
   } catch (err) {
@@ -536,6 +568,9 @@ document.addEventListener('click', async (event) => {
       <small>Play on the honor system. Photograph objects only, and only where it’s allowed. Everyone in the room can see your photo.</small>`)
     case 'home':
       return home()
+    case 'return':
+      credentials = { code: saved.code, token: saved.token }
+      return request('state')
     case 'solo':
     case 'create':
     case 'join':
@@ -566,7 +601,33 @@ document.addEventListener('click', async (event) => {
       return request('leave')
     case 'zoom': {
       const entry = state.entries.find((e) => e.id === target)
-      return modal(`<img class="full" alt="Full photo" src="${entry.photo}">`)
+      return modal(
+        `<img class="full" alt="Full photo" src="${entry.photo}">${
+          state.me === state.host && !entry.mine
+            ? button('kick', 'Remove photo and player', '', `data-target="${target}"`)
+            : ''
+        }`
+      )
+    }
+    case 'kick': {
+      const name = state.players.find((p) => p.id === target)?.name
+      if (dialog.open) dialog.close()
+      return modal(
+        `<h3>Remove ${
+          name ? escape(name) : 'this player'
+        }?</h3><p>They leave the game and their photo disappears. Lock the room to stop them coming back.</p><div class="row">${button(
+          'stay',
+          'Keep'
+        )}${button('remove', 'Remove', 'primary', `data-target="${target}"`)}</div>`
+      )
+    }
+    case 'remove':
+      dialog.close()
+      return request(action, { target })
+    case 'lock': {
+      const s = await request(action, { locked: !state.locked })
+      if (s && dialog.open) $('#content').innerHTML = invite(s)
+      return
     }
     case 'invite':
       return modal(invite(state))
@@ -640,14 +701,14 @@ $('#file').addEventListener('change', async (event) => {
     const bitmap = await createImageBitmap(file)
     const canvas = document.createElement('canvas')
     // Hundreds of phones share the venue's Wi-Fi, so crowds get smaller photos.
-    const ratio = Math.min(1, (state?.crowd ? 600 : 800) / Math.max(bitmap.width, bitmap.height))
+    const ratio = Math.min(1, (state?.crowd ? 560 : 800) / Math.max(bitmap.width, bitmap.height))
     canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
     canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close()
     if (state?.phase !== 'hunt' || state.huntId !== hunt)
       return toast('That prompt is over, so the photo wasn’t used.')
-    photo = canvas.toDataURL('image/jpeg', 0.78)
+    photo = canvas.toDataURL('image/jpeg', state.crowd ? 0.65 : 0.78)
     if (photo.length > 470000) photo = canvas.toDataURL('image/jpeg', 0.52)
     render(state)
   } catch {
@@ -673,6 +734,19 @@ function tick() {
   if (left === 10 && clock.textContent === '11s') say('10 seconds left')
   clock.textContent = left + 's'
   $('progress').value = left
+  // Out of time with a finished entry: send it rather than lose it.
+  const ready = $('[data-do=submit]')
+  if (
+    !left &&
+    state?.phase === 'hunt' &&
+    photo &&
+    ready &&
+    objectName.trim() &&
+    autoSent !== state.huntId
+  ) {
+    autoSent = state.huntId
+    ready.click()
+  }
 }
 function pollDelay() {
   if (!state) return 1200

@@ -176,7 +176,7 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(a, 'start')
   await move(a, 'submit', { photo })
   await move(b, 'submit', { photo })
-  elapse(61)
+  elapse(65)
   await move(c, 'submit', { photo }, 409)
   const vote = await move(c, 'state')
   assert.equal(vote.phase, 'vote')
@@ -190,7 +190,7 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(a, 'state', {}, 404)
   assert.equal((await move(b, 'state')).host, b.me)
   await move(b, 'next')
-  elapse(60)
+  elapse(64)
   const empty = await move(c, 'state')
   assert.equal(empty.phase, 'results')
   assert.deepEqual(empty.entries, [])
@@ -231,13 +231,13 @@ test('a crowd votes on fair samples and follows its host', async (t) => {
   await move(host, 'start')
   const finders = players.slice(0, 41)
   for (const p of finders) await move(p, 'submit', { photo })
-  elapse(61)
+  elapse(65)
   const seen = {}
   for (const p of players) {
     const view = await move(p, 'state')
     assert.equal(view.total, 60)
     assert.ok(view.players.length <= 10)
-    assert.ok(view.entries.length >= 7 && view.entries.length <= 8)
+    assert.ok(view.entries.length >= 5 && view.entries.length <= 6)
     assert.ok(view.entries.every((e) => !e.mine && e.photo))
     for (const e of view.entries) seen[e.id] = (seen[e.id] || 0) + 1
     await move(p, 'vote', { target: view.entries[0].id })
@@ -252,4 +252,31 @@ test('a crowd votes on fair samples and follows its host', async (t) => {
   elapse(31)
   assert.equal((await move(guest, 'state')).canNext, true)
   assert.equal((await move(host, 'next', { from })).phase, 'end')
+})
+
+test('the host can lock the room and remove a player by photo', async (t) => {
+  const {
+    players: [a, b, c],
+    move,
+    elapse,
+  } = await game(t, 3)
+  await move(b, 'lock', { locked: true }, 403)
+  await move(a, 'lock', { locked: true })
+  await move({ code: a.code }, 'join', { name: 'Stranger' }, 409)
+  // Someone already in the room can still come back.
+  const back = await move({ code: a.code }, 'join', { name: 'x', key: c.token })
+  assert.equal(back.me, c.me)
+  await move(a, 'start')
+  await move(a, 'submit', { photo })
+  await move(b, 'submit', { photo, object: 'bad thing' })
+  elapse(62)
+  // Inside the grace period, so a slow upload still counts.
+  const vote = await move(c, 'submit', { photo })
+  assert.equal(vote.phase, 'vote')
+  const target = vote.entries.find((e) => e.object === 'bad thing').id
+  await move(c, 'remove', { target }, 403)
+  const after = await move(a, 'remove', { target })
+  assert.equal(after.total, 2)
+  assert.ok(after.entries.every((e) => e.id !== target))
+  await move(b, 'state', {}, 404)
 })

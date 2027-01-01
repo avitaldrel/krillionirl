@@ -9,7 +9,10 @@ const images = new Map()
 
 let client
 const query = (text, params = []) =>
-  (client ??= neon(process.env.DATABASE_URL)).query(text, params)
+  (client ??= neon(process.env.DATABASE_URL)).query(text, params, {
+    // One stuck call must not hold up everyone waiting behind it.
+    fetchOptions: { signal: AbortSignal.timeout(8000) },
+  })
 
 // Run once per database with `npm run setup-db`.
 export async function setup() {
