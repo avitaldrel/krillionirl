@@ -4,7 +4,6 @@ import { device } from './crash.js'
 //
 // track(name, details)   counts something. Only what is listed in `events` gets out
 // allow(on)              follows the switch in the menu
-// blocked                true when the browser asks not to be tracked
 //
 // It never sends names, object names, custom prompts, room codes, seat keys, photos
 // or addresses. Every value has to match its entry below, so a mistake elsewhere in
@@ -127,10 +126,7 @@ function clean(name, details) {
 /* ---- Sending */
 
 const nav = globalThis.navigator || {}
-export const blocked =
-  nav.globalPrivacyControl === true || [nav.doNotTrack, globalThis.doNotTrack].some((v) => v === '1' || v === 'yes')
-
-const able = Boolean(KEY) && !blocked && globalThis.location?.hostname === SITE
+const able = Boolean(KEY) && globalThis.location?.hostname === SITE
 let on = false
 let phone = 'other-other'
 let id = ''
