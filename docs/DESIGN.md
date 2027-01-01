@@ -19,13 +19,15 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 ## Decisions
 
 - **One way to win: most niche.** Funny, weird and mix are gone, with every tag and explanation they needed.
-- **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind one "Options" in the lobby, for the host only.
+- **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind "Options" in the menu, for the host only.
 - **Your picture is a selfie.** It comes right after your name: "Take a selfie to be you". Or "Use an emoji", from a few odd ones, never a row of smileys. Nobody waits for it: the seat is taken first, and doing nothing gives you one of those emoji. The cartoon creatures are gone.
-- **No solo.** Two players or more. To try a game alone, `/?test` fills the room with pretend players.
+- **No solo.** Two players or more. To try a game alone, host on test.krillionirl.com, which fills the room with pretend players. `/?test` does the same elsewhere.
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
-- **Results and standings are one screen**, and the host moves on.
+- **Results and standings are one screen**, and the next round starts by itself after seven seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
+- **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
+- **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made
@@ -95,10 +97,13 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 **Avi picked The drop, and it is built.** IRL crashes through the ceiling, and where it lands is where you could be playing:
 
 - **The line:** "Photograph the strangest thing in this house." Only the place changes, because two changing words were hard to read. Avi compared "most niche" and "strangest" side by side and chose "strangest" for this line. The rest of the game still says most niche, because that is what wins.
-- **Nine places,** seven seconds each: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
-- **Host and Join** are equal on purpose, the one exception to one main action per screen. Join asks for the room code, then a name.
+- **Nine places,** seven seconds each, except the first (4.75) and second (6), because people leave before a slow second drop: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
+- **Host and Join** are equal on purpose, the one exception to one main action per screen. Both need a name, so the home screen asks for it first. Host then opens the room at once, and Join asks for the code. One "Play" button was considered: a guest who forgot the code would open an empty room without noticing.
+- **The host's screen** does three things: get people in, show who is here, start. Getting in is a small QR code (a tap fills the screen with it), a big room code, Share invite and Copy link. Options moved to the menu. Avi's own sketch, January 1, 2027.
+- **Below the first screen** four loops show one round: the prompt, the photo, the votes, the winner. The thing photographed on the second one wins on the last, and each loop moves to the next place. To add a place, add its odd thing to `finds` in `public/scene.js` too.
+- **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
-- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
+- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes, bright red only for a clock that is almost out.
 - **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
 - With reduced motion on, the letters have already landed and nothing moves.

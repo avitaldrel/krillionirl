@@ -263,10 +263,6 @@ test('a crowd votes on fair samples and follows its host', async (t) => {
   const stay = await move(guest, 'next', { from })
   assert.equal(stay.phase, 'results')
   assert.equal(stay.canNext, false)
-  elapse(59)
-  assert.equal((await move(guest, 'state')).canNext, false)
-  elapse(1)
-  assert.equal((await move(guest, 'state')).canNext, true)
   assert.equal((await move(host, 'next', { from })).phase, 'end')
   elapse(61)
   await move(host, 'state')
@@ -552,13 +548,13 @@ test('when the only voter leaves a tie, three rivals vote and two share the win'
       })
 })
 
-test('pairs always use rarity and can continue after a minute on each screen', async (t) => {
+test('pairs always use rarity, and a guest can play again after a minute', async (t) => {
   const { players: [a, b], move, elapse } = await game(t, 2, { judge: 'weird' })
   await move(a, 'start')
   await move(a, 'submit', { photo })
   await move(b, 'submit', { photo })
-  elapse(60)
-  const sudden = await move(b, 'next')
+  elapse(13)
+  const sudden = await move(b, 'state')
   assert.equal(sudden.tiebreak, true)
   await move(a, 'submit', { photo })
   await move(b, 'submit', { object: 'abacus', photo })
@@ -625,6 +621,51 @@ test('the host’s own prompts come first, never twice, and are never recorded',
   assert.equal(answers.length, 2)
   for (const bad of ['text', [7], ['no'], ['x'.repeat(61)], Array.from({ length: 31 }, (_, i) => 'prompt ' + i)])
     await move(null, 'create', { prompts: bad }, 400)
+})
+
+test('rounds follow each other by themselves, and the host can go sooner', async (t) => {
+  const { players, move, elapse } = await game(t, 3, { rounds: 3 })
+  const [a, b, c] = players
+  const play = async () => {
+    for (const p of players) await move(p, 'submit', { photo, object: 'mug' })
+    const mine = (await move(b, 'state')).entries.find((e) => e.mine).id
+    await move(a, 'vote', { target: mine })
+    await move(c, 'vote', { target: mine })
+    return move(b, 'vote', { target: (await move(a, 'state')).entries.find((e) => e.mine).id })
+  }
+  await move(a, 'start')
+  const first = await play()
+  assert.equal(first.phase, 'results')
+  // The winner's photo and name, and then seven seconds of scores.
+  assert.equal(first.remaining, 13)
+  assert.equal((await move(b, 'next', { from: 'results1' })).phase, 'results')
+  elapse(12)
+  assert.equal((await move(b, 'state')).phase, 'results')
+  elapse(1)
+  const second = await move(b, 'state')
+  assert.deepEqual([second.phase, second.round], ['hunt', 2])
+  // The host's tap crosses the clock: it must not skip a round.
+  assert.equal((await move(a, 'next', { from: 'results1' })).round, 2)
+  await play()
+  assert.equal((await move(a, 'next', { from: 'results2' })).round, 3)
+  await play()
+  elapse(13)
+  assert.deepEqual((await move(b, 'state')).champions, [b.me])
+})
+
+test('no round starts in an empty room, and whoever comes back gets the whole wait', async (t) => {
+  const { players: [a, b], move, elapse } = await game(t, 2, { rounds: 3 })
+  await move(a, 'start')
+  await move(a, 'submit', { photo })
+  await move(b, 'submit', { photo, object: 'abacus' })
+  await move(a, 'away')
+  await move(b, 'away')
+  // Nobody asks for anything while the phones are in pockets, so the clock has run out.
+  elapse(600)
+  const back = await move(a, 'state')
+  assert.deepEqual([back.phase, back.round, back.remaining], ['results', 1, 7])
+  elapse(7)
+  assert.equal((await move(a, 'state')).round, 2)
 })
 
 test('a round waits for its clock when every phone is locked', async (t) => {

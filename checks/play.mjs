@@ -65,9 +65,8 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.click('[data-do=host]')
   await ann.fill('[name=name]', 'Ann')
-  await ann.click('form .slab')
+  await ann.click('[data-do=host]')
   await ann.waitForSelector('.lobby .qr svg')
   check(true, 'a host types a name and sees the QR code next')
   const audio = ann.locator('header [data-do=sound]')
@@ -78,9 +77,13 @@ try {
   // An iPhone 13 with Safari's bars showing. The links were once pushed out of sight.
   const tall = ann.viewportSize()
   await ann.setViewportSize({ width: 390, height: 664 })
-  check(await ann.evaluate(() => document.querySelector('[data-do=options]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
+  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
   await ann.setViewportSize(tall)
   const code = (await ann.innerText('.lobby .number')).trim()
+  await ann.click('[data-do=enlarge]')
+  check(await ann.evaluate(() => document.querySelector('.huge .qr svg').getBoundingClientRect().width > innerWidth * 0.8) && (await ann.innerText('.huge .number')).trim() === code, 'a tap makes the QR code as wide as the phone')
+  await ann.click('.huge .qr')
+  await ann.click('.lobby [data-do=menu]')
   await ann.click('[data-do=options]')
   await ann.click('[data-key=rounds][data-value="1"]')
   await ann.click('[data-key=seconds][data-value="60"]')
@@ -156,9 +159,11 @@ try {
   check(/Waffle iron delu/i.test(seen), 'a half-typed edit counts at zero')
   check(/Doorst/i.test(seen), 'a half-typed name that was never sent counts at zero')
   check(!/Stapler/i.test(seen), 'nobody is offered their own photo')
+  check(await ann.locator('.gallery [data-do=vote]').count() === 2, 'every photo has its own Vote button')
+  // A tap this soon was meant for the screen before.
+  await ann.waitForTimeout(700)
   const vote = async (p, object) => {
-    await p.click(`.gallery button:has-text("${object}")`)
-    await p.click('[data-do=vote]')
+    await p.click(`.gallery .find:has-text("${object}") [data-do=vote]`)
   }
   const opened = Promise.all(rest.map(reveal))
   await vote(ann, 'Doorst')
@@ -176,13 +181,13 @@ try {
   check([0, 1, 2].every((step) => sideways[step].photo >= 0.45), 'held sideways, the photo never drops under 45% of the screen')
   check(!results[0].text && !results[0].slab && results[0].photo > 0.98, 'the winning photo fills the screen alone first')
   check(/cat/i.test(results[1].text) && !results[1].slab, 'then the name of the photo with the most votes')
-  check(/Ann/.test(results[2].text) && results[2].photo >= 0.45, 'then the scores, with the photo still 45% of the screen')
+  check(/Ann/.test(results[2].text) && /Leaderboard/.test(results[2].text), 'then the leaderboard')
 
-  await ben.waitForTimeout(8000)
-  check(await ben.locator('body[data-scene=results]').count(), 'nothing moves on from the results by itself')
+  const waits = await ben.innerText('.next')
+  check(/winner in\s+\d/i.test(waits) && /Ann, the host/.test(waits), 'a guest reads what comes next, when, and who the host is')
   const final = Promise.all(rest.map(reveal))
-  await ann.click('.slab')
-  await ann.waitForSelector('.final')
+  await ann.waitForSelector('.final', { timeout: 15000 })
+  check(true, 'the next screen comes by itself')
   const [, , last] = await final
   await shot(cat, '7-champion')
   check(/most niche person/i.test(last[-1].text) && !/cat/i.test(last[-1].text) && !/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
