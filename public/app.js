@@ -1,4 +1,4 @@
-import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
+import { beacon, counter, limitEnds, linkedRoom, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
 import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
@@ -17,7 +17,7 @@ const testing = query.has('test') || location.hostname === 'test.krillionirl.com
 // A test is never counted: not a room with pretend players, not anybody who joins
 // one, and not a browser run by a program.
 const uncounted = () => testing || robot || Boolean(state && state.test)
-const invited = (query.get('join') || '').trim().toUpperCase()
+const invited = linkedRoom(location.search)
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
 
@@ -1530,6 +1530,7 @@ addEventListener('offline', () => {
 /* ---- Begin. A link with a code goes straight in when this phone knows a name. */
 
 track('page_opened', { via: openedBy })
-if (invited && (saved.name || (saved.seats || {})[invited])) enterRoom(invited, saved.name || 'Player', openedBy)
+if (invited && !screens.isCode(invited)) show('join', { error: 'That link has no room code. Type the one on the host’s screen.' })
+else if (invited && (saved.name || (saved.seats || {})[invited])) enterRoom(invited, saved.name || 'Player', openedBy)
 else if (invited) show('name', { code: invited })
 else show('home')

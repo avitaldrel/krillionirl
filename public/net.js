@@ -8,6 +8,11 @@ export function newKey() {
   ).join('')
 }
 
+// The room a link is for. Apps that find links in a message often take the full stop
+// or bracket after it along.
+export const linkedRoom = (search) =>
+  (/[A-Z\d]+/.exec((new URLSearchParams(search).get('join') || '').toUpperCase()) || [''])[0]
+
 export async function send(body, { timeout = 10000 } = {}) {
   const retries = body.key || Number.isSafeInteger(body.order) ? 3 : 0
   // The room's address, so the server can pass the rest on without reading it.
