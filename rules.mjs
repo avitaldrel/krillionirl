@@ -301,6 +301,17 @@ function highest(entries, score) {
   return entries.filter((e) => score(e) === high)
 }
 
+// Votes that leave it level are settled the way two players are: the rarer object.
+// Only objects that are equally rare share a win.
+function settle(winners) {
+  if (winners.length < 2) return winners
+  const [rarest, ...others] = highest(winners, (e) => pointsFor(e.object))
+  if (others.length) return [rarest, ...others]
+  rarest.points++
+  rarest.rarer = true
+  return [rarest]
+}
+
 function countVotes(room, now, answers) {
   const { entries, players } = room
   const votes = new Map()
@@ -312,7 +323,7 @@ function countVotes(room, now, answers) {
     const tied = entries.filter((e) => ids.has(e.playerId))
     const winners = votes.size ? highest(tied.slice(0, sample), count) : tied
     if (winners.length === 1 && votes.size) winners[0].points++
-    return finish(room, now, answers, winners)
+    return finish(room, now, answers, settle(winners))
   }
   for (const e of entries) {
     e.votes = count(e)
@@ -330,7 +341,7 @@ function countVotes(room, now, answers) {
       return
     }
   }
-  finish(room, now, answers, winners)
+  finish(room, now, answers, settle(winners))
 }
 
 // Before the first round nobody waits for anybody, and a host who switches to their
@@ -513,6 +524,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
           votes: e.votes,
           points: e.points,
           winner: e.winner,
+          ...(e.rarer && { rarer: true }),
         }),
       })),
     }

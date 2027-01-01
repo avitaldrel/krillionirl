@@ -115,7 +115,12 @@ h1:focus {
   padding: 40vh 20px 0;
   text-align: center;
 }
-.boot a {
+@media (scripting: none) {
+  .boot { display: none }
+  main { overflow: auto }
+  noscript { padding: 10vh 20px; line-height: 1.5 }
+}
+.boot a, noscript a {
   color: inherit;
 }
 
@@ -511,7 +516,11 @@ header .text {
 .two [aria-busy] {
   font-size: min(32px, 7.4vw);
 }
-.two + .text {
+.count {
+  margin: 10px 0 -6px;
+  text-align: center;
+}
+.count + .text {
   display: block;
   margin: 8px auto -10px;
 }
@@ -591,19 +600,12 @@ input:focus-visible {
   font-size: 44px;
   font-size: min(90cqw, 90cqh);
 }
+/* How many people, up to three digits. */
+.faces [data-k='count'] .big {
+  font-size: min(50cqw, 50cqh);
+}
 .face.away > * {
   opacity: 0.35;
-}
-.face.self {
-  place-content: center start;
-  padding: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.15;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
 }
 .faces {
   display: grid;
@@ -621,13 +623,13 @@ input:focus-visible {
 .hosting .faces li > .face, .hosting .faces .mine {
   aspect-ratio: 1;
 }
+/* A name is up to 20 letters, so it wraps and is never cut off. */
 .faces li > span:last-child {
   display: block;
-  padding: 5px 2px 10px 8px;
-  overflow: hidden;
+  padding: 5px 2px 10px 6px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 /* Lobby */
@@ -643,6 +645,7 @@ h1.number {
   letter-spacing: 0.04em;
 }
 .site {
+  overflow-wrap: anywhere;
   text-transform: uppercase;
 }
 .qr {
@@ -670,7 +673,7 @@ h1.number {
   align-self: start;
   min-height: 136px;
   color: var(--on-go);
-  font-size: 13px;
+  font-size: 16px;
   text-align: center;
 }
 .invite .qr span {
@@ -693,17 +696,59 @@ h1.number {
   grid-column: 1 / -1;
   gap: 10px;
 }
+/* Solid, with an edge in the shade of the big letters, so nobody has to guess what
+   can be tapped. */
+.sends button, .launch button, .solid {
+  color: var(--on-go);
+  background: var(--go);
+  box-shadow: inset 0 -5px #a99c80;
+}
+.sends button:active, .launch button:active, .solid:active {
+  background: var(--hot);
+  box-shadow: inset 0 5px #b98f10;
+}
+.solid {
+  min-width: 96px;
+  min-height: 48px;
+  margin-right: var(--right);
+  padding-bottom: 4px;
+  font-size: 22px;
+  text-align: center;
+}
 .sends button {
   flex: 1;
-  min-height: 60px;
-  border: 3px solid var(--go);
+  min-height: 64px;
+  padding-bottom: 5px;
   font-size: min(20px, 5vw);
   text-align: center;
 }
-/* Until somebody is in, sending the invite is the one thing to do. */
-.alone .sends .main, .sends button:active {
-  color: var(--on-go);
-  background: var(--go);
+/* Start stays on the screen, apart from everything above it. */
+.launch {
+  padding: 12px var(--right) calc(16px + env(safe-area-inset-bottom)) var(--side);
+  background: var(--bg);
+}
+.launch button {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding-bottom: 6px;
+  background: var(--hot);
+  box-shadow: inset 0 -6px #b98f10;
+  font-size: 40px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.launch [aria-disabled='true'] {
+  color: var(--ink);
+  background: #3b4346;
+  box-shadow: inset 0 -6px #2a3032;
+}
+.launch small {
+  display: block;
+  margin-top: 6px;
+  font-size: 17px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* The same code for a whole room. */
@@ -725,10 +770,6 @@ h1.number {
 }
 .huge .long {
   font-size: min(28vw, 24vh);
-}
-.few {
-  padding: 0 var(--side) 4px;
-  font-size: 20px;
 }
 .crowd {
   display: flex;
@@ -1203,7 +1244,7 @@ body[data-scene='hunt'] {
 .nmany b {
   margin: 4px 0 6px;
   padding: 0 6px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.12;
 }
 .whole {
@@ -1411,7 +1452,7 @@ body[data-scene='hunt'] {
 }
 .table small {
   color: var(--quiet);
-  font-size: 13.5px;
+  font-size: 16px;
 }
 .table b {
   font-size: 30px;
@@ -1635,6 +1676,10 @@ body[data-scene='hunt'] {
 .people .text {
   font-size: 18px;
 }
+.people li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .people small {
   color: var(--quiet);
   font-size: 16px;
@@ -1653,6 +1698,7 @@ body[data-scene='hunt'] {
 }
 .pick {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
 }
 .pick button {
@@ -1709,9 +1755,11 @@ textarea {
   .who input { height: 48px; font-size: 20px; }
   .floors h2 { padding-bottom: 28px; font-size: 22px; }
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
-  .invite .qr { min-height: 112px; font-size: 11px; }
-  .sends button { min-height: 50px; }
-  .faces .self { padding: 6px; font-size: 12.5px; }
+  .invite .qr { min-height: 112px; }
+  .sends button { min-height: 52px; }
+  .launch { padding-block: 8px 10px; }
+  .launch button { min-height: 68px; font-size: 32px; }
+  .launch small { margin-top: 3px; font-size: 15px; }
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; font-size: 16px; }
   .rule, .words .rule, .words .note { padding-top: 8px; font-size: 18px; }
@@ -1728,18 +1776,18 @@ textarea {
   .ballot { padding-bottom: 8px; }
   .ballot h1 { height: 40px; }
   .ballot p { font-size: 18px; }
-  .gallery b { margin: 4px 0 6px; font-size: 15px; }
+  .gallery b { margin: 4px 0 6px; font-size: 16px; }
   .pickme { height: 44px; margin: 0 6px 6px; font-size: 22px; }
   .n5, .n6 { grid-auto-rows: minmax(168px, 1fr); overflow: hidden auto; }
   .nmany { grid-auto-rows: minmax(168px, 1fr); }
-  .nmany b { font-size: 12px; }
+  .nmany b { font-size: 16px; }
   .reveal[data-step='2'] .won { height: 22vh; }
   .final[data-step='2'] .won { height: 38vh; }
   .board { padding-block: 8px 6px; }
   .board h2 { font-size: 20px; }
   .next p { font-size: 20px; }
   .next .clock { font-size: 30px; }
-  .next small { display: block; font-size: 12.5px; }
+  .next small { display: block; font-size: 15px; }
   .winner { padding: 5px var(--side) 6px; }
   .winner p { margin-top: 0; font-size: 17px; }
   .winner h1, .final .winner h1 { height: 36px; }
@@ -1747,7 +1795,7 @@ textarea {
   .table li { grid-template-columns: auto 40px minmax(0, 1fr) auto auto; height: 30px; font-size: 16px; }
   .table i, .table em { font-size: 16px; }
   .table .name, .table small { display: inline; }
-  .table small { margin-left: 8px; font-size: 14px; }
+  .table small { margin-left: 8px; font-size: 16px; }
   .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table b { font-size: 22px; }
   .items button { min-height: 52px; font-size: 28px; }
@@ -1858,9 +1906,11 @@ textarea {
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; }
   .crowd .faces { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
-  .faces .self { padding: 6px; font-size: 12.5px; }
+  .launch { padding-block: 6px 8px; }
+  .launch button { min-height: 56px; font-size: 30px; }
+  .launch small { display: inline; font-size: 16px; }
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 8px; }
-  .invite .qr { min-height: 112px; font-size: 11px; }
+  .invite .qr { min-height: 112px; }
   .sends button { min-height: 50px; }
   /* Name and buttons side by side, or there is no height left for the picture. */
   .front .foot { display: flex; flex-wrap: wrap; gap: 6px 12px; }

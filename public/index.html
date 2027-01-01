@@ -24,16 +24,24 @@
     <link rel="preload" href="/departure/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/atkinson/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <!-- This gets the page out when a file below hangs, so it must run before them all.
+         With defer it waits for the stylesheet, and with async Safari waits for the modules. -->
+    <script src="/boot.js"></script>
     <link rel="stylesheet" href="/style.css" />
-    <!-- async: a deferred script would wait for a stylesheet that hangs, and this is what gets the page out of that. -->
-    <script src="/boot.js" async></script>
     <!-- Named here so they load side by side. modulepreload would keep a failed file in Safari. -->
     <script type="module" src="/net.js"></script>
     <script type="module" src="/screens.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body data-scene="home">
-    <main><p class="boot">Loading. If this stays, <a href="">refresh the page</a>.</p><noscript>KRILLIONIRL is a free photo party game for friends in the same room. It needs JavaScript to run. <a href="/how-to-play">How to play</a></noscript></main>
+    <main>
+      <p class="boot">Loading. If this stays, <a href="">refresh the page</a>.</p>
+      <noscript>
+        <h1>KrillionIRL</h1>
+        <p>Play a free multiplayer photo hunt with friends. Find something that fits the prompt, take a photo and vote for the most niche find. Enable JavaScript to host or join.</p>
+        <a href="/how-to-play">How to play</a> · <a href="/krillion-multiplayer">Krillion multiplayer options</a>
+      </noscript>
+    </main>
     <div id="live" role="status" class="unseen"></div>
     <div id="notes"><div id="link" role="status"></div><div id="notice" role="alert"></div></div>
   </body>

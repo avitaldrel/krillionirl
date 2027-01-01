@@ -1,0 +1,29 @@
+@font-face {
+  font-family: Departure;
+  src: url('/departure/DepartureMono-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+body {
+  background: #0a0c0d;
+  color: #f4efe6;
+  max-width: 42rem;
+  margin: auto;
+  padding: 2rem 1.25rem 4rem;
+  font: 1.15rem/1.55 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+nav, h1, h2, .play, pre { font-family: Departure, monospace; font-weight: 400 }
+nav, small, footer { font-size: 1rem; color: #c1bfb6 }
+a { color: inherit; text-underline-offset: 4px }
+a:focus-visible { outline: 3px solid #ffd23e; outline-offset: 4px }
+h1 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.1; margin: 3rem 0 1rem; text-wrap: balance }
+.lead { font-size: 1.28rem }
+section { margin: 2.5rem 0; scroll-margin-top: 1.5rem }
+h2 { color: #ffd23e; font-size: 1.35rem; line-height: 1.3; margin: 0 }
+h2 a { text-decoration: none }
+h2 a:hover, :target h2 a { text-decoration: underline }
+p { margin: .55rem 0 }
+pre { padding: 1rem; background: #202224; white-space: pre-wrap; user-select: all }
+.play { display: block; padding: 1rem; text-align: center; background: #f1e7d3; color: #16130e; text-decoration: none }
+footer { margin-top: 2rem }
+footer a { display: block; padding: .5rem 0 }

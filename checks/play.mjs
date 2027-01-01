@@ -3,11 +3,16 @@
 //   node checks/play.mjs https://krillionirl-test.avitaldrel.workers.dev [screenshot folder]
 // Four phones join. One is removed, one loses signal while sending, and two are
 // still typing when the clock runs out. Takes about 90 seconds.
+import { takeSlot } from './slot.mjs'
+import { localGame } from './local-game.mjs'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 
-const [base = 'http://localhost:3000', shots] = process.argv.slice(2)
+await takeSlot()
+const [requested, shots] = process.argv.slice(2)
+const base = requested ?? await localGame()
+console.log('Checking', base)
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')
 if (shots) mkdirSync(shots, { recursive: true })
@@ -68,7 +73,11 @@ try {
   await ann.fill('[name=name]', 'Ann')
   await ann.click('[data-do=host]')
   await ann.waitForSelector('.lobby .qr svg')
-  check(true, 'a host types a name and sees the QR code next')
+  await ann.waitForSelector('#krl-camera[data-stage=live]')
+  await shot(ann, '0-selfie')
+  await ann.click('#krl-camera [data-cam=close]')
+  check(!(await ann.locator('#krl-camera').count()), 'a host sends a name, gets the selfie, and Skip leads to the QR code')
+  await shot(ann, '0-alone')
   const audio = ann.locator('header [data-do=sound]')
   await audio.click()
   check(await audio.innerText() === 'Unmute', 'host can mute directly from the lobby')
@@ -77,7 +86,7 @@ try {
   // An iPhone 13 with Safari's bars showing. The links were once pushed out of sight.
   const tall = ann.viewportSize()
   await ann.setViewportSize({ width: 390, height: 664 })
-  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
+  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.launch').getBoundingClientRect().top && document.querySelector('[data-do=start]').getBoundingClientRect().bottom <= innerHeight), 'a host alone on a short phone sees every button')
   await ann.setViewportSize(tall)
   const code = (await ann.innerText('.lobby .number')).trim()
   await ann.click('[data-do=enlarge]')

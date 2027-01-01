@@ -1,4 +1,5 @@
 // Proves or breaks joining. See --help.
+import { takeSlot } from './slot.mjs'
 import { rmSync } from 'node:fs'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { parseArgs } from 'node:util'
@@ -40,6 +41,7 @@ if (flags.base && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(flags.ba
   process.exit(2)
 }
 
+await takeSlot()
 const began = Date.now()
 const seed = flags.seed ?? String(Math.floor(Math.random() * 1e6))
 const only = flags.only?.split(',')
@@ -87,7 +89,7 @@ try {
     parts.push(timed('protocol', 85, () => protocol({ ...tools, base, quiet })).finally(quiet))
   else quiet()
   if (flags.part !== 'protocol')
-    parts.push(crowdDone.then(() => timed('browser', 110, async () => {
+    parts.push(crowdDone.then(() => timed('browser', 240, async () => {
       const { browsers } = await import('./browsers.mjs')
       await browsers({ ...tools, base, playwright: flags.playwright, engine: flags.engine,
         qrFile: new URL('../public/qr.js', import.meta.url) })

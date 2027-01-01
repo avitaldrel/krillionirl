@@ -6,6 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "guides": "node guides/build.mjs",
     "start": "node server.mjs",
     "test": "node --test --test-force-exit *.test.mjs worker/*.test.mjs"
   }
