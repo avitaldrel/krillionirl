@@ -1,0 +1,75 @@
+// The selfie opens by itself once a name is sent. It must never keep anybody out.
+//   node checks/selfie.mjs [address]
+// A host and a guest each try a camera that is blocked, missing, busy, silent, not
+// there at all, or whose code never loads. Takes about 20 seconds.
+import { createRequire } from 'node:module'
+import { join as path } from 'node:path'
+
+const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
+const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')
+const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] })
+const problems = []
+
+const refuse = (name) => `navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('No', '${name}') }`
+const cameras = {
+  blocked: refuse('NotAllowedError'),
+  missing: refuse('NotFoundError'),
+  busy: refuse('NotReadableError'),
+  silent: 'navigator.mediaDevices.getUserMedia = () => new Promise(() => {})',
+  'not there': "Object.defineProperty(Navigator.prototype, 'mediaDevices', { get: () => undefined })",
+  'not loaded': '',
+}
+async function phone(camera) {
+  const context = await browser.newContext(devices['Pixel 7'])
+  context.setDefaultTimeout(12000)
+  await context.addInitScript(cameras[camera])
+  if (camera === 'not loaded') await context.route(/camera\.js/, (route) => route.abort())
+  const page = await context.newPage()
+  page.on('pageerror', (e) => problems.push(`${camera}: ${e.message}`))
+  return page
+}
+// In the lobby with nothing on top of it. A camera that never answers needs one tap.
+async function settled(page, camera) {
+  await page.waitForSelector('.lobby')
+  if (camera === 'silent') await page.click('#krl-camera [data-cam=close]')
+  await page.waitForFunction(() => !document.querySelector('#krl-camera'))
+  await page.waitForTimeout(600)
+  if (!(await page.locator('.lobby .mine .emo').isVisible())) throw Error('something covers the lobby')
+}
+await Promise.all(Object.keys(cameras).map(async (camera) => {
+  try {
+    const host = await phone(camera)
+    await host.goto(base)
+    // The name is asked before or after Host.
+    const first = host.locator('.home:not(.ask) [name=name]')
+    await host.waitForSelector('[data-do=host]')
+    if (await first.count()) await first.fill('Host')
+    await host.click('[data-do=host]')
+    if (!(await first.count())) {
+      const later = host.locator('.ask [name=name]')
+      await Promise.race([later.waitFor().catch(() => {}), host.waitForSelector('.lobby')])
+      if (await later.count()) {
+        await later.fill('Host')
+        await host.click('.ask .slab')
+      }
+    }
+    await settled(host, camera)
+    if (await host.locator('[data-do=start]').getAttribute('aria-disabled') !== 'true') throw Error('Start looks ready for a host alone')
+    const code = (await host.innerText('.number')).trim()
+    const guest = await phone(camera)
+    await guest.goto(`${base}/?join=${code}`)
+    await guest.fill('[name=name]', 'Guest')
+    await guest.click('.ask .slab')
+    await settled(guest, camera)
+    await host.click('[data-do=start][aria-disabled=false]')
+    await guest.waitForSelector('[data-do=camera]')
+    console.log(`ok   ${camera}: host and guest get in and start`)
+  } catch (error) {
+    problems.push(`${camera}: ${error.message.split('\n')[0]}`)
+    console.log(`FAIL ${problems.at(-1)}`)
+  }
+}))
+await browser.close()
+console.log(problems.length ? `\n${problems.length} problems` : '\nNobody was kept out.')
+process.exitCode = problems.length ? 1 : 0
