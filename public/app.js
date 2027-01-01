@@ -53,7 +53,7 @@ loadCamera().catch(console.warn)
 
 /* ---- State */
 
-const choices = { location: 'anywhere', rounds: 3, seconds: 90, judge: 'mix' }
+const choices = { rounds: 3, seconds: 90, judge: 'mix' }
 // Everyone starts with a face, so nobody has to choose one before joining.
 if (!saved.avatar) remember({ avatar: 'creature:' + Math.floor(Math.random() * 12) })
 
@@ -137,7 +137,7 @@ function morph(from, to) {
       return
     }
     for (const { name } of [...old.attributes])
-      if (!next.hasAttribute(name) && name !== 'tabindex' && name !== 'style') old.removeAttribute(name)
+      if (!next.hasAttribute(name) && !['tabindex', 'style', 'open'].includes(name)) old.removeAttribute(name)
     for (const { name, value } of next.attributes)
       if (old.getAttribute(name) !== value) old.setAttribute(name, value)
     morph(old, next)
@@ -271,7 +271,7 @@ async function enter(body, { fallback }) {
   show('entering', { code })
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
   const slow = setTimeout(() => {
-    if (mine === entry && view === 'entering') show('entering', { code, slow: true })
+    if (mine === entry && view === 'entering' && !form.slow) show('entering', { code, slow: true })
   }, 3500)
   for (let tries = 1; mine === entry; tries++) {
     let reply
@@ -286,6 +286,7 @@ async function enter(body, { fallback }) {
       clearTimeout(slow)
       accept(data)
       play('join')
+      if (!saved.picked) standOut()
       return data
     }
     if (status === 404 && code) {
@@ -314,16 +315,42 @@ const enterRoom = (code, name) => {
     { fallback: (error) => show('join', { code, error }) }
   )
 }
+// Turns the textarea into prompts, or says exactly which line to fix.
+function readPrompts(text) {
+  const prompts = []
+  const seen = new Set()
+  const lines = text.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim().replace(/\s+/g, ' ')
+    if (!line || seen.has(line.toLowerCase())) continue
+    if (line.length > 60) return { error: `Line ${i + 1} is ${line.length} characters. Shorten it to 60: “${line.slice(0, 30)}…”` }
+    if (line.length < 3) return { error: `Line ${i + 1} is too short: “${line}”. Use at least 3 characters.` }
+    seen.add(line.toLowerCase())
+    prompts.push(line)
+  }
+  if (prompts.length > 30) return { error: `That’s ${prompts.length} prompts. Remove ${prompts.length - 30} to get down to 30.` }
+  return { prompts }
+}
 async function createRoom(type, name) {
   const solo = type === 'solo'
+  const typed = form.prompts || ''
+  const { prompts, error: promptError } = readPrompts(typed)
+  form.error = ''
+  form.promptError = promptError
+  if (promptError) {
+    paint()
+    $('.own').open = true
+    $('.own textarea').focus()
+    return
+  }
   if (!solo) remember({ name })
   // A reload right after a lost reply finds the room that was already made.
   const last = saved.creating
   const key = last && last.type === type && Date.now() - last.at < 120000 ? last.key : newKey()
   remember({ creating: { key, type, at: Date.now() } })
   const s = await enter(
-    { action: 'create', ...choices, name, avatar: saved.avatar, solo, key },
-    { fallback: (error) => show('setup', { type, error }) }
+    { action: 'create', ...choices, ...(prompts.length && { prompts }), name, avatar: saved.avatar, solo, key },
+    { fallback: (error) => show('setup', { type, error, prompts: typed }) }
   )
   if (!s) return
   remember({ creating: null })
@@ -351,7 +378,8 @@ function accept(s) {
     if (!s.solo) loadLink(s.code)
   } else if (Date.now() - (saved.at || 0) > 60000) remember({ at: Date.now() })
   if (moved) {
-    const late = before && before.phase === 'hunt' && ui.photo && !before.mine && s.phase !== 'hunt'
+    // While a photo is still being sent, move() knows better whether it landed.
+    const late = before && before.phase === 'hunt' && ui.photo && !before.mine && s.phase !== 'hunt' && !moving
     ui = fresh()
     if (before && camera) camera.closeCamera()
     if (before && before.phase !== s.phase && dialog.open) closeDialog()
@@ -496,7 +524,11 @@ async function move(action, extra = {}) {
       failures = Math.max(2, failures + 1)
       connection()
       await pause(Math.min(4000, 800 * tries) + Math.random() * 400)
-      if (seat !== credentials || gameKey(state) !== moment) return
+      if (seat !== credentials) return
+      if (gameKey(state) !== moment) {
+        if (extra.photo && !state.crowd && !state.entries.some((e) => e.mine)) toast('Time ran out before your photo was sent.')
+        return
+      }
     }
   } finally {
     if (moving === current) moving = null
@@ -566,9 +598,19 @@ async function takeSelfie() {
     square: true,
     quality: 0.8,
     onShutter: () => play('shutter'),
-    onPhoto: changePicture,
+    onPhoto(photo) {
+      remember({ picked: true })
+      changePicture(photo)
+    },
     onClose() {},
   })
+}
+// Nobody picked these faces, so two players shouldn't be handed the same one.
+function standOut() {
+  const taken = state.players.filter((p) => p.id !== state.me).map((p) => p.avatar)
+  if (state.phase !== 'lobby' || !taken.includes(saved.avatar)) return
+  const free = Array.from({ length: 12 }, (_, n) => 'creature:' + n).filter((c) => !taken.includes(c))
+  if (free.length) changePicture(free[Math.floor(Math.random() * free.length)])
 }
 // Joining again with the same seat updates the picture and nothing else.
 function changePicture(avatar) {
@@ -643,7 +685,10 @@ const actions = {
   },
   room: () => modal(screens.room(state, link, canShare), 'room'),
   picture: () => modal(screens.faces(saved.avatar), 'picture'),
-  avatar: (b) => changePicture(b.dataset.value),
+  avatar(b) {
+    remember({ picked: true })
+    changePicture(b.dataset.value)
+  },
   selfie: takeSelfie,
   camera: takePhoto,
   rename() {
@@ -742,7 +787,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('input', ({ target }) => {
   if (target.id === 'object') ui.objectName = target.value
   if (target.name === 'code') target.value = target.value.replace(/\D/g, '').slice(0, 4)
-  if (target.name === 'name') form.name = target.value
+  if (target.name === 'name' || target.name === 'prompts') form[target.name] = target.value
 })
 function submitFind(b) {
   const object = ui.objectName.trim()

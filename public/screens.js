@@ -6,7 +6,6 @@ export const art = { creature: null }
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 export const escape = (value) => String(value).replace(/[&<>"]/g, (c) => entities[c])
 
-const places = { anywhere: 'Anywhere', home: 'Home', store: 'Store', school: 'School' }
 const judges = { mix: 'Mix', niche: 'Niche', funny: 'Funny', weird: 'Weird' }
 const wins = { niche: 'Most niche', funny: 'Funniest', weird: 'Weirdest' }
 const tiers = { 10: 'Common', 40: 'Uncommon', 70: 'Rare', 100: 'One of a kind' }
@@ -145,15 +144,21 @@ export function entering({ code, slow, error }) {
     ${slow || error ? button('home', code ? 'Use a different code' : 'Cancel', 'plain') : ''}</section>`
 }
 
-export function setup({ type, choices, name, error }) {
+function ownPrompts({ prompts = '', promptError }) {
+  return `<details class="own"><summary>Add your own prompts</summary>
+    <label>One per line<textarea name="prompts" rows="4" placeholder="Smells like a grandparent" aria-describedby="own-hint">${escape(prompts)}</textarea></label>
+    <p class="hint" id="own-hint">Yours come first, then the normal ones.</p>${problem(promptError)}</details>`
+}
+
+export function setup({ type, choices, name, error, ...own }) {
   const solo = type === 'solo'
   return `<form class="panel setup" data-type="${type}" novalidate>
     <div class="title">${back}<h2 class="display">${solo ? 'Solo hunt' : 'Host a game'}</h2></div>
     ${solo ? '' : nickname(name)}
-    ${options(choices, 'location', 'Where are you?', places)}
     ${options(choices, 'rounds', 'Rounds', { 1: '1', 3: '3', 5: '5' })}
     ${options(choices, 'seconds', 'Time to find it', { 60: '60 s', 90: '90 s', 120: '2 min', 180: '3 min' })}
     ${solo ? '' : options(choices, 'judge', 'What wins the vote?', judges)}
+    ${ownPrompts(own)}
     ${problem(error)}
     ${dock(`<button class="primary">${solo ? 'Start hunt' : 'Create room'}</button>`)}
   </form>`
@@ -176,8 +181,8 @@ export function howTo(s) {
     }</i></span></div>
       <p>${
         rarity
-          ? '<b>Rarer sinks deeper</b>A door is 10 m. A waffle iron is 100. Deepest wins.'
-          : '<b>Everyone votes</b>Each vote sinks you 100 m. Deepest wins.'
+          ? '<b>Rarer sinks deeper</b>A door is 10&nbsp;m. A waffle iron is 100. Deepest wins.'
+          : '<b>Everyone votes</b>Each vote sinks you 100&nbsp;m. Deepest wins.'
       }</p></li>
   </ol>`
 }
@@ -222,7 +227,6 @@ export function lobby(s, link, canShare) {
   const host = isHost(s),
     short = !s.solo && s.total < 2
   const settings = [
-    places[s.location],
     plural(s.rounds, 'round'),
     s.seconds + ' s',
     s.solo ? '' : { ...wins, mix: 'Mixed judges' }[s.judgeMode],
@@ -248,10 +252,10 @@ const rivals = (s) => {
   return s.players.filter((p) => p.score === best)
 }
 
-function progress(s, done, count, verb) {
+function progress(s, done, count, verb, total = s.total) {
   const missing = s.players.filter((p) => !p[done] && !p.away)
   const names = missing.map((p) => (p.id === s.me ? 'you' : escape(p.name)))
-  return `<div class="progress"><p><b>${count} of ${s.total}</b> ${verb}${
+  return `<div class="progress"><p><b>${count} of ${total}</b> ${verb}${
     !s.crowd && !s.tiebreak && names.length && names.length < 4 ? `. Waiting for ${list(names)}` : ''
   }</p>${
     s.crowd || s.tiebreak
@@ -275,7 +279,7 @@ export function hunt(s, ui) {
       ? '<span class="judge">Sudden death</span>'
       : `${s.solo ? '' : judgeTag(s)}<span class="round">Round ${s.round} of ${s.rounds}</span>`
   }</div>${clock(s)}</div>`
-  const prompt = fit('h2', small ? 'prompt small' : 'prompt', s.prompt, small ? 8 : 44)
+  const prompt = fit('h2', small ? 'prompt small' : 'prompt', s.prompt, small ? 6 : 44)
   let body
   if (s.canHunt === false) {
     body = `<p class="versus">${list(rivals(s).map((p) => `<b>${escape(p.name)}</b>`))} tied for first. One last find decides it.</p>
@@ -300,7 +304,7 @@ export function hunt(s, ui) {
   return `<section class="panel hunt ${small ? '' : 'hero'} ${s.tiebreak ? 'sudden' : ''}">${top}
     ${s.tiebreak && s.canHunt !== false && !small ? `<p class="versus">You tied for first. Best find takes the game.</p>` : ''}
     ${prompt}${body}
-    ${s.solo ? '' : composing || renaming ? '' : progress(s, 'submitted', s.submits, 'in')}
+    ${s.solo ? '' : composing || renaming ? '' : progress(s, 'submitted', s.submits, 'in', s.tiebreak ? rivals(s).length : s.total)}
     ${isHost(s) && !s.tiebreak && !s.submits && !composing ? button('swap', 'Swap prompt', 'plain swap') : ''}</section>`
 }
 
@@ -343,7 +347,7 @@ export function vote(s, ui) {
         }</div></article>`
       })
       .join('')}</div>
-    ${progress(s, 'voted', s.votes, 'voted')}</section>`
+    ${progress(s, 'voted', s.votes, 'voted', s.tiebreak ? s.total - s.entries.length : s.total)}</section>`
 }
 
 /* Results */
@@ -385,10 +389,9 @@ export function results(s) {
         .join('')}</div>
       <div class="slab"><p>${s.solo ? escape(s.prompt) : winners.length > 1 ? 'Dead heat' : `${what}: ${escape(s.prompt)}`}</p>
         <div class="name">${s.solo ? '' : winners.map(faceOf).join('')}${fit('h2', '', title, 18)}</div>
-        <p class="object">${list(winners.map((e) => escape(e.object)))}</p><p>${score(s, winners[0])}</p></div></div>`
+        <p class="object">${list(winners.map((e) => escape(e.object)))}</p><div class="between"><p>${score(s, winners[0])}</p>${winners.length === 1 ? save(winners[0].src, winners[0].object) : ''}</div></div></div>`
     : `<div class="nobody">${fit('h2', '', title, 30)}<p>${escape(s.prompt)}</p></div>`
   return `<section class="panel results">${top}
-    ${winners.length === 1 ? `<div class="row">${save(winners[0].src, winners[0].object)}</div>` : ''}
     ${
       rest.length
         ? `<h3>${winners.length ? 'Everyone else' : 'The finds'}</h3><div class="gallery many">${rest
@@ -450,7 +453,7 @@ export function end(s, keepsakes) {
   const best = Math.max(0, ...s.players.map((p) => p.score))
   const again = s.canNext ? button('next', 'Play again', 'primary') : waitFor(s, 'play again')
   const top = s.solo
-    ? `<div class="champion"><p>You reached</p><h2 class="display" data-fit="26">${best} m</h2><p>out of ${s.rounds * 100} m</p></div>`
+    ? `<div class="champion"><p>You reached</p><h2 class="display metres" data-fit="26">${best} m</h2><p>out of ${s.rounds * 100} m</p></div>`
     : champions.length
     ? `<div class="champion"><div class="heads">${champions.map((p) => face(p, 'huge')).join('')}</div>
         <p>${champions.length > 1 ? 'Champions, tied at' : 'Champion at'} ${best} m</p>

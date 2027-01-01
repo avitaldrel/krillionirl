@@ -94,7 +94,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 - `create {name, avatar?, prompts?, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
 - `prompts` is an optional list of up to 30 host-written prompts, 3 to 60 characters each, trimmed, blanks and repeats dropped. `location` is gone: ignore it if an old page sends it, and leave it out of snapshots
-- `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked
+- `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked. Sending a new `avatar` with a seated `key` changes the picture
 - Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
@@ -117,6 +117,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `players[].avatar`: `/p/<id>`, `creature:<n>` or null
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
 - `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
+- `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `champions`: player ids, in `end`
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
