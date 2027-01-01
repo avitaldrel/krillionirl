@@ -6,13 +6,13 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 - **Live at https://krillionirl.com** since December 31, 2026, on Cloudflare's free plan. The code is on `main`; `next` is where changes are built.
 - `www.krillionirl.com` (Worker `krillionirl-www`, in `worker/www/`) and https://krillionirl.vercel.app (`vercel.json`) only forward there, keeping `?join=`.
-- **Failures:** https://krillionirl.com/health.
+- **Failures, crashes and phones:** https://krillionirl.com/health.
 - **Alert:** GitHub runs `checks/site.mjs` every hour (`.github/workflows/site.yml`) and emails when the site is down, a game can't be played, or people were turned away because the free limit ran out.
 - **Google:** Search Console, signed in as the project's owner, property `krillionirl.com`, verified by a TXT record in Cloudflare. Keep that record.
-- **Test copy:** https://krillionirl-test.avitaldrel.workers.dev with its own database. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds and `checks/play.mjs` there, never on the live site: their players and answers would be counted as real.
+- **Test copy:** https://krillionirl-test.avitaldrel.workers.dev with its own database. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds there, never on the live site. Browsers run by a program are never counted on the live site, but requests sent straight to `/api` by a script still leave answers.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 
-- **Released January 1, 2027, with Avi's yes:** the new look (The drop), Host and Join, "Photograph the strangest thing in this house", recorded music, room codes like KF3 (number-only codes of rooms already open keep working), the link preview and the how-to-play page. See "The theme" in [the design standard](docs/DESIGN.md).
+- **Approved, and live once `next` is merged into `main`:** crash counts by phone (their tables are already in both databases), the new look (The drop), Host and Join, "Photograph the strangest thing in this house", recorded music, room codes like KF3 (number-only codes of rooms already open keep working), the link preview and the how-to-play page. See "The theme" in [the design standard](docs/DESIGN.md).
 
 ## To release
 
