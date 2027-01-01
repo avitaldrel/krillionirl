@@ -770,6 +770,7 @@ h1.number {
 }
 /* The last ten seconds belong to the clock. */
 .urgent header .clock {
+  margin-left: 8px;
   color: var(--on-go);
   background: var(--alarm);
 }
@@ -1234,7 +1235,7 @@ h1.number {
     animation: blink 1s infinite;
   }
   @keyframes blink {
-    50%, 80% { opacity: 0.35; }
+    50%, 80% { opacity: 0.6; }
   }
   @keyframes land {
     from { transform: translateY(100%); }
