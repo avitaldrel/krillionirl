@@ -1,5 +1,12 @@
-import { beacon, listen, newKey, send } from '/net.js'
+import { beacon, counter, limitEnds, listen, newKey, reasonFor, send } from '/net.js'
 import * as screens from '/screens.js'
+
+// Browsers only open the camera on a secure page, and a seat taken on the other
+// one would be left behind. So nothing may start before the move.
+if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
+  location.replace('https:' + location.href.slice(5))
+  throw Error('Moving to the secure page')
+}
 
 const $ = (s) => document.querySelector(s)
 const main = $('main')
@@ -73,13 +80,16 @@ let moving = null
 let polledAt = 0
 let pressedAt = 0
 let failures = 0
+let limited = false // the free requests of the day are used up
 let entry = 0 // grows to cancel an older attempt to get in
 let wake = () => {}
 let held // a snapshot waiting for a finger to lift
 let ui = {}
 let keepsakes = read('sessionStorage', 'krillionirl-photos', { photos: [] })
 
-const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false })
+const counts = counter()
+
+const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false, lesson: false, boardDue: 0, boardAt: 0 })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
@@ -139,7 +149,7 @@ function morph(from, to) {
       return
     }
     for (const { name } of [...old.attributes])
-      if (!next.hasAttribute(name) && !['tabindex', 'style', 'open'].includes(name)) old.removeAttribute(name)
+      if (!next.hasAttribute(name) && !['tabindex', 'style', 'open', 'data-load'].includes(name)) old.removeAttribute(name)
     for (const { name, value } of next.attributes)
       if (old.getAttribute(name) !== value) old.setAttribute(name, value)
     morph(old, next)
@@ -154,7 +164,7 @@ function gameHtml() {
   if (s.phase === 'hunt') return screens.hunt(s, ui)
   if (s.phase === 'vote') return screens.vote(s, ui)
   if (s.phase === 'end') return screens.end(s, keepsakes.photos)
-  return ui.board ? screens.board(s) : screens.results(s)
+  return ui.board ? screens.board(s) : screens.results(s, ui)
 }
 function screenKey() {
   if (view !== 'game') return view + (form.code || '') + (form.type || '')
@@ -184,9 +194,10 @@ function paint() {
   document.body.dataset.timed = scene === 'hunt' || scene === 'vote'
   paintHeader()
   if (key === painted) {
-    const next = document.createElement('main')
+    // A template is inert. Anywhere else, every repaint would fetch the photos again.
+    const next = document.createElement('template')
     next.innerHTML = html
-    morph(main, next)
+    morph(main, next.content)
   } else {
     const had = main.contains(document.activeElement)
     const first = painted === undefined
@@ -253,11 +264,13 @@ function show(next, values = {}) {
 }
 function home(message) {
   entry++
+  counts.stop()
   wake()
   if (socket) socket.close()
   socket = state = credentials = held = null
   failures = 0
   ui = fresh()
+  dropDraft()
   keepsakes = { photos: [] }
   write('sessionStorage', 'krillionirl-photos', keepsakes)
   history.replaceState(null, '', '/')
@@ -280,9 +293,13 @@ const pause = (ms) =>
     }
   })
 
+const limitText = (seat) =>
+  `Today’s free limit is used up. The game opens again around ${limitEnds().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.${seat ? ' Your place is saved.' : ''}`
+
 async function enter(body, { fallback }) {
   const mine = ++entry
   const { code } = body
+  counts.start(code)
   show('entering', { code })
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
   const slow = setTimeout(() => {
@@ -291,14 +308,16 @@ async function enter(body, { fallback }) {
   for (let tries = 1; mine === entry; tries++) {
     let reply
     try {
-      reply = await send(body, { timeout: 10000 })
-    } catch {
-      reply = { status: 0, data: {} }
+      reply = await send({ ...body, attempt: counts.pass() }, { timeout: 10000 })
+    } catch (error) {
+      reply = { status: 0, data: {}, error }
     }
     if (mine !== entry) break
     const { status, data } = reply
+    limited = Boolean(reply.limit)
     if (status === 200 && data.phase) {
       clearTimeout(slow)
+      counts.done(data.code)
       accept(data)
       play('join')
       if (!saved.picked) standOut()
@@ -306,6 +325,8 @@ async function enter(body, { fallback }) {
     }
     if (status === 404 && code) {
       clearTimeout(slow)
+      counts.trouble('refused', 'code')
+      counts.stop()
       forget(code)
       history.replaceState(null, '', '/')
       show('join', { error: `No game with the code ${code}. Check the host’s screen and type it again.` })
@@ -313,13 +334,17 @@ async function enter(body, { fallback }) {
     }
     if (status === 400) {
       clearTimeout(slow)
+      counts.trouble('refused', 'other')
+      counts.stop()
       fallback(data.error)
       return
     }
     // Locked or full can change, so say so and keep the place in line.
     const blocked = status > 400 && status < 500 && status !== 408 && status !== 429
-    show('entering', { code, slow: true, error: blocked && data.error })
-    await pause(Math.min(5000, 1000 * tries) + Math.random() * 500)
+    if (blocked) counts.trouble('refused', /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : 'other')
+    else counts.trouble('failed', reasonFor(reply))
+    show('entering', { code, slow: true, error: limited ? limitText(code) : blocked && data.error })
+    await pause((limited ? 30000 : Math.min(5000, 1000 * tries)) + Math.random() * 500)
   }
   clearTimeout(slow)
 }
@@ -401,7 +426,10 @@ function accept(s) {
     if (late) toast('Time ran out before your photo was sent.')
     if (before && before.huntId !== s.huntId && s.phase === 'hunt' && s.round === before.round && !s.tiebreak && before.phase === 'hunt')
       toast('New prompt. The clock restarted.')
+    restoreDraft(s)
+    if (screens.hasBoard(s)) ui.boardDue = Date.now() + 6000
   }
+  teach(s)
   const first = view !== 'game'
   view = 'game'
   state = s
@@ -419,6 +447,23 @@ function accept(s) {
   if (build === undefined) build = s.build
   // Pick up a new version between rounds. The seat survives a reload.
   if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && !dialog.open) location.reload()
+}
+// The lobby shows how to play. Whoever never saw one gets a short version once,
+// for the whole of their first hunt.
+function teach(s) {
+  const here = s.code + ':' + s.round
+  if (s.phase === 'hunt') {
+    if (!saved.lesson && s.canHunt !== false && !s.tiebreak) remember({ lesson: here })
+  } else if (saved.lesson ? saved.lesson !== 'done' : s.phase === 'lobby' && !s.solo) remember({ lesson: 'done' })
+  ui.lesson = s.phase === 'hunt' && saved.lesson === here
+}
+// Every phone moves from the winner to the leaderboard by itself, but never from
+// under a finger or an open photo.
+function advance() {
+  if (view !== 'game' || !ui.boardDue || ui.board || Date.now() < ui.boardDue) return
+  if (dialog.open || Date.now() - pressedAt < 1500) return
+  actions.board()
+  say('Leaderboard')
 }
 // Sound, announcements and the full-screen shout when a scene begins.
 function arrive(before) {
@@ -459,21 +504,28 @@ function receive(s) {
   } else accept(s)
 }
 function connectLive() {
-  socket = listen(credentials, {
+  let worked = false
+  const mine = (socket = listen(credentials, {
     onState: receive,
     onStatus: () => {
-      if (socket && socket.open) connected()
+      if (socket && socket.open) worked = connected()
       else polledAt = 0
     },
-  })
+  }))
+  setTimeout(() => {
+    if (socket === mine && !worked && !failures && !document.hidden)
+      counts.once('live', typeof WebSocket === 'function' ? 'blocked' : 'unsupported')
+  }, 45000)
 }
 function connection() {
-  const lost = view === 'game' && failures > 1
-  $('#link').textContent = lost ? 'Reconnecting. Your place is saved.' : ''
+  const lost = view === 'game' && (failures > 1 || limited)
+  $('#link').textContent = !lost ? '' : limited ? limitText(true) : 'Reconnecting. Your place is saved.'
 }
 function connected() {
   failures = 0
+  limited = false
   connection()
+  return true
 }
 
 /* ---- Talking to the room */
@@ -484,8 +536,9 @@ async function refresh() {
   polledAt = Date.now()
   const seat = credentials
   try {
-    const { status, data } = await send({ action: 'state', ...seat }, { timeout: 8000 })
+    const { status, data, limit } = await send({ action: 'state', ...seat }, { timeout: 8000 })
     if (seat !== credentials) return
+    limited = limit
     if (status === 404) {
       forget(seat.code)
       return home('That game is over, or the host removed you. Join again or host a new one.')
@@ -509,13 +562,14 @@ async function move(action, extra = {}) {
   const current = (moving = {})
   order = Math.max(Date.now(), order + 1, ((state && state.order) || 0) + 1)
   const body = { action, ...seat, order, ...extra }
+  let why = ''
   try {
     for (let tries = 1; ; tries++) {
       let reply
       try {
         reply = await send(body, { timeout: extra.photo ? 30000 : 10000 })
-      } catch {
-        reply = { status: 0, data: {} }
+      } catch (error) {
+        reply = { status: 0, data: {}, error }
       }
       if (seat !== credentials) return
       const { status, data } = reply
@@ -531,16 +585,20 @@ async function move(action, extra = {}) {
         return
       }
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        if (extra.photo) counts.add('photo', status === 409 ? 'late' : 'other')
         toast(data.error || 'That didn’t work. Try once more.', true)
         refresh()
         return
       }
       if (action === 'leave') return {}
       failures = Math.max(2, failures + 1)
+      limited = reply.limit
+      why = reasonFor(reply)
       connection()
-      await pause(Math.min(4000, 800 * tries) + Math.random() * 400)
+      await pause((limited ? 30000 : Math.min(4000, 800 * tries)) + Math.random() * 400)
       if (seat !== credentials) return
       if (gameKey(state) !== moment) {
+        if (extra.photo && ['vote', 'results'].includes(state.phase) && !me().submitted) counts.add('photo', why)
         if (extra.photo && !state.crowd && !state.entries.some((e) => e.mine)) toast('Time ran out before your photo was sent.')
         return
       }
@@ -572,16 +630,92 @@ async function leave() {
 
 /* ---- Photos */
 
+// A photo that isn't sent yet outlives a refresh, for its own hunt only. The name
+// has its own slot, so typing never rewrites the photo.
+const DRAFT = 'krillionirl-draft'
+function dropDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT)
+    sessionStorage.removeItem(DRAFT + '-name')
+  } catch {}
+}
+function keepDraft(photo) {
+  if (!ui.photo || !state) return
+  try {
+    if (photo) sessionStorage.setItem(DRAFT, JSON.stringify({ huntId: state.huntId, photo }))
+    sessionStorage.setItem(DRAFT + '-name', JSON.stringify(ui.objectName))
+  } catch {
+    // Full or blocked. An older photo must not come back in its place.
+    if (photo) dropDraft()
+  }
+}
+function restoreDraft(s) {
+  const draft = read('sessionStorage', DRAFT, {})
+  if (s.phase !== 'hunt' || s.canHunt === false || !draft.photo || draft.huntId !== s.huntId) return dropDraft()
+  ui.photo = draft.photo
+  ui.objectName = String(read('sessionStorage', DRAFT + '-name', ''))
+}
+
+// A photo that fails to load tries again by itself, then waits for a tap. The
+// state sits on the frame around it, where a repaint leaves it alone.
+const frameOf = (img) => img.closest('.zoom, .frame')
+function loadAgain(img) {
+  if (img.isConnected) img.setAttribute('src', img.getAttribute('src'))
+}
+function retryPhoto(frame) {
+  const img = frame.querySelector('img')
+  img.failed = 0
+  frame.dataset.load = 'wait'
+  loadAgain(img)
+}
+document.addEventListener(
+  'error',
+  ({ target: img }) => {
+    if (img.nodeName !== 'IMG' || img.src.startsWith('data:')) return
+    const frame = frameOf(img)
+    img.failed = (img.failed || 0) + 1
+    const last = img.failed > 4
+    ;(frame || img).dataset.load = last && frame ? 'lost' : 'wait'
+    if (!last) setTimeout(loadAgain, 600 * 2 ** (img.failed - 1), img)
+  },
+  true
+)
+document.addEventListener(
+  'load',
+  ({ target: img }) => {
+    if (img.nodeName !== 'IMG') return
+    img.failed = 0
+    for (const el of [img, frameOf(img)]) if (el) el.removeAttribute('data-load')
+  },
+  true
+)
+addEventListener('online', () => document.querySelectorAll('[data-load=lost]').forEach(retryPhoto))
+
+
+// The camera screen offers another way to take the photo when it can't open.
+function watchCamera() {
+  const screen = $('#krl-camera')
+  if (!screen) return
+  const look = () => {
+    if (screen.dataset.stage !== 'fallback') return
+    const able = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+    counts.once('camera', !window.isSecureContext ? 'insecure' : able ? 'blocked' : 'unsupported')
+  }
+  look()
+  new MutationObserver(look).observe(screen, { attributes: true, attributeFilter: ['data-stage'] })
+}
 async function takePhoto() {
   const { huntId, prompt, crowd } = state
   try {
     await loadCamera(1)
   } catch {
+    counts.once('camera', 'load')
     return toast('The camera didn’t load. Check your signal and tap again.', true)
   }
   if (!state || state.huntId !== huntId) return
   camera.openCamera({
     title: prompt,
+    note: 'Objects, not people.',
     facing: 'environment',
     // Hundreds of phones share the venue's Wi-Fi, so crowds get smaller photos.
     size: crowd ? 560 : 900,
@@ -594,15 +728,18 @@ async function takePhoto() {
       ui.photo = photo
       ui.renaming = false
       ui.objectName = ui.objectName || (state.mine ? state.mine.object : '')
+      keepDraft(photo)
       paint()
     },
     onClose() {},
   })
+  watchCamera()
 }
 async function takeSelfie() {
   try {
     await loadCamera(1)
   } catch {
+    counts.once('camera', 'load')
     return toast('The camera didn’t load. Pick a creature, or tap again.', true)
   }
   closeDialog()
@@ -619,6 +756,7 @@ async function takeSelfie() {
     },
     onClose() {},
   })
+  watchCamera()
 }
 // Nobody picked these faces, so two players shouldn't be handed the same one.
 function standOut() {
@@ -631,7 +769,14 @@ function standOut() {
 function changePicture(avatar) {
   remember({ avatar })
   if (dialog.open && dialog.dataset.view === 'picture') closeDialog()
-  if (state) move('join', { avatar, name: me().name, key: credentials.token })
+  const seat = credentials
+  const change = () => {
+    if (!state || seat !== credentials || saved.avatar !== avatar) return
+    // One move at a time: let a photo or a vote finish first.
+    if (moving) return setTimeout(change, 300)
+    move('join', { avatar, name: me().name, key: credentials.token })
+  }
+  change()
 }
 async function asData(src) {
   const blob = await (await fetch(src)).blob()
@@ -713,6 +858,7 @@ const actions = {
   },
   keep() {
     ui.photo = null
+    dropDraft()
     ui.renaming = false
     paint()
   },
@@ -727,10 +873,13 @@ const actions = {
   board() {
     ui.board = true
     paint()
+    // Counted from when the board shows, because a slow phone draws late.
+    ui.boardAt = Date.now()
     play('reveal')
   },
   unboard() {
     ui.board = false
+    ui.boardDue = 0
     paint()
   },
   zoom(b) {
@@ -749,7 +898,11 @@ const actions = {
     paint()
   },
   start: (b) => act(b, 'Starting', 'start'),
-  next: (b) => act(b, 'Loading', 'next', { from: state.phase + state.round }),
+  next(b) {
+    // A tap meant for "Leaderboard" must not start the next round.
+    if (Date.now() - ui.boardAt < 700) return
+    return act(b, 'Loading', 'next', { from: state.phase + state.round })
+  },
   async save(b) {
     const { src, name } = b.dataset
     try {
@@ -795,13 +948,18 @@ const actions = {
 }
 document.addEventListener('pointerdown', () => (pressedAt = Date.now()))
 document.addEventListener('click', (event) => {
+  const lost = event.target.closest('[data-load=lost]')
+  if (lost) return retryPhoto(lost)
   const b = event.target.closest('[data-do]')
   if (!b) return
   if (!['vote', 'start', 'skip', 'sound'].includes(b.dataset.do)) play('tap')
   actions[b.dataset.do](b)
 })
 document.addEventListener('input', ({ target }) => {
-  if (target.id === 'object') ui.objectName = target.value
+  if (target.id === 'object') {
+    ui.objectName = target.value
+    keepDraft()
+  }
   if (target.name === 'code') target.value = target.value.replace(/\D/g, '').slice(0, 4)
   if (target.name === 'name' || target.name === 'prompts') form[target.name] = target.value
 })
@@ -816,7 +974,10 @@ function submitFind(b) {
   const sent = ui.photo
   return act(b, 'Sending', 'submit', extra).then((s) => {
     if (!s || !state || state.huntId !== extra.huntId) return
-    if (ui.photo === sent) ui.photo = null
+    if (ui.photo === sent) {
+      ui.photo = null
+      dropDraft()
+    }
     ui.renaming = false
     play('sent')
     paint()
@@ -880,8 +1041,10 @@ function tick() {
 function pollDelay() {
   const timed = state && ['hunt', 'vote'].includes(state.phase)
   const late = Date.now() - endsAt
-  // The socket brings changes. Ask now and then, and when a deadline passes quietly.
-  if (socket && socket.open) return timed && late > 5500 ? 3000 : 50000
+  if (limited) return 30000
+  // The socket brings every change and checks itself. Ask only when a deadline
+  // passes quietly, because requests are limited and messages hardly are.
+  if (socket && socket.open) return timed && late > 5500 ? 3000 : Infinity
   if (!state || failures) return 2500
   if (timed && late >= 0) return 900
   if (state.solo) return 20000
@@ -891,18 +1054,22 @@ function pollDelay() {
 }
 setInterval(() => {
   tick()
+  advance()
   if (credentials && !document.hidden && Date.now() - polledAt > pollDelay()) refresh()
 }, 250)
 const back = () => {
   wake()
+  counts.wake()
   if (!document.hidden) refresh()
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return back()
+  counts.leaving()
   // The phone's own camera hides the page too. That isn't leaving.
   if (credentials && !(camera && camera.isPicking())) beacon({ action: 'away', ...credentials })
 })
 addEventListener('pageshow', back)
+addEventListener('pagehide', counts.leaving)
 addEventListener('online', back)
 addEventListener('offline', () => {
   failures = Math.max(failures, 2)

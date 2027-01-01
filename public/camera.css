@@ -129,8 +129,10 @@
   overflow-wrap: anywhere;
 }
 #krl-camera .cam-note {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   color: var(--cam-muted);
+  font-size: 15px;
+  line-height: 1.2;
 }
 
 /* Messages */

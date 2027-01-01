@@ -357,7 +357,8 @@ function layout(s) {
   const top = s.$('.cam-top')
   const beside = getComputedStyle(s.dialog).getPropertyValue('--cam-beside').trim() === '1'
   const spare = top.offsetHeight + area.clientHeight - area.clientWidth / shape(s)
-  const room = beside ? innerHeight * 0.6 : Math.max(72, innerHeight * 0.12, spare)
+  // The note gets its own line, so it never makes the prompt smaller.
+  const room = beside ? innerHeight * 0.6 : Math.max(s.$('.cam-note').offsetHeight + Math.max(72, innerHeight * 0.12), spare)
   for (let size = beside ? 34 : 44; size >= 16; size -= 2) {
     title.style.fontSize = size + 'px'
     if (title.scrollWidth <= title.clientWidth && s.$('.cam-prompt').offsetHeight <= room - 16) break

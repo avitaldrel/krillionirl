@@ -47,9 +47,13 @@ const byId = (s, id) => s.players.find((p) => p.id === id)
 const hostName = (s) => escape(byId(s, s.host)?.name ?? 'the host')
 const waitFor = (s, what) => `<p class="wait">Waiting for <b>${hostName(s)}</b> to ${what}</p>`
 const byScore = (s) => [...s.players].sort((a, b) => b.score - a.score)
-const judgeTag = (s) =>
-  `<span class="judge">${s.solo || s.total < 3 ? 'Rarest' : wins[s.judge] ?? wins.niche} wins</span>`
-const dock = (html) => (html ? `<div class="dock">${html}</div>` : '')
+const question = (s) => (s.solo || s.total < 3 ? 'Rarest' : wins[s.judge] ?? wins.niche)
+// A tie adds its own tag and never hides what wins.
+const judgeTag = (s, tie = '') =>
+  `${tie ? `<span class="judge tie">${tie}</span>` : ''}<span class="judge">${question(s)} wins</span>`
+const dock = (html, cls = '') => (html ? `<div class="dock ${cls}">${html}</div>` : '')
+// The last round has no leaderboard: the host reveals the champion instead.
+export const hasBoard = (s) => s.phase === 'results' && !s.solo && s.round < s.rounds
 
 /* Before a game */
 
@@ -66,7 +70,7 @@ export function header(s, muted) {
   return `${
     s.solo
       ? '<strong class="room">Solo</strong>'
-      : button('room', `${icons.qr}<b>${s.code}</b>`, 'room', `aria-label="Room ${s.code}. Show the QR code"`)
+      : button('room', `${icons.qr}<b>${s.code}</b>`, 'room', `aria-label="Room ${s.code}. QR code and your picture"`)
   }<nav>${button('help', '?', 'icon', 'aria-label="How to play"')}${sound}${button('leave', 'Leave', 'plain')}</nav>`
 }
 
@@ -171,26 +175,27 @@ const waffle = '<circle cx="10" cy="12" r="8"/><path d="M18 12h5M7 4.800v14.400M
 
 export function howTo(s) {
   const rarity = s && (s.solo || s.total < 3)
+  const fixed = s && wins[s.judgeMode]
   return `<ol class="how">
     <li><div class="shot card"><b class="display">Has a hinge</b></div>
       <p><b>Get a prompt</b></p></li>
     <li><div class="shot finder">${svg(waffle, 58)}</div>
-      <p><b>Photograph a real object that fits</b>A waffle iron. Nobody else will have one.</p></li>
+      <p><b>Photograph a real object that fits, then name it</b>“Waffle iron.” Nobody else will have one.</p></li>
     <li><div class="shot sink"><span>${svg(door, 26)}<i>${rarity ? '10 m' : '0'}</i></span><span>${svg(waffle, 30)}<i>${
       rarity ? '100 m' : '300 m'
     }</i></span></div>
       <p>${
         rarity
           ? '<b>Rarer sinks deeper</b>A door is 10&nbsp;m. A waffle iron is 100. Deepest wins.'
-          : '<b>Everyone votes</b>Each vote sinks you 100&nbsp;m. Deepest wins.'
+          : `<b>Vote for the ${fixed ? fixed.toLowerCase() : 'most niche, funniest or weirdest'}</b>${
+              fixed ? '' : 'It changes each round. '
+            }Each vote sinks you 100&nbsp;m. Deepest wins.`
       }</p></li>
   </ol>`
 }
 
 export const help = (s) => `<h3 class="display">How to play</h3>${howTo(s)}
-  <p>Each round says what wins: the most niche, the funniest or the weirdest.${
-    s ? '' : ' With one or two players, the rarest object wins instead.'
-  }</p>
+  ${s ? '' : '<p>With one or two players, the rarest object wins instead.</p>'}
   <p>Photograph objects, not people, and only where it’s allowed. Everyone in the room sees your photo.</p>`
 
 /* Lobby */
@@ -221,7 +226,7 @@ function crew(s) {
 }
 
 export const room = (s, link, canShare) => `<div class="ticket"><div class="code display">${s.code}</div>${qr(s, link)}
-  ${inviteButtons(s, canShare)}</div>${isHost(s) ? `<h3>${plural(s.total, 'player')}</h3>${crew(s)}` : ''}`
+  ${inviteButtons(s, canShare)}</div>${button('picture', `${face(byId(s, s.me))}Change my picture`, 'selfie')}${isHost(s) ? `<h3>${plural(s.total, 'player')}</h3>${crew(s)}` : ''}`
 
 export function lobby(s, link, canShare) {
   const host = isHost(s),
@@ -254,12 +259,14 @@ const rivals = (s) => {
 }
 
 function progress(s, done, count, verb, total = s.total) {
+  // When only some may act, a row of everyone's faces would mislead.
+  const some = s.crowd || s.tiebreak || total !== s.total
   const missing = s.players.filter((p) => !p[done] && !p.away)
   const names = missing.map((p) => (p.id === s.me ? 'you' : escape(p.name)))
   return `<div class="progress"><p><b>${count} of ${total}</b> ${verb}${
-    !s.crowd && !s.tiebreak && names.length && names.length < 4 ? `. Waiting for ${list(names)}` : ''
+    !some && names.length && names.length < 4 ? `. Waiting for ${list(names)}` : ''
   }</p>${
-    s.crowd || s.tiebreak
+    some
       ? ''
       : `<div class="heads">${s.players
           .map((p) => `<span class="${p[done] ? 'done' : ''} ${p.away ? 'away' : ''}">${face(p)}${p[done] ? icons.check : ''}</span>`)
@@ -270,6 +277,14 @@ function progress(s, done, count, verb, total = s.total) {
 const nameField = (value) =>
   `<label>What is it?<input id="object" maxlength="60" required autocomplete="off" enterkeyhint="send" value="${escape(value)}"></label>`
 
+// For players who never saw a lobby. It sits under the button and blocks nothing.
+const lesson = (s) =>
+  `<p class="lesson"><b>First time?</b> Photograph a real object that fits, then name it. ${
+    s.solo || s.total < 3
+      ? 'The rarer it is, the deeper you sink.'
+      : `Everyone votes, and the ${question(s).toLowerCase()} wins${wins[s.judgeMode] ? '' : ' this round'}.`
+  }</p>`
+
 export function hunt(s, ui) {
   const composing = Boolean(ui.photo),
     renaming = ui.renaming && s.mine,
@@ -277,10 +292,10 @@ export function hunt(s, ui) {
   const small = composing || renaming || sent
   const top = `<div class="status"><div>${
     s.tiebreak
-      ? '<span class="judge">Sudden death</span>'
+      ? judgeTag(s, 'Sudden death')
       : `${s.solo ? '' : judgeTag(s)}<span class="round">Round ${s.round} of ${s.rounds}</span>`
   }</div>${clock(s)}</div>`
-  const prompt = fit('h2', small ? 'prompt small' : 'prompt', s.prompt, small ? 6 : 44)
+  const prompt = fit('h2', small ? 'prompt small' : 'prompt', s.prompt, small ? 6 : ui.lesson ? 24 : s.tiebreak ? 32 : 44)
   let body
   if (s.canHunt === false) {
     body = `<p class="versus">${list(rivals(s).map((p) => `<b>${escape(p.name)}</b>`))} tied for first. One last find decides it.</p>
@@ -300,7 +315,7 @@ export function hunt(s, ui) {
             : ''
         }${s.mine ? button('keep', 'Keep what I sent', 'plain') : ''}</form>`
   } else {
-    body = button('camera', `${icons.camera}<span>Open camera</span>`, 'primary shutter')
+    body = button('camera', `${icons.camera}<span>Open camera</span>`, 'primary shutter') + (ui.lesson ? lesson(s) : '')
   }
   return `<section class="panel hunt ${small ? '' : 'hero'} ${s.tiebreak ? 'sudden' : ''}">${top}
     ${s.tiebreak && s.canHunt !== false && !small ? `<p class="versus">You tied for first. Best find takes the game.</p>` : ''}
@@ -315,17 +330,20 @@ export function vote(s, ui) {
   const me = byId(s, s.me)
   const open = !me.voted && s.canVote !== false
   const entries = [...s.entries].sort((a, b) => Number(a.mine) - Number(b.mine))
+  const tied = s.tied ?? []
+  const final = !s.tiebreak && tied.length > 0
+  const voters = s.voters ?? (s.canVote !== false && tied.includes(s.me) ? s.total : s.total - (s.tiebreak ? tied.length || entries.length : tied.length))
   const note = s.canVote === false
     ? 'You’re in the tie, so the others decide.'
     : me.voted
     ? 'Your vote is in.'
+    : (s.tiebreak || final) && entries.some((e) => e.mine)
+    ? 'Only tied players are left, so you vote too. Not for yourself.'
     : s.tiebreak
     ? 'Vote again. Only the tied photos count.'
     : ''
   return `<section class="panel wide ${s.tiebreak ? 'sudden' : ''}">
-    <div class="status"><div><span class="judge">${s.tiebreak ? 'It’s a tie' : wins[s.judge] + ' wins'}</span>${
-    s.tiebreak ? `<span class="round">${wins[s.judge]} wins</span>` : ''
-  }</div>${clock(s)}</div>
+    <div class="status"><div>${judgeTag(s, s.tiebreak ? 'It’s a tie' : final ? 'Sudden death' : '')}</div>${clock(s)}</div>
     ${fit('h2', 'prompt ballot', s.prompt, 20)}
     <div class="pin" aria-hidden="true"><b class="display ${s.prompt.length > 24 ? 'long' : ''}">${escape(s.prompt)}</b><i class="display clock">${s.remaining}</i></div>
     ${note ? `<p class="versus">${note}</p>` : ''}
@@ -349,7 +367,7 @@ export function vote(s, ui) {
         }</div></article>`
       })
       .join('')}</div>
-    ${progress(s, 'voted', s.votes, 'voted', s.tiebreak ? s.total - ((s.tied && s.tied.length) || s.entries.length) : s.total)}</section>`
+    ${progress(s, 'voted', s.votes, 'voted', voters)}</section>`
 }
 
 /* Results */
@@ -371,11 +389,10 @@ function onward(s) {
     : waitFor(s, s.round < s.rounds ? `start round ${s.round + 1}` : 'reveal the champion')
 }
 
-export function results(s) {
+export function results(s, ui = {}) {
   const winners = s.entries.filter((e) => e.winner)
   const rest = s.entries.filter((e) => !e.winner).sort((a, b) => b.points - a.points)
-  // The last round goes straight to the champion, which is the better reveal.
-  const board = !s.solo && s.round < s.rounds
+  const board = hasBoard(s)
   const title = !s.entries.length
     ? 'Nobody found one'
     : !winners.length
@@ -415,7 +432,7 @@ export function results(s) {
             .join('')}</div>`
         : ''
     }
-    ${dock(board ? button('board', 'Leaderboard', 'primary') : onward(s))}</section>`
+    ${dock(board ? button('board', 'Leaderboard', 'primary') : onward(s), board && ui.boardDue ? 'soon' : '')}</section>`
 }
 
 // Short names for the narrow chart. Two people never share one: when the start of
@@ -536,7 +553,7 @@ export const confirmKick = (name, target) =>
 export function zoomed(s, entry) {
   const me = byId(s, s.me)
   const voting = s.phase === 'vote'
-  return `<img class="full" alt="${escape(entry.object)}" src="${escape(entry.src)}"><h3>${escape(entry.object)}</h3>${
+  return `<div class="frame"><img class="full" alt="${escape(entry.object)}" src="${escape(entry.src)}"></div><h3>${escape(entry.object)}</h3>${
     voting && !entry.mine && !me.voted && s.canVote !== false
       ? button('vote', 'Vote for this', 'pink', `data-target="${entry.id}"`)
       : ''

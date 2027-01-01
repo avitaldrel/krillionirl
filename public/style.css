@@ -366,6 +366,23 @@ input[name='code'] {
 .dock > button {
   width: 100%;
 }
+/* Six seconds to the leaderboard, which then opens by itself */
+.dock.soon::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: soon 6s linear backwards;
+}
+@keyframes soon {
+  from {
+    transform: scaleX(0);
+  }
+}
 .dock .wait {
   padding: 8px 0;
   text-align: center;
@@ -842,6 +859,12 @@ dialog .crew {
   font: 900 18px/1 var(--display);
   font-stretch: 76%;
 }
+/* What wins stays solid pink. A tie is the outline beside it. */
+.judge.tie {
+  color: var(--pink);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--pink);
+}
 #clock {
   color: var(--accent);
   font-size: 62px;
@@ -911,6 +934,14 @@ button.shutter {
   background: var(--accent);
   border-radius: 50%;
 }
+.lesson {
+  color: var(--muted);
+  line-height: 1.35;
+  text-align: center;
+}
+.lesson b {
+  color: var(--ink);
+}
 button.swap {
   align-self: center;
 }
@@ -979,6 +1010,38 @@ button.swap {
 }
 
 /* Photos */
+img[data-load],
+[data-load] > img {
+  opacity: 0;
+}
+.zoom[data-load],
+.frame[data-load] {
+  position: relative;
+  min-height: 120px;
+  background: var(--raised);
+}
+.zoom[data-load]::after,
+.frame[data-load]::after {
+  content: 'Loading photo';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+.zoom[data-load='lost'],
+.frame[data-load='lost'] {
+  cursor: pointer;
+}
+.zoom[data-load='lost']::after,
+.frame[data-load='lost']::after {
+  content: 'Photo didn’t load. Tap to try again.';
+}
 .gallery {
   display: grid;
   gap: 18px;
@@ -2029,6 +2092,10 @@ dialog form {
   }
   button.shutter {
     font-size: 27px;
+  }
+  .how li {
+    grid-template-columns: 92px 1fr;
+    gap: 12px;
   }
   .soundings b {
     width: 100%;
