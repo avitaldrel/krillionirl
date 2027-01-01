@@ -108,9 +108,12 @@ test('the host changes the options, and nobody can send a made-up move', async (
 
 test('the host goes on from the results, and a second tap changes nothing', async (t) => {
   const { move, game } = await open(t)
-  const [a, b] = await game(2, { rounds: 3 })
+  const [a, b, c] = await game(3, { rounds: 3 })
   await move(a, 'start')
-  for (const p of [a, b]) await move(p, 'submit', { object: 'mug', photo: photo(1) })
+  for (const p of [a, b, c]) await move(p, 'submit', { object: 'mug ' + p.me, photo: photo(1) })
+  const { entries } = await move(a, 'state')
+  const of = (p) => entries.find((e) => e.object === 'mug ' + p.me).id
+  for (const [p, target] of [[a, b], [b, a], [c, a]]) await move(p, 'vote', { target: of(target) })
   for (let i = 0; i < 2; i++) {
     const { phase, round } = await move(a, 'next', { from: 'results1' })
     assert.deepEqual([phase, round], ['hunt', 2])
