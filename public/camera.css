@@ -414,7 +414,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   #krl-camera *,
-  #krl-camera ::before {
+  #krl-camera ::before,
+  #krl-camera ::after {
     animation: none !important;
     transition: none !important;
   }

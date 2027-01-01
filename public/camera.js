@@ -284,7 +284,7 @@ function pick(s, useCamera) {
   input.type = 'file'
   input.accept = 'image/*'
   input.hidden = true
-  if (useCamera) input.capture = s.facing
+  if (useCamera) input.setAttribute('capture', s.facing)
   const me = (picking = { left: false, settle })
   let used = false
   // The picker is gone, with or without a photo.

@@ -204,7 +204,10 @@ const scenes = {
     step(k, t, n, out, u) {
       // A sly walking line with a raised eyebrow.
       const line = [146.83, 0, 220, 207.65, 196, 0, 174.61, 0, 146.83, 0, 261.63, 220, 233.08, 0, 220, 0][n % 16]
-      if (line) k.tone({ t, f: line, dur: 0.26, type: 'triangle', gain: 0.4, lp: 1100, out })
+      if (line) {
+        k.tone({ t, f: line, dur: 0.26, type: 'triangle', gain: 0.24, lp: 1100, out })
+        k.tone({ t, f: line * 2, dur: 0.2, type: 'triangle', gain: 0.22, lp: 1600, out })
+      }
       if (n % 8 === 4) k.hiss({ t, f: 1900, q: 1.2, dur: 0.05, gain: 0.13, attack: 0.002, out })
       if (n % 32 === 14) k.ping(t, 698.46, 0.16, { out })
       if (u > 0.5 && n % 2) k.tone({ t, f: 587.33, dur: 0.05, gain: 0.12 * u, type: 'triangle', out })
