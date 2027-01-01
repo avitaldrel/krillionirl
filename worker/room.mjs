@@ -3,7 +3,6 @@ import { act, advance, nextDeadline, photoIds, snapshots } from '../rules.mjs'
 import { fault, hour, log } from './shared.mjs'
 
 const lifetime = 24 * hour
-const actions = new Set(['join', 'state', 'away', 'start', 'skip', 'lock', 'remove', 'submit', 'vote', 'next', 'leave'])
 const insert = `INSERT OR IGNORE INTO answers
   SELECT ?1, key, value->>'prompt', value->>'judge', value->>'object',
     value->>'votes', value->>'players', value->>'time' FROM json_each(?2)`
@@ -56,7 +55,8 @@ export class Room extends DurableObject {
     } catch {}
     const { attempt, ...rest } = Object(data)
     const { action } = rest
-    if (!actions.has(action)) return { status: 400, error: 'Unknown action.' }
+    // Rooms are opened by create.mjs. The rules refuse every other unknown move.
+    if (typeof action !== 'string' || action === 'create') return { status: 400, error: 'Unknown action.' }
     const { status, data: state } = await this.move({ ...rest, code })
     if (status !== 200) return { status, action, error: state.error }
     return { status, action, body: JSON.stringify(state), ...(action === 'join' && attempt && { attempt }) }
