@@ -324,7 +324,8 @@ header .text {
   border-top: 2px solid var(--bg);
 }
 
-/* The front page scrolls: the first screen, and below it how a round goes. */
+/* The front page scrolls: the first screen, and below it how a round goes, one step to a
+   screen. The number of the next step always shows at the bottom. */
 .front {
   position: fixed;
   top: var(--seen, 0px);
@@ -333,6 +334,10 @@ header .text {
   height: var(--h, var(--full));
   overflow: hidden auto;
   background: var(--bg);
+  scroll-snap-type: y proximity;
+}
+.front .home, .floors section {
+  scroll-snap-align: start;
 }
 .front .home {
   position: relative;
@@ -351,32 +356,31 @@ header .text {
   place-items: center;
   color: inherit;
 }
-.keys .how {
-  display: none;
-}
-.keys .front .home {
-  height: var(--h);
-}
-.floors {
+.floors section {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: calc(var(--full) - 50px);
+  min-height: 300px;
+  border-top: 4px solid var(--ink);
 }
 .view {
   position: relative;
-  height: min(100vw, 54vh);
   overflow: hidden;
 }
 .floors h2 {
-  max-width: 20em;
-  margin: 0 auto;
-  padding: 16px var(--side) 40px;
-  font-size: 26px;
-  line-height: 1.15;
-  text-align: center;
+  display: flex;
+  gap: 16px;
+  padding: 12px var(--side) 16px;
+  font-size: min(26px, 6vw);
+  line-height: 30px;
+}
+.floors b {
+  color: var(--quiet);
 }
 .last {
   max-width: 640px;
   margin: 0 auto;
-  padding: 8px var(--side) calc(28px + env(safe-area-inset-bottom));
+  padding: 28px var(--side) calc(28px + env(safe-area-inset-bottom));
   font-size: 18px;
   text-align: center;
 }
@@ -454,40 +458,11 @@ header .text {
   color: var(--hot);
   font-weight: 400;
 }
-.who {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 640px;
-  margin: 14px auto 0;
-  padding-left: 14px;
-  background: var(--bg);
-  border-bottom: 4px solid var(--go);
-}
-.who:focus-within {
-  border-color: var(--hot);
-}
-.who span {
-  flex: none;
-  color: var(--quiet);
-}
-.who input {
-  flex: 1;
-  min-width: 0;
-  height: 56px;
-  font-size: 24px;
-  border: 0;
-}
-.home .foot > .problem {
-  max-width: 640px;
-  margin: 12px auto -6px;
-  padding: 0;
-}
 .two {
   display: flex;
   gap: 12px;
   max-width: 640px;
-  margin: 12px auto 0;
+  margin: 16px auto 0;
 }
 .two button {
   flex: 1;
@@ -508,13 +483,8 @@ header .text {
   border-color: var(--hot);
 }
 /* It keeps the color of the tap while the room opens. */
-.two [aria-busy], .ask .slab[aria-busy] {
-  color: var(--on-go);
+.ask .slab[aria-busy] {
   background: var(--hot);
-  border-color: var(--hot);
-}
-.two [aria-busy] {
-  font-size: min(32px, 7.4vw);
 }
 .count {
   margin: 10px 0 -6px;
@@ -542,6 +512,9 @@ input:focus-visible {
   display: block;
   font-size: 22px;
 }
+.ask label + label {
+  margin-top: 14px;
+}
 .ask .problem {
   padding: 0 0 10px;
 }
@@ -561,7 +534,7 @@ input:focus-visible {
   text-transform: uppercase;
 }
 /* A keyboard leaves room for the question and little else. */
-.keys .home .logo, .keys .front .pitch {
+.keys .home .logo {
   display: none;
 }
 .keys .home > .body {
@@ -1362,19 +1335,31 @@ h1.number {
   @keyframes lift {
     from { opacity: 0; transform: translateY(50px); }
   }
-  /* Into a room: one move, like going down a floor. app.js holds the old screen. */
+  /* To the next screen: one move, like going down a floor. app.js holds the old one. */
   .leaving {
     pointer-events: none;
     animation: up-out 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
   }
-  .arriving > .screen {
+  .arriving > * {
     animation: up-in 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
+  }
+  .down .leaving {
+    animation-name: down-out;
+  }
+  .down .arriving > * {
+    animation-name: down-in;
   }
   @keyframes up-out {
     to { transform: translateY(-100%); }
   }
   @keyframes up-in {
     from { transform: translateY(100%); }
+  }
+  @keyframes down-out {
+    to { transform: translateY(100%); }
+  }
+  @keyframes down-in {
+    from { transform: translateY(-100%); }
   }
   .setup h1 {
     animation: swell 1.7s ease-in both;
@@ -1575,9 +1560,9 @@ textarea {
   .ask input { height: 48px; font-size: 26px; }
   .ask .pitch { margin-bottom: 8px; }
   .tip { font-size: 22px; }
-  .who { margin-top: 10px; }
-  .who input { height: 48px; font-size: 20px; }
-  .floors h2 { padding-bottom: 28px; font-size: 22px; }
+  .ask label + label { margin-top: 10px; }
+  .keys .ask label + label { margin-top: 4px; }
+  .keys .ask input { height: 40px; margin-top: 0; }
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
   .invite .qr { min-height: 112px; }
   .sends button { min-height: 52px; }
@@ -1666,11 +1651,16 @@ textarea {
   .home.ask > .body { grid-row: 2 / 4; }
   .home .logo { padding-top: 10px; font-size: min(14vw, 17vh); }
   .pitch { max-width: none; }
-  .ask .foot > label { max-width: 720px; margin: 0 auto; }
+  .ask .foot > label { max-width: 720px; margin-inline: auto; }
   .tip { display: none; }
   .ballot.three p { display: block; }
   .hosting .body, .players .body { flex-direction: row; }
-  .floors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Side by side, with a gap between steps and the pictures in line. */
+  .front { scroll-snap-type: none; }
+  .floors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; padding-inline: var(--side) var(--right); }
+  .floors section { grid-row: span 2; grid-template-rows: subgrid; height: auto; min-height: 0; margin-bottom: 24px; }
+  .floors h2 { padding-inline: 0; font-size: 26px; }
+  .view { height: 54vh; }
   .invite { align-content: start; width: clamp(340px, 44vw, 680px); }
   .huge .body { flex-direction: row; gap: 4vw; }
   .huge .qr { width: min(50vw, calc(var(--full) - var(--bar))); }
@@ -1727,12 +1717,11 @@ textarea {
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 8px; }
   .invite .qr { min-height: 112px; }
   .sends button { min-height: 50px; }
-  /* Name and buttons side by side, or there is no height left for the picture. */
-  .front .foot { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-  .front .foot > :not(.who, .two) { flex: 1 0 100%; margin: 0; }
   .front .pitch span { display: inline; }
-  .who, .front .two { flex: 1; margin: 0; }
-  .who input { height: 50px; font-size: 20px; }
+  /* Code and name side by side, or there is no height left for the picture. */
+  .ask .foot { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .ask .foot > :not(label) { flex: 1 0 100%; }
+  .ask .foot > label { flex: 1; margin: 0; }
   .view { height: 70vh; }
   .wait { padding: 6px var(--side) 12px; }
   .rule { padding-top: 6px; font-size: 18px; }
@@ -1773,8 +1762,7 @@ textarea {
   .invite { grid-template-columns: 210px minmax(0, 1fr); gap: 24px; }
   .invite .qr { font-size: 18px; }
   .sends button { min-height: 76px; font-size: 26px; }
-  .who input { height: 68px; font-size: 32px; }
-  .floors h2 { font-size: 28px; }
+  .floors h2 { font-size: 28px; line-height: 34px; }
   .last { font-size: 24px; }
   .gallery b { font-size: clamp(18px, 1.8vw, 30px); }
   .nmany b { font-size: 16px; }
@@ -1795,7 +1783,7 @@ textarea {
 @media (min-width: 1200px) and (min-height: 600px) {
   .floors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .view { height: 25vw; }
-  .floors h2 { font-size: 24px; }
+  .floors h2 { font-size: 24px; line-height: 30px; }
 }
 /* A phone on its side has no height to spare for the room. */
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) {

@@ -70,13 +70,14 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.fill('[name=name]', 'Ann')
   await ann.click('[data-do=host]')
+  await ann.fill('[name=name]', 'Ann')
+  await ann.click('form .slab')
   await ann.waitForSelector('.lobby .qr svg')
   await ann.waitForSelector('#krl-camera[data-stage=live]')
   await shot(ann, '0-selfie')
   await ann.click('#krl-camera [data-cam=close]')
-  check(!(await ann.locator('#krl-camera').count()), 'a host sends a name, gets the selfie, and Skip leads to the QR code')
+  check(!(await ann.locator('#krl-camera').count()), 'a host taps Host, types a name, gets the selfie, and Skip leads to the QR code')
   await shot(ann, '0-alone')
   const audio = ann.locator('header [data-do=sound]')
   await audio.click()

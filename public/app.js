@@ -257,13 +257,19 @@ function screenKey() {
 let painted
 let paintedView
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-// Going into a room, the last screen slides up and the room comes up under it, like
-// the next floor of the same house. The old screen only moves: nothing waits for it.
+// From the home screen to the name and into the room, the last screen slides up and the
+// next comes up under it, like a floor of the same house. Back goes down again. The old
+// screen only moves: nothing waits for it, and a keyboard opening doesn't squeeze it.
+const asking = (view) => view === 'join' || view === 'name'
+const moves = (from, to) =>
+  to === 'game' ? from === 'home' || asking(from) : (from === 'home' && asking(to)) || (asking(from) && to === 'home')
 let sliding
-function slide() {
+function slide(down) {
   const old = main.firstElementChild
   const top = old.scrollTop
+  old.style.height = old.offsetHeight + 'px'
   old.classList.add('leaving')
+  document.body.classList.toggle('down', down)
   old.inert = true
   document.body.append(old)
   old.scrollTop = top
@@ -298,9 +304,10 @@ function paint() {
     const first = painted === undefined
     painted = key
     if (sliding) sliding()
-    if (view === 'game' && ['home', 'join', 'name'].includes(paintedView) && !calm.matches && !document.hidden) slide()
+    if (moves(paintedView, view) && !calm.matches && !document.hidden) slide(view === 'home')
     main.innerHTML = html
-    const field = main.querySelector('.ask input, .compose input')
+    // The first one still empty. With a name this phone remembers, nothing is left to type.
+    const field = [...main.querySelectorAll('.ask input, .compose input')].find((input) => !input.value || input.id === 'object')
     const title = main.querySelector('h1')
     if (field && !first) field.focus({ preventScroll: true })
     else if (had && title) {
@@ -532,7 +539,7 @@ async function createRoom(name) {
   remember({ creating: { key, at: Date.now() } })
   const s = await enter(
     { action: 'create', name, avatar: saved.avatar, key, ...((testing || robot) && { test: true }) },
-    { via: 'direct', fallback: (error) => show('home', { name, error }) }
+    { via: 'direct', fallback: (error) => show('name', { name, error }) }
   )
   if (!s) return
   track('room_created')
@@ -1215,32 +1222,15 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', follow)
 }
 
-// Both ways into a game start with the name on the home screen.
-function named() {
-  const field = main.querySelector('.home [name=name]')
-  const name = field.value.trim()
-  if (name) return name
-  form.error = 'Any name works.'
-  paint()
-  pointAt(field)
-}
 const glide = () => (calm.matches ? 'auto' : 'smooth')
 const actions = {
   home: () => home(),
-  host() {
-    const name = named()
-    if (name) createRoom(name)
-  },
-  join() {
-    const name = named()
-    if (!name) return
-    remember({ name })
-    show('join')
-  },
+  host: () => show('name'),
+  join: () => show('join'),
   how: () => $('.floors').scrollIntoView({ behavior: glide() }),
   play() {
     $('.front').scrollTo({ top: 0, behavior: glide() })
-    $('.home [name=name]').focus({ preventScroll: true })
+    $('.home .host').focus({ preventScroll: true })
   },
   return: () => enterRoom(saved.code, saved.name, 'return'),
   menu: () => panel('menu'),
@@ -1444,22 +1434,22 @@ main.addEventListener('submit', (event) => {
   const b = event.target.querySelector('.slab')
   if (type === 'find') return submitFind(b)
   if (type === 'options') return saveOptions(b)
-  const field = event.target.querySelector('input')
-  // The keyboard goes away, and there are Host and Join.
-  if (type === 'home') return field.blur()
-  const value = field.value.trim()
-  const again = (error) => {
+  const field = (name) => event.target.querySelector(`[name=${name}]`)
+  const again = (name, error) => {
     form.error = error
     paint()
-    pointAt(field)
+    pointAt(field(name))
   }
+  const name = field('name').value.trim()
   if (type === 'join') {
-    const code = value.toUpperCase()
-    if (!screens.isCode(code)) return again('Type the code on the host’s screen, like KF3.')
-    return saved.name ? enterRoom(code, saved.name, 'code') : show('name', { code })
+    const code = field('code').value.trim().toUpperCase()
+    if (!screens.isCode(code)) return again('code', 'Type the code on the host’s screen, like KF3.')
+    // The Go key under the code is the way to the name, not a mistake.
+    if (!name && document.activeElement === field('code')) return field('name').focus()
+    return name ? enterRoom(code, name, 'code') : again('name', 'Any name works.')
   }
-  if (!value) return again('Any name works.')
-  return enterRoom(form.code, value, form.code === invited ? openedBy : 'code')
+  if (!name) return again('name', 'Any name works.')
+  return form.code ? enterRoom(form.code, name, form.code === invited ? openedBy : 'code') : createRoom(name)
 })
 
 /* ---- Time */
