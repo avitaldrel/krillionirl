@@ -102,18 +102,24 @@ export function phoneType({ userAgent = '', platform = '', maxTouchPoints = 0 } 
   return device + '-' + browser
 }
 
+// A browser run by a program, such as our own checks. On the live site it must
+// never pass for a player. On the test copy it does, or counting can't be tested.
+export const robot = Boolean(globalThis.navigator?.webdriver) && globalThis.location?.hostname === 'krillionirl.com'
+
 export function counter({
   name = 'krillionirl-counts', phone = phoneType(), storage = () => localStorage,
-  address = '/count', pace = 1000, now = Date.now,
+  address = '/count', pace = 1000, now = Date.now, off = false,
 } = {}) {
   const week = 7 * 86400000
   // `open` is the attempt under way, or the last one that failed. Trying again
   // soon is still the same person trying to get in. `list` holds everything else
   // the server has not confirmed, and `been` the last room this phone got into.
-  const saved = { open: null, been: null, list: [] }
+  // `seat` is the attempt that got it there.
+  const saved = { open: null, been: null, seat: null, list: [] }
   let trying = false
   let sending = false
   let misses = 0
+  let muted = false
   let timer
   const kinds = new Set()
   const keep = () => {
@@ -165,6 +171,7 @@ export function counter({
   const counts = {
     // Somebody starts to join the room `code`, or to open one.
     start(code) {
+      muted = false
       const goal = code ? 'join' : 'room'
       const { open } = saved
       if (open && ((open.goal && open.goal !== goal) || now() - open.at > 1800000)) {
@@ -196,9 +203,13 @@ export function counter({
       if (!counted(open)) return undefined
       return (open.passed = { id: open.id, step: open.step + 1, bumpy: open.bumpy, phone })
     },
-    done(code) {
+    done(code, test) {
       trying = false
+      const { passed } = saved.open || {}
+      if (test) saved.seat = null
+      else if (passed || saved.been !== code) saved.seat = passed ? passed.id : null
       saved.open = null
+      muted = Boolean(test)
       saved.been = code
       keep()
       if (saved.list.length) later(3)
@@ -211,6 +222,7 @@ export function counter({
       later(20)
     },
     add(kind, reason) {
+      if (muted) return
       queue({ id: newKey(), step: 1, kind, reason, at: now() })
       keep()
       later(2)
@@ -236,12 +248,14 @@ export function counter({
   // Counting must never break the game.
   for (const [key, work] of Object.entries(counts))
     counts[key] = (...args) => {
+      if (off) return undefined
       try {
         return work(...args)
       } catch (err) {
         console.warn(err)
       }
     }
+  if (off) return counts
   try {
     Object.assign(saved, JSON.parse(storage().getItem(name)))
     // boot.js leaves this when the game itself would not load.

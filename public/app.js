@@ -1,4 +1,4 @@
-import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, send } from '/net.js'
+import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
 import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
@@ -14,6 +14,9 @@ const query = new URLSearchParams(location.search)
 // krillionirl.com/?test, or any room you host on test.krillionirl.com, fills with
 // pretend players, see test.js.
 const testing = query.has('test') || location.hostname === 'test.krillionirl.com'
+// A test is never counted: not a room with pretend players, not anybody who joins
+// one, and not a browser run by a program.
+const uncounted = () => testing || robot || Boolean(state && state.test)
 const invited = (query.get('join') || '').trim().toUpperCase()
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
@@ -78,6 +81,11 @@ async function loadCamera(attempt = 0) {
   return camera
 }
 loadCamera().catch(console.warn)
+// Which phone this is, and what breaks on it. boot.js has loaded it already.
+let crash
+import('/crash.js').then((m) => (crash = m), console.warn)
+addEventListener('krl-trouble', ({ detail: { kind, place } }) =>
+  kind === 'error' ? track('code_failed', { place }) : track('page_crashed', { place, playing: kind === 'crashed' }))
 // Anonymous counts, see stats.js. The game never waits for them.
 let stats
 const early = []
@@ -87,7 +95,7 @@ import('/stats.js').then((m) => {
   stats = m
 }, console.warn)
 function track(name, details) {
-  if (testing) return
+  if (uncounted()) return
   if (stats) stats.track(name, details)
   else if (early.length < 20) early.push([name, details, Date.now()])
 }
@@ -128,7 +136,7 @@ let held // a snapshot waiting for a finger to lift
 let ui = {}
 let keepsakes = read('sessionStorage', 'krillionirl-photos', { photos: [] })
 
-const counts = counter()
+const counts = counter({ off: testing || robot })
 
 // `panel` is the menu or something behind it, `open` a photo tapped while voting,
 // and `step` how much of the results is showing.
@@ -213,6 +221,28 @@ function screenKey() {
   return gameKey(state) + (state.phase === 'hunt' ? step : '') + (state.phase === 'vote' ? (me().voted ? 'voted' : ui.open || '') : '')
 }
 let painted
+let paintedView
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+// Going into a room, the last screen slides up and the room comes up under it, like
+// the next floor of the same house. The old screen only moves: nothing waits for it.
+let sliding
+function slide() {
+  const old = main.firstElementChild
+  const top = old.scrollTop
+  old.classList.add('leaving')
+  old.inert = true
+  document.body.append(old)
+  old.scrollTop = top
+  main.classList.add('arriving')
+  const done = () => {
+    clearTimeout(timer)
+    old.remove()
+    main.classList.remove('arriving')
+    sliding = null
+  }
+  const timer = setTimeout(done, 500)
+  sliding = done
+}
 function paint() {
   const key = screenKey()
   const html =
@@ -223,6 +253,7 @@ function paint() {
       : screens[view]({ name: saved.name || '', ...form })
   // Only a room that answered can put a phone in one of its phases.
   document.body.dataset.scene = view === 'game' ? state.phase : view
+  document.documentElement.toggleAttribute('data-test', uncounted())
   if (key === painted) {
     // A template is inert. Anywhere else, every repaint would fetch the photos again.
     const next = document.createElement('template')
@@ -232,6 +263,8 @@ function paint() {
     const had = main.contains(document.activeElement)
     const first = painted === undefined
     painted = key
+    if (sliding) sliding()
+    if (view === 'game' && ['home', 'join', 'name'].includes(paintedView) && !calm.matches && !document.hidden) slide()
     main.innerHTML = html
     const field = main.querySelector('.ask input, .compose input')
     const title = main.querySelector('h1')
@@ -241,6 +274,7 @@ function paint() {
       title.focus({ preventScroll: true })
     }
   }
+  paintedView = view
   fitAll()
   drawScenes()
   tick()
@@ -338,16 +372,26 @@ async function enter(body, { fallback, via }) {
   const mine = ++entry
   const { code } = body
   counts.start(code)
+  const pass = () => {
+    const mine = counts.pass()
+    return mine && Object.assign(mine, crash && { device: crash.device })
+  }
   const attempt = (joining = { goal: code ? 'join' : 'room', via, at: Date.now(), tries: 0, reason: 'none' })
   track('join_started', attempt)
-  show('entering', { code })
+  // The screen with the button stays until the room answers. A page in between would
+  // only flash by. After a reload there is no such screen, so say what is going on.
+  if (['home', 'join', 'name'].includes(view) && painted) {
+    if (document.activeElement) document.activeElement.blur()
+    show(view, { ...form, error: '', busy: via === 'return' ? 'return' : 'go' })
+  } else show('entering', { code })
+  import('/qr.js').catch(() => {}) // so the QR code is there when the room is
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
   // Slow at first. A server that stays silent is out of reach, so say that instead.
   let began = Date.now()
   const report = (error) =>
     show('entering', { code, slow: true, error, dead: !error && Date.now() - began >= 10000 })
   const slow = setInterval(() => {
-    if (mine !== entry || view !== 'entering' || form.error) return
+    if (mine !== entry || view === 'game' || form.error) return
     const waited = Date.now() - began
     if ((waited >= 3500 && !form.slow) || (waited >= 10000 && !form.dead)) report()
   }, 500)
@@ -355,7 +399,7 @@ async function enter(body, { fallback, via }) {
     let reply
     attempt.tries = tries
     try {
-      reply = await send({ ...body, attempt: testing ? undefined : counts.pass() }, { timeout: 10000 })
+      reply = await send({ ...body, attempt: pass() }, { timeout: 10000 })
     } catch (error) {
       reply = { status: 0, data: {}, error }
     }
@@ -364,7 +408,7 @@ async function enter(body, { fallback, via }) {
     limited = Boolean(reply.limit)
     if (status === 200 && data.phase) {
       clearInterval(slow)
-      counts.done(data.code)
+      counts.done(data.code, data.test)
       const seconds = (Date.now() - attempt.at) / 1000
       track('join_finished', { ...attempt, seconds })
       if (seconds >= 4) track('request_slow', { kind: 'join', seconds, result: 'ok' })
@@ -389,6 +433,7 @@ async function enter(body, { fallback, via }) {
       forget(code)
       history.replaceState(null, '', '/')
       show('join', { code, error: `No room ${code}. Check the host’s screen.` })
+      pointAt(main.querySelector('input'))
       return
     }
     if (status === 400) {
@@ -397,6 +442,7 @@ async function enter(body, { fallback, via }) {
       counts.stop()
       joinFailed('other')
       fallback(data.error)
+      pointAt(main.querySelector('input'))
       return
     }
     // Locked or full can change, so say so and keep the place in line.
@@ -450,7 +496,7 @@ async function createRoom(name) {
   const key = last && Date.now() - last.at < 120000 ? last.key : newKey()
   remember({ creating: { key, at: Date.now() } })
   const s = await enter(
-    { action: 'create', name, avatar: saved.avatar, key, ...(testing && { test: true }) },
+    { action: 'create', name, avatar: saved.avatar, key, ...((testing || robot) && { test: true }) },
     { via: 'direct', fallback: (error) => show('home', { name, error }) }
   )
   if (!s) return
@@ -1265,7 +1311,7 @@ document.addEventListener('click', (event) => {
   const lost = event.target.closest('[data-load=lost]')
   if (lost) return retryPhoto(lost)
   const b = event.target.closest('[data-do]')
-  if (!b) return
+  if (!b || (view !== 'game' && form.busy && b.dataset.do !== 'home')) return
   if (!['vote', 'start', 'skip', 'sound'].includes(b.dataset.do)) play('tap')
   actions[b.dataset.do](b)
 })
@@ -1332,6 +1378,7 @@ async function saveOptions(b) {
 }
 main.addEventListener('submit', (event) => {
   event.preventDefault()
+  if (view !== 'game' && form.busy) return
   const { type } = event.target.dataset
   const b = event.target.querySelector('.slab')
   if (type === 'find') return submitFind(b)
@@ -1365,7 +1412,6 @@ function warn(text, at) {
 }
 /* At zero the clock bursts. It is drawn beside the page, takes no taps, and stops
    short of every button, so it can't get in the way. */
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
 function burst() {
   if (ui.burst) return
   ui.burst = true

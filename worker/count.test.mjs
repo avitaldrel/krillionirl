@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { describe, known, placeOf } from '../public/crash.js'
 import { counter, limitEnds, phoneType, reasonFor, send } from '../public/net.js'
 import { create } from './create.mjs'
 import { local } from './local.mjs'
@@ -37,8 +38,10 @@ async function open(t, { database = true } = {}) {
   t.after(() => (globalThis.fetch = real))
   const db = database && await host.getD1Database('DB')
   if (db) {
-    const sql = readFileSync(new URL('migrations/0002_counts.sql', import.meta.url), 'utf8').replace(/--.*/g, '')
-    for (const part of sql.split(/;\s*\n(?=\s*\n|$)/)) if (part.trim()) await db.prepare(part).run()
+    for (const file of ['0002_counts', '0003_devices']) {
+      const sql = readFileSync(new URL(`migrations/${file}.sql`, import.meta.url), 'utf8').replace(/--.*/g, '').replace(/\r/g, '')
+      for (const part of sql.split(/;\s*\n(?=\s*\n|$)/)) if (part.trim()) await db.prepare(part).run()
+    }
   }
   const totals = async () => Object.fromEntries((await db.prepare(
     'SELECT kind, reason, sum(n) n FROM totals GROUP BY 1, 2 HAVING sum(n) > 0 ORDER BY 1, 2'
@@ -233,4 +236,87 @@ test('phone types', () => {
   assert.equal(type(droid + ' Version/4.0 Chrome/130.0 Mobile Safari/537.36 [FB_IAB/FB4A]'), 'android-in-app')
   assert.equal(type(droid + ' SamsungBrowser/25.0 Chrome/121.0 Mobile Safari/537.36'), 'android-other')
   assert.equal(type(''), 'other-other')
+})
+
+const pixel = { model: 'Pixel 8', os: 'Android 15', browser: 'Chrome 143' }
+const iphone = { model: 'iPhone 393x852', os: 'iOS 18', browser: 'Safari 18' }
+const broke = (kind, place, more) => ({ id: crypto.randomUUID(), kind, place, ago: 0, ...more })
+
+test('crashes are compared with the people who played, by phone', async (t) => {
+  const { base, post, make, db } = await open(t)
+  const { data: { code } } = await make()
+  const ids = Array.from({ length: 4 }, () => crypto.randomUUID())
+  for (const [i, id] of ids.entries())
+    assert.equal((await send({ action: 'join', code, name: 'Sam' + i, key: crypto.randomUUID(),
+      attempt: { id, step: 1, phone, device: i ? iphone : pixel } })).status, 200)
+  await until(async () => (await db.prepare('SELECT count(*) n FROM devices').first()).n === 4)
+  // The same phone dies twice in one game, and its report arrives twice.
+  for (let i = 0; i < 2; i++) {
+    const answer = await post({ phone, device: pixel, crashes: [broke('crashed', 'camera', { id: ids[0] }), broke('crashed', 'vote', { id: ids[0] })] })
+    assert.equal(answer.status, 200)
+  }
+  assert.equal((await post({ phone, device: iphone, crashes: [broke('error', 'TypeError app.js:845'), broke('early', 'home')] })).status, 200)
+  const html = await (await real(new URL('/health', base))).text()
+  const month = html.split('<section>').find((part) => part.includes('last 30 days'))
+  assert.match(month, />25%<[^]*crashed for 1 of 4 players[^]*crashed 1 time before/)
+  assert.match(month, /With the camera open<\/span> <b>1</)
+  assert.match(month, /TypeError app\.js:845<\/span> <b>1</)
+  assert.match(month, /<td>Pixel 8<\/td><td>1<\/td><td>1<\/td><td>0</)
+  assert.match(month, /<td>iPhone 14 Pro, 15 or 16<\/td><td>3<\/td><td>1<\/td><td>1</)
+  assert.match(month, /<td>iOS 18, Safari 18<\/td>/)
+  assert.ok(!html.includes('Sam'))
+})
+
+test('nothing anybody writes themselves reaches the crash page', async (t) => {
+  const { base, post, db } = await open(t)
+  for (const item of [
+    broke('error', 'TypeError: Sam is not defined'), broke('error', 'TypeError evil.js:1'), broke('crashed', '<b>hi</b>'),
+    broke('crashed', 'home'), broke('played', ''), broke('constructor', 'x'), broke('error', null), { ...broke('early', 'home'), id: 'Sam' }, null,
+  ]) assert.equal((await post({ phone, device: pixel, crashes: [item] })).status, 400, JSON.stringify(item))
+  assert.equal((await post({ phone, device: pixel, crashes: [] })).status, 400)
+  assert.equal((await post({ phone, device: { model: '<script>', os: 'Sam', browser: 7 }, crashes: [broke('early', 'home')] })).status, 200)
+  assert.deepEqual((await db.prepare('SELECT model, os, browser FROM devices').all()).results, [{ model: 'Other', os: 'Other', browser: 'Other' }])
+  assert.doesNotMatch(await (await real(new URL('/health', base))).text(), /<script>|Sam/)
+})
+
+test('a test is never counted, nor anybody who joins one', async (t) => {
+  const { totals, db, counts } = await open(t)
+  const attempt = () => ({ id: crypto.randomUUID(), step: 1, phone, device: pixel })
+  const { data } = await send({ action: 'create', key: crypto.randomUUID(), name: 'Host', test: true, attempt: attempt() })
+  assert.equal(data.test, true)
+  const guest = counts()
+  guest.start(data.code)
+  const joined = await send({ action: 'join', code: data.code, name: 'Sam', key: crypto.randomUUID(), attempt: guest.pass() })
+  assert.equal(joined.data.test, true)
+  guest.done(data.code, joined.data.test)
+  guest.add('photo', 'server')
+  // A browser run by a program counts nothing at all.
+  const robot = counter({ phone, off: true, storage: () => memory(), pace: 1 })
+  robot.start(data.code)
+  assert.equal(robot.pass(), undefined)
+  robot.stop()
+  robot.add('photo', 'server')
+  await sleep(300)
+  assert.deepEqual(await totals(), {})
+  assert.equal((await db.prepare('SELECT count(*) n FROM devices').first()).n, 0)
+})
+
+test('which phone it is, and where our own code failed', () => {
+  const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+  const droid = (model) => `Mozilla/5.0 (Linux; Android 15; ${model}) AppleWebKit/537.36 (KHTML, like Gecko)`
+  const is = (userAgent, width, height, more) => Object.values(describe({ userAgent, ...more }, { width, height })).join(', ')
+  assert.equal(is(ios + ' Version/18.6 Mobile/15E148 Safari/604.1', 393, 852), 'iPhone 393x852, iOS 18, Safari 18')
+  assert.equal(is(ios + ' Version/26.1 Mobile/15E148 Safari/604.1', 874, 402), 'iPhone 402x874, iOS 26, Safari 26')
+  assert.equal(is(ios + ' Mobile/15E148 Instagram 300.0', 390, 844), 'iPhone 390x844, iOS 18, In-app')
+  assert.equal(is(droid('Pixel 9 Pro') + ' Chrome/143.0.0.0 Mobile Safari/537.36', 1, 1), 'Pixel 9 Pro, Android 15, Chrome 143')
+  assert.equal(is(droid('SM-S921U Build/AP3A') + ' SamsungBrowser/27.0 Chrome/125.0 Mobile Safari/537.36', 1, 1), 'SM-S921, Android 15, Samsung 27')
+  assert.equal(is(droid('K') + ' Chrome/143.0.0.0 Mobile Safari/537.36', 1, 1), 'Android, Android 15, Chrome 143')
+  assert.equal(is('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0 Safari/537.36 Edg/143.0', 1, 1), 'Computer, Windows, Edge 143')
+  assert.equal(known('Sam’s phone'), 'Android')
+  const at = (stack, name = 'TypeError', ...rest) => placeOf({ name, stack }, ...rest, ...Array(2 - rest.length).fill(undefined), 'https://krillionirl.com')
+  assert.equal(at('TypeError: Sam broke it\n    at paint (https://krillionirl.com/app.js:212:9)'), 'TypeError app.js:212')
+  assert.equal(at('open@https://krillionirl.com/camera.js?17672:40:3', 'Sam'), 'Error camera.js:40')
+  assert.equal(at('at x (chrome-extension://abc/app.js:1:1)'), null)
+  assert.equal(at('at x (https://krillionirl.com/:1:1)'), null)
+  assert.equal(at('', undefined, 'https://krillionirl.com/app.js', 9), 'TypeError app.js:9')
 })

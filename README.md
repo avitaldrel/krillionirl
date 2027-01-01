@@ -35,12 +35,13 @@ Needs Node.js 24.2 or newer. Run `npm start`, then open http://localhost:3177. P
 - `npm test` checks the rules.
 - `node checks/join.mjs` tries to break joining with lost replies, bad networks and real browsers. Add `--target worker` for the Cloudflare code. It floods servers on purpose, so it only accepts this computer.
 - `node checks/site.mjs <address>` checks that the site is up, playable and findable. It checks the live site when given no address, and GitHub runs it every hour.
-- `node checks/play.mjs <address>` plays a whole game with four browsers. Its players are counted as real ones, so use the test copy.
+- `node checks/play.mjs <address>` plays a whole game with four browsers. On the live site it opens a test room, so nothing is counted.
+- `node checks/crash.mjs` kills pages and breaks code in real browsers, and checks what `/health` says about it.
 - `node checks/failures.mjs <address>` forces each kind of failure and shows what the counter says. Never on the live site.
 
 ## Privacy
 
-There are no accounts. Photos are deleted within an hour and rooms within a day of the last move. The game keeps prompts, object names and votes without player names, and daily totals of how many people got in or couldn't. Phones also send anonymous statistics to [PostHog](https://posthog.com) about what gets used: never names, photos, object names, room codes or a host's own prompts. `public/stats.js` lists everything that can be sent. A switch in the menu turns it off, and it stays off when the browser asks not to be tracked. There is no moderation, and three-number codes can be guessed, so lock the room once everyone is in.
+There are no accounts. Photos are deleted within an hour and rooms within a day of the last move. The game keeps prompts, object names and votes without player names, and daily totals of how many people got in or couldn't. It also counts crashes and errors by kind of phone, such as "Pixel 8, Android 15, Chrome 143", with the screen or the line of code and nothing a player typed. Phones also send anonymous statistics to [PostHog](https://posthog.com) about what gets used, under a random number kept on the phone: never names, photos, object names, room codes or a host's own prompts. `public/stats.js` lists everything that can be sent. A switch in the menu turns it off, and it stays off when the browser asks not to be tracked. There is no moderation, and three-number codes can be guessed, so lock the room once everyone is in.
 
 ## Credits
 
