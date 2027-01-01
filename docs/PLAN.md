@@ -10,6 +10,8 @@ We probably miss it at first. Each loop must move at least one number below and 
 
 | Measure | Now | Next | Goal |
 | --- | --- | --- | --- |
+| **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | unmeasured | 1,000 | 1,000, every release |
+| Scan to lobby on slow 4G, 95th percentile | unmeasured | 4 s | 2 s |
 | Players in one room, simulated, zero lost moves | 200 | 300 | 1,000 |
 | Time from someone acting to other phones showing it | 2-8 s | under 1 s | under 0.3 s |
 | Taps from scan to playing, first visit | 1 name + 1 tap | same | same |
@@ -49,6 +51,24 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 
 Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). "Letter must match" stays only for solo and pairs, because voters can judge it themselves.
 
+## Joining never fails
+
+This is the top priority. The only reasons a person may be refused are: no such code, the host locked the room, or the room is full. Each says what to do next. Everything else is ours to absorb.
+
+The room protocol is copied from [Elliot Drel's games](https://github.com/ElliotDrel/Elliots-Games) (MIT), mainly `games/impostor-online/{client,useRoom,server}.ts`:
+
+1. **The phone makes its own seat.** `key` (a UUID) is created and saved for that code before the first request. Every retry sends the same one, so a lost reply never loses or doubles a player. `create` works the same way: the same `key` returns the same room.
+2. **Requests are safe to repeat.** `create`, `join`, `submit`, `vote`, `next` and `leave` retry up to three times on no connection, 409 and 5xx. Each move carries `order`, a number that only grows on that phone. The server answers an already-handled `order` with the current snapshot, never an error.
+3. **Only a clear answer ends the wait.** A 404 for this code ends it. A dropped connection, a 5xx or a 429 shows "Reconnecting" and keeps trying, and never throws away the seat.
+4. **Snapshots carry `version`.** It grows with every change. Phones ignore anything older than what they show.
+5. **Live updates are a bonus.** If the socket is blocked, polling every 3 s plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
+6. **A taken name is not an error.** The second Sam becomes "Sam 2".
+7. **A shared Wi-Fi is normal.** Limits never count people joining a real room. Only wrong codes count, and a correct code always gets in.
+8. **Old and odd browsers work.** No hard dependency on `crypto.randomUUID`, `AbortSignal.timeout`, storage, WebSockets, or a secure page. In-app browsers that open from a QR scan count as normal phones.
+9. **Rooms last 24 hours** after the last move, so a code still works after dinner. Photos still go after one hour.
+
+Why not Supabase as Elliot's games use: the free plan allows [200 connections and 100 messages a second](https://supabase.com/docs/guides/realtime/limits). One change in a 200-player room is 200 messages. His design moves to Durable Objects unchanged.
+
 ## Architecture
 
 `server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
@@ -65,7 +85,8 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 ### Actions
 
 - `create {name, avatar?, location, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
-- `join {name, avatar?, key?}`
+- `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked
+- Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
 - `start`, `skip`, `lock {locked}`, `remove {target}`: host only
@@ -78,6 +99,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 All of today's fields except `entries[].photo`, plus or changed:
 
+- `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
 - `judge`: `niche | funny | weird`, this round's question. Always `niche` with one or two players, where rarity decides. `judgeMode` is the room setting
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
