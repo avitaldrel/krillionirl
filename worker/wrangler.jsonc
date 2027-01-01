@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "krillionirl-answers",
-      "database_id": "FILL_IN_AFTER_wrangler_d1_create",
+      "database_id": "5435ff96-83ad-4950-92de-0fc18b6f1390",
       "migrations_dir": "migrations"
     }
   ],

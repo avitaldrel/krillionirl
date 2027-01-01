@@ -1,0 +1,8 @@
+{
+  // Deployed on its own: npx wrangler deploy -c www/wrangler.jsonc
+  "name": "krillionirl-www",
+  "main": "index.mjs",
+  "routes": [{ "pattern": "www.krillionirl.com", "custom_domain": true }],
+  "workers_dev": false,
+  "compatibility_date": "2026-04-07"
+}

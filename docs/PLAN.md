@@ -10,13 +10,13 @@ We probably miss it at first. Each loop must move at least one number below and 
 
 | Measure | Now | Next | Goal |
 | --- | --- | --- | --- |
-| **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | 1,095 of 1,095 on the local Cloudflare simulator, 67 of 67 in browsers | 1,000 on the real host | 1,000, every release |
+| **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | 1,095 of 1,095 on the local Cloudflare simulator, 67 of 67 in browsers, 200 of 200 on real Cloudflare | 1,000 on the real host | 1,000, every release |
 | Scan to lobby on slow 4G, slowest of 6 | 3.4 s | 4 s | 2 s |
 | Players in one room, simulated, zero lost moves | 200 | 300 | 1,000 |
 | Time from someone acting to other phones showing it | 2-8 s | under 1 s | under 0.3 s |
 | Taps from scan to playing, first visit | 1 name + 1 tap | same | same |
 | Taps from prompt to photo sent | 4 + system camera | 2 + a name | 2 + a name |
-| 200-player games a month inside the plan's limits | ~20 (estimate) | 100 | 1,000 |
+| 200-player games a month inside the plan's limits | ~300 (43 requests a player, 11 a day, free plan) | 300 | 1,000 |
 | Design review score out of 10, two independent reviewers | not scored | 8 | 9 |
 | Playtest feedback items closed | see below | all P1 | all |
 
@@ -96,7 +96,7 @@ Required for launch. Avi must be able to see how many people could not get in, a
   - Supabase: works, but costs more and does less here. The $25 plan allows [2,500 messages a second](https://supabase.com/docs/guides/realtime/limits), enough for big rooms, yet it only announces that something changed, so every phone must then ask a separate server. The free plan stops at 200 connections and 100 messages a second, and [pauses after a quiet week](https://supabase.com/pricing). It becomes the better choice if the game ever needs accounts, friends or long-term stats, and can be added beside the rooms then.
   - Firebase: 100 connections free, then $1 per GB. Ably: 500 monthly users free and no place for photos or rules. Convex: 1 GB of traffic free, then $0.132 per GB. Cloudflare charges nothing for traffic.
   - The weak spot: rooms live in one region, and Cloudflare's Durable Objects had several regional error spells of 20 minutes to 5 hours in autumn 2026, mostly in eastern North America. So when a new room can't start nearby, start it in another region. A room already in play can't move.
-- **Free only.** Avi's decision, December 31, 2026: nothing here may cost money. A 200-player, three-round game is about 9,000 of the 100,000 free requests a day (estimate: 45 a player), so about ten such games a day. Spend requests carefully. The page itself is a static file, which is free and unlimited, so it still opens when the limit is hit and can say so. The free plan also allows only 10 ms of processing per request, so a photo upload must stay well under that.
+- **Free only.** Avi's decision, December 31, 2026: nothing here may cost money. A 200-player, three-round game is about 9,000 of the 100,000 free requests a day (43 a player, measured), so about eleven such games a day. Spend requests carefully. The page itself is a static file, which is free and unlimited, so it still opens when the limit is hit and can say so. The free plan also allows only 10 ms of processing per request, so a photo upload must stay well under that.
 - **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
 - **Local:** `npm start` runs the same rules in memory for development.
 
@@ -105,6 +105,10 @@ The client works with both: it polls, and stops polling when a live socket is op
 ## Contract
 
 Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a snapshot or `{error}` with a 4xx/5xx status. Photos travel as their own files, never inside snapshots.
+
+**Refusals.** 403 is a final no (wrong host, locked, full, removed) and 410 means too late; phones never retry either. 404 is no such room. 409 and 5xx are retried. A removed player's key gets 403 on every action and on the live socket, and their phone keeps that key so a rescan is refused too.
+
+**Other addresses.** `POST /count` takes failure reports, `GET /health` shows the totals, and `GET /api?room=<code>` says whether a room can be joined.
 
 ### Actions
 
@@ -115,7 +119,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
 - `start`, `skip`, `lock {locked}`, `remove {target}`: host only
-- `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes
+- `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
 - `vote {target}`, `next {from: phase+round}`, `leave`
 
 `avatar` is a JPEG/PNG/WebP data URL up to 30,000 characters, or `creature:<0-11>`.
@@ -134,6 +138,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
 - `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
+- `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
 - `champions`: player ids, in `end`
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
@@ -144,13 +149,15 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 A player is away after an `away` action older than 30 s, or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
 
-## Later
+## Added before launch
 
-Ideas from Avi, to build after the new version is live. Not part of the current loop.
+Avi first called these later ideas, then asked for them now. Experimental ones sit behind a switch in Settings.
 
-- [ ] Deep analytics with PostHog: where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
+- [ ] Settings screen: sound, music, vibration, anonymous stats, experiments.
+- [ ] Half-written names always count, including when editing something already sent.
+- [ ] Deep analytics with PostHog (project 861216, free plan, IP addresses discarded, sent only from krillionirl.com): where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
 - [ ] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
-- [ ] Requests that time out: show the player what is happening and count how often it happens. The retry rules and the failure counter ship now; this is a closer look at slow ones.
+- [ ] Requests that time out: show the player what is happening and count how often it happens. This is on top of the retry rules and the failure counter.
 
 ## How we work
 
@@ -165,3 +172,4 @@ Ideas from Avi, to build after the new version is live. Not part of the current 
 | Loop | Result |
 | --- | --- |
 | 0 | 200 simulated players, no errors. Small games replayed in real browsers |
+| 1 | New game on real Cloudflare, free plan: 200 players, 0 errors, 0 lost moves, joins 97 ms median and 323 ms 95th, photos 1.0 s median, votes 126 ms. Three audits of every request found and fixed ties that could not be voted on, lost drafts, unnamed photos being dropped, hidden form errors and removed players getting back in |

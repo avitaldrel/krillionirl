@@ -34,7 +34,7 @@ async function open(t, options) {
     const ws = new WebSocket(`${base.replace('http', 'ws')}/live?code=${seat.code}&token=${seat.token}`)
     const phone = { ws, seen: [], closed: null }
       ws.onerror = (e) => (phone.error = e.message ?? 'error')
-  ws.onmessage = ({ data }) => phone.seen.push(data === 'pong' ? data : JSON.parse(data))
+  ws.onmessage = ({ data }) => phone.seen.push(data === 'pong' || data === 'bye' ? data : JSON.parse(data))
     ws.onclose = ({ code }) => (phone.closed = code)
     await until(() => phone.seen.length, 15000).catch((e) => { throw Error(`no live update: ${phone.error} ${phone.closed} ${logs.join(' ')}`, { cause: e }) })
     return phone
@@ -139,7 +139,7 @@ test('photos go when replaced, removed or over, and pictures can change', async 
   assert.equal(await get(two.mine.src), 200)
   const phone = await live(b)
   await move(a, 'remove', { target: b.me })
-  await until(() => phone.closed === 4004)
+  await until(() => phone.seen.includes('bye'), 1500)
   await move(b, 'state', {}, 403)
   await move(b, 'join', { key: b.token }, 403)
   const again = new WebSocket(`${base.replace('http', 'ws')}/live?code=${b.code}&token=${b.token}`)

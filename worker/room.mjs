@@ -291,6 +291,9 @@ export class Room extends DurableObject {
   }
   close(socket, code, reason) {
     try {
+      // Closing can take ten seconds to arrive. A phone asks at once when it
+      // gets something it can't read, and then hears why its seat is gone.
+      if (code === 4004) socket.send('bye')
       socket.close(code, reason)
     } catch {}
   }
