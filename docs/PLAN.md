@@ -81,6 +81,11 @@ Why not Supabase as Elliot's games use: the free plan allows [200 connections an
 `server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
 
 - **Home: Cloudflare, at https://krillionirl.com.** Avi's decision, December 31, 2026. Everything moves there: pages, rooms, photos and recorded answers. One Durable Object per room, WebSockets that push each change, photos in the object's own storage, answers in D1. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Why not something else** (checked December 31, 2026 against each provider's own pages):
+  - Supabase: works, but costs more and does less here. The $25 plan allows [2,500 messages a second](https://supabase.com/docs/guides/realtime/limits), enough for big rooms, yet it only announces that something changed, so every phone must then ask a separate server. The free plan stops at 200 connections and 100 messages a second, and [pauses after a quiet week](https://supabase.com/pricing). It becomes the better choice if the game ever needs accounts, friends or long-term stats, and can be added beside the rooms then.
+  - Firebase: 100 connections free, then $1 per GB. Ably: 500 monthly users free and no place for photos or rules. Convex: 1 GB of traffic free, then $0.132 per GB. Cloudflare charges nothing for traffic.
+  - The weak spot: rooms live in one region, and Cloudflare's Durable Objects had several regional error spells of 20 minutes to 5 hours in autumn 2026, mostly in eastern North America. So when a new room can't start nearby, start it in another region. A room already in play can't move.
+- **Free or paid.** A 200-player, three-round game is about 9,000 requests (estimate: 45 a player). Free covers about ten such games a day, then every room fails until midnight UTC. Turn on the $5 plan before any big event; it includes 10 million a month.
 - **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
 - **Local:** `npm start` runs the same rules in memory for development.
 
