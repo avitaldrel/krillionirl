@@ -1306,7 +1306,7 @@ const actions = {
     paint()
   },
   async start(b) {
-    if (state.total < 2) return toast('One more person has to join first.')
+    if (state.total < 3) return toast(state.total < 2 ? 'Two more people have to join first.' : 'One more person has to join first.')
     const s = await act(b, 'Starting', 'start')
     if (s && replay === s.code) track('play_again', { players: s.total })
   },

@@ -20,7 +20,7 @@ Pushing to `main` releases it. Cloudflare (Workers Builds, connected to this rep
 
 1. On `next`: `npm test` (it includes the Worker's tests) and `node checks/join.mjs --target worker`. Then update the test copy and run `checks/site.mjs` and `checks/play.mjs` on it. There, play.mjs says a host on a short phone can't see every button, only because that address is long enough to wrap.
 2. When nobody is playing (`/health` shows rooms opened), merge `next` into `main` and push. A new file in `worker/migrations` has to be applied first, from `worker/`: `npx wrangler d1 migrations apply krillionirl-answers --remote`.
-3. `node checks/site.mjs` checks the live site: pages, icons, link preview, sitemap, forwards, and two phones playing. It leaves no trace in the numbers.
+3. `node checks/site.mjs` checks the live site: pages, icons, link preview, sitemap, forwards, and three phones playing. It leaves no trace in the numbers.
 
 To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. Then revert the commit on `main`, or the next push brings it back.
 
@@ -28,7 +28,7 @@ To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. The
 
 - Cloudflare only, at krillionirl.com. Free only: nothing may cost money.
 - Joining must not fail, and failures must be counted at `/health`.
-- Not kiddish, no orange and black. Prompts are about people, not objects: up to six plain words, not corny, no letters. One set, no location choice. Only most niche wins. No solo.
+- Not kiddish, no orange and black. Prompts are about people, not objects: up to six plain words, not corny, no letters. One set, no location choice. Only most niche wins. No solo and no pairs: 3–20 players.
 - Experimental features go behind a switch in Settings.
 - Claude does the building. Codex only for a second opinion.
 

@@ -64,6 +64,9 @@ await Promise.all(Object.keys(cameras).filter((c) => c !== 'working').map(async 
     await guest.fill('[name=name]', 'Guest')
     await guest.click('.ask .slab')
     await settled(guest, camera)
+    if (await host.locator('[data-do=start]').getAttribute('aria-disabled') !== 'true') throw Error('Start looks ready for two')
+    await guest.evaluate((code) => fetch('/api?room=' + code, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'join', code, name: 'Third', key: crypto.randomUUID() }) }), code)
     await host.click('[data-do=start][aria-disabled=false]')
     await guest.waitForSelector('[data-do=camera]')
     console.log(`ok   ${camera}: host and guest get in and start`)

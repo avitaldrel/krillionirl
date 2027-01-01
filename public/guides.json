@@ -49,7 +49,7 @@
         "id": "irl",
         "url": "https://krillionirl.com/what-is-krillion#irl",
         "question": "What changes in Krillion IRL?",
-        "answer": "You have to find your answer in real life. For “Worst pillow”, your friend might photograph a brick. You have 90 seconds by default to find something worse. With a group, the players vote. With two people, object names determine points."
+        "answer": "You have to find your answer in real life. For “Worst pillow”, your friend might photograph a brick. You have 90 seconds by default to find something worse. Then everyone votes for the best find. It takes at least three players."
       }
     ]
   },
@@ -192,41 +192,47 @@
     ]
   },
   {
-    "title": "Two-player KrillionIRL | How 1v1 scoring works",
+    "title": "Two-player KrillionIRL | Why it takes three",
     "heading": "Can two people play KrillionIRL?",
-    "answer": "Yes. In a two-player KrillionIRL game, each person takes a photo and names the object. The game scores the object name from one to four points. Neither player has to vote.",
+    "answer": "No. KrillionIRL needs at least three players, because the players pick the winner by voting and nobody can vote for their own photo.",
     "url": "https://krillionirl.com/krillion-two-player",
     "sections": [
       {
         "id": "start",
         "url": "https://krillionirl.com/krillion-two-player#start",
-        "question": "How do I set up a 1v1?",
-        "answer": "Host a room, let one friend scan the QR code, then lock the room to keep it a pair. For a quick match choose one round under Options."
+        "question": "Why doesn’t a 1v1 work?",
+        "answer": "With two players, each could only vote for the other. Every round would end in a tie. A third player gives the vote a way to break."
       },
       {
         "id": "example",
         "url": "https://krillionirl.com/krillion-two-player#example",
-        "question": "What does a head-to-head round look like?",
-        "answer": "Try “Makes the worst noise”. You photograph a whisk and your friend finds a metronome. A whisk earns two points and a metronome earns three. Your friend leads by one going into the next round."
+        "question": "What can two of us do instead?",
+        "answer": "Pick any prompt from our prompt guide and give yourselves 90 seconds. Each photograph one thing with your own camera, then show both photos and argue it out. Try “Makes the worst noise” with a whisk against a metronome."
       },
       {
         "id": "names",
         "url": "https://krillionirl.com/krillion-two-player#names",
         "question": "Does AI judge my photo?",
-        "answer": "No. The game checks the object name against a built-in list. Random letters won’t earn the top score. The game doesn’t check whether the picture matches the name. Agree to use the plain name of the thing you actually found."
+        "answer": "No. Players judge by voting. The game doesn’t check whether the picture matches the name. Agree to use the plain name of the thing you actually found."
       },
       {
         "id": "third",
         "url": "https://krillionirl.com/krillion-two-player#third",
-        "question": "What if a third friend joins?",
-        "answer": "With three or more players and at least two submissions, the room votes. The same whisk that earned two points in a duel can win a group round if it’s the funniest fit."
+        "question": "How do we get a third player?",
+        "answer": "Send the invite link to a friend. They can play from another house. The host can start as soon as three people are in the room, and more friends can join during the game."
+      },
+      {
+        "id": "leave",
+        "url": "https://krillionirl.com/krillion-two-player#leave",
+        "question": "What if someone leaves and two are left?",
+        "answer": "The game ends and whoever has the most points wins. The host can take everyone back to the same room and start again when a third player joins."
       }
     ]
   },
   {
-    "title": "KrillionIRL scoring | Votes, rarity points and ties",
+    "title": "KrillionIRL scoring | Votes, points and ties",
     "heading": "How does scoring work in KrillionIRL?",
-    "answer": "Each vote earns one point in a group round. When there are fewer than three players or fewer than two photos, KrillionIRL uses object rarity instead.",
+    "answer": "Each vote earns one point, and the most points after the last round wins. If only one photo comes in, it earns one point without a vote.",
     "url": "https://krillionirl.com/krillion-scoring",
     "sections": [
       {
@@ -239,13 +245,13 @@
         "id": "multiplier",
         "url": "https://krillionirl.com/krillion-scoring#multiplier",
         "question": "Is there a score multiplier?",
-        "answer": "KrillionIRL has no streak multiplier. In a voting round, two votes earn two points even if you won the previous round. A rare object doesn’t multiply the votes."
+        "answer": "KrillionIRL has no streak multiplier. Two votes earn two points even if you won the previous round. A rare object doesn’t multiply the votes."
       },
       {
         "id": "tiers",
         "url": "https://krillionirl.com/krillion-scoring#tiers",
-        "question": "What are the four rarity levels?",
-        "answer": "A common object like a mug earns one point, an uncommon whisk earns two, a rare metronome earns three and the rarest tier earns four. These are game values, not estimates of how many people own each object."
+        "question": "When does a rare object matter?",
+        "answer": "Only when the votes stay tied. The game then compares the object names with a built-in list. A whisk beats a mug, and a metronome beats a whisk. These are game values, not estimates of how many people own each object."
       },
       {
         "id": "tie",

@@ -40,6 +40,8 @@ export function face(p) {
   }</span>`
 }
 
+// The same number as in rules.mjs. With fewer a game can't start, and ends.
+const fewest = 3
 const isHost = (s) => s.me === s.host
 const byId = (s, id) => s.players.find((p) => p.id === id)
 const hostName = (s) => escape((byId(s, s.host) || { name: 'The host' }).name)
@@ -92,7 +94,7 @@ const floors = [
 const how = `<div class="floors">${floors
   .map(([show, text], i) => `<section><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div></section>`)
   .join('')}</div>
-  <div class="last"><p>A free photo party game for two or more friends in the same room. No app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
+  <div class="last"><p>A free photo party game for 3–20 friends in the same room. No app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
 
 // The tapped button says it is working, and its screen stays until the room is there.
 const BUSY = 'aria-busy="true"'
@@ -101,7 +103,7 @@ const BUSY = 'aria-busy="true"'
 export const home = ({ last, busy }) => `<div class="front"><section class="screen home">${stage}
   <div class="body">${logo}<div class="foot">${pitch}
     <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
-    <p class="count">2–20 players</p>
+    <p class="count">3–20 players</p>
     ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</div></div></section>
   <nav class="how">${button('how', 'How it works')}<a class="text" href="/how-to-play">Rules</a></nav>${how}</div>`
 
@@ -171,11 +173,11 @@ export function lobby(s, link, { site }) {
     return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
   // Get people in, see who is here, start. The rest is in the menu. Start never
-  // leaves the screen: it is gray until there is somebody to play with.
-  const alone = s.total < 2
+  // leaves the screen: it is gray until there are three.
+  const missing = fewest - s.total
   return screen('lobby hosting', head('', menu(s)),
     `${invite(s, link, site)}<div class="crowd grow">${faces(s)}</div>`,
-    `<footer class="launch">${button('start', alone ? 'Start <small>when a friend joins</small>' : 'Start', 'big', `aria-disabled="${alone}"`)}</footer>`)
+    `<footer class="launch">${button('start', missing > 0 ? `Start <small>when ${missing > 1 ? 'two friends join' : 'one more joins'}</small>` : 'Start', 'big', `aria-disabled="${missing > 0}"`)}</footer>`)
 }
 
 // The code for a whole room to scan. White to the edges, so it reads from far away.
@@ -340,7 +342,9 @@ const leaders = (s) => {
 }
 // What comes after the scores, for everyone, and the host's button to skip the wait.
 const nextUp = (s) =>
-  s.round < s.rounds
+  s.total < fewest
+    ? ['The winner in', 'See who won']
+    : s.round < s.rounds
     ? [`Round ${s.round + 1} starts in`, `Start round ${s.round + 1}`]
     : (s.tied || []).length || leaders(s).length < 2
     ? ['The winner in', 'See who won']
@@ -350,14 +354,13 @@ const onward = (s) => {
   return `<footer class="wait next"><p>${what} ${clock(s)}</p>${s.canNext ? '' : `<small>${hostName(s)}, the host, can skip the wait</small>`}</footer>${s.canNext ? slab('next', label) : ''}`
 }
 
-// Why they won. Two players have nobody to vote, so the game compares the names.
+// Why they won.
 function reason(s, winners) {
   const [one] = winners
   const object = `<span class="name">${objectOf(one)}</span>`
   if (one.rarer) return `${one.votes ? `Tied, ${plural(one.votes, 'vote')} each` : 'Nobody voted'}. ${object} is rarer`
   if (one.votes === 0) return 'Nobody voted'
-  if (one.votes === null || one.votes === undefined)
-    return winners.length > 1 ? 'The game can’t choose' : `${object}, ${s.submits < 2 ? 'the only photo' : 'picked by the game'}`
+  if (one.votes === null || one.votes === undefined) return `${object}, the only photo`
   const score = plural(one.votes, 'vote')
   return winners.length > 3 ? `${winners.length} tied, ${score} each` : winners.length > 1 ? `Tied, ${score} each` : `${object}, ${score}`
 }

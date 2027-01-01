@@ -112,7 +112,7 @@ async function move(data) {
 // The smallest picture that counts as one.
 const photo = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, ...Array(200).fill(7), 0xff, 0xd9]).toString('base64')
 
-const game = check('two phones can open a room, join, hear each other and send a photo', async () => {
+const game = check('three phones can open a room, join, hear each other and send a photo', async () => {
   const host = await move({ action: 'create', name: 'Check', rounds: 1, seconds: 180, key: crypto.randomUUID() })
   const { code } = host
   const seats = [host.token]
@@ -131,6 +131,7 @@ const game = check('two phones can open a room, join, hear each other and send a
       socket.onclose = null
       socket.close()
     } else seats.unshift((await move({ action: 'join', code, name: 'Check two', key: crypto.randomUUID() })).token)
+    seats.unshift((await move({ action: 'join', code, name: 'Check three', key: crypto.randomUUID() })).token)
     const { huntId } = await move({ action: 'start', code, token: host.token })
     const sent = await move({ action: 'submit', code, token: seats[0], photo, object: 'Check', huntId })
     expect(sent.mine?.src, 'the photo was not kept')

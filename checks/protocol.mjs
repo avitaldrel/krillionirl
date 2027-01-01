@@ -375,11 +375,12 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
     async hostAway() {
       const room = await host()
       const first = await join('patient', room.code, 'Patient', { bad: null, count: false })
+      const second = await join('patient-two', room.code, 'Patient two', { bad: null, count: false })
       await post('host-start', { action: 'start', code: room.code, token: room.token }, null)
       const r = await post('host-away', { action: 'away', code: room.code, token: room.token }, null)
       if (r.status !== 200) return note('hostAway: this server does not know `away`, so an absent host keeps the room')
       const closed = Date.now()
-      const people = [first]
+      const people = [first, second]
       for (let i = 0; i < 16 && Date.now() - closed < 29000; i++) {
         people.push(...(await Promise.all([0, 1].map((j) => join(`away-${i}-${j}`, room.code, `A${i} ${j}`, { bad: 0.3, spread: 0 })))))
         await wait(1900)
