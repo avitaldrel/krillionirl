@@ -1,4 +1,4 @@
-import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, send } from '/net.js'
+import { beacon, counter, limitEnds, listen, newKey, reasonFor, send } from '/net.js'
 import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
@@ -11,8 +11,7 @@ if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
 const $ = (s) => document.querySelector(s)
 const main = $('main')
 const dialog = $('dialog')
-const query = new URLSearchParams(location.search)
-const invited = (query.get('join') || '').trim().toUpperCase()
+const invited = (new URLSearchParams(location.search).get('join') || '').trim().toUpperCase()
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
 
@@ -51,11 +50,6 @@ function dismiss(code) {
   if (recall().code === code) remember({ code: null, token: null })
 }
 
-// The switches in Settings. Each is on until somebody turns it off.
-const setting = (key) => (saved.settings || {})[key] !== false
-// Only the link people send each other says so. The QR code has no room to spare.
-const openedBy = !invited ? 'direct' : (saved.seats || {})[invited] ? 'return' : query.has('link') ? 'link' : 'qr'
-
 /* ---- Extras. The game works without them, so none may stop it from loading. */
 
 const silent = { play() {}, music() {}, muted: false }
@@ -69,23 +63,6 @@ async function loadCamera(attempt = 0) {
   return camera
 }
 loadCamera().catch(console.warn)
-// Anonymous counts, see stats.js. The game never waits for them.
-let stats
-const early = []
-import('/stats.js').then((m) => {
-  m.allow(setting('stats'), phoneType())
-  for (const item of early.splice(0)) m.track(...item)
-  stats = m
-}, console.warn)
-function track(name, details) {
-  if (stats) stats.track(name, details)
-  else if (early.length < 20) early.push([name, details, Date.now()])
-}
-function buzz(pattern) {
-  try {
-    if (setting('vibration') && navigator.vibrate) navigator.vibrate(pattern)
-  } catch {}
-}
 
 /* ---- State */
 
@@ -103,9 +80,7 @@ let build
 let endsAt = 0
 let order = 0
 let polling = false
-let moving = null // the move under way
-let slow = null // what it is doing, once it takes too long
-let joining = null // the attempt to get in, for the counts
+let moving = null
 let polledAt = 0
 let pressedAt = 0
 let failures = 0
@@ -119,7 +94,7 @@ let keepsakes = read('sessionStorage', 'krillionirl-photos', { photos: [] })
 
 const counts = counter()
 
-const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false, lesson: false, boardDue: 0, boardAt: 0, nameError: '', before: '', retaken: false, shots: 0, sentOff: null, ticking: false, burst: false })
+const fresh = () => ({ photo: null, objectName: '', renaming: false, board: false, votedFor: null, warned: {}, autoSent: false, lesson: false, boardDue: 0, boardAt: 0, nameError: '' })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
@@ -130,9 +105,9 @@ const play = (name) => {
     // One phone plays the music. A room full of them would only be noise.
     if (name === 'scene') {
       const scene = state && { end: 'results' }[state.phase] || (state && state.phase)
-      sound.musicOn = Boolean(state) && state.me === state.host && setting('music')
+      sound.musicOn = Boolean(state) && state.me === state.host
       sound.music(scene || null)
-    } else if (setting('effects')) sound.play(name)
+    } else sound.play(name)
   } catch (err) {
     console.warn(err)
   }
@@ -198,8 +173,7 @@ function gameHtml() {
 }
 function screenKey() {
   if (view !== 'game') return view + (form.code || '') + (form.type || '')
-  // One step, so a photo that lands while its name is typed never closes the keyboard.
-  const step = ui.photo || ui.renaming ? 'edit' : state.mine ? 'sent' : ''
+  const step = ui.photo ? 'photo' : ui.renaming ? 'name' : state.mine ? 'sent' : ''
   return gameKey(state) + (state.phase === 'hunt' ? step : '') + ui.board
 }
 function paintHeader() {
@@ -295,8 +269,6 @@ function show(next, values = {}) {
 }
 function home(message) {
   entry++
-  joinFailed(null, true)
-  slow = null
   counts.stop()
   wake()
   if (socket) socket.close()
@@ -340,19 +312,10 @@ function removed(code, message) {
 const limitText = (seat) =>
   `Today’s free limit is used up. The game opens again around ${limitEnds().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.${seat ? ' Your place is saved.' : ''}`
 
-// How the attempt to get in ended, when it didn't work.
-function joinFailed(reason, quit = false) {
-  if (!joining) return
-  const { at, ...rest } = joining
-  track('join_failed', { ...rest, reason: reason || joining.reason, quit, seconds: (Date.now() - at) / 1000 })
-  joining = null
-}
-async function enter(body, { fallback, via }) {
+async function enter(body, { fallback }) {
   const mine = ++entry
   const { code } = body
   counts.start(code)
-  joining = { goal: code ? 'join' : body.solo ? 'solo' : 'room', via, at: Date.now(), tries: 0, reason: 'none' }
-  track('join_started', joining)
   show('entering', { code })
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
   // Slow at first. A server that stays silent is out of reach, so say that instead.
@@ -366,7 +329,6 @@ async function enter(body, { fallback, via }) {
   }, 500)
   for (let tries = 1; mine === entry; tries++) {
     let reply
-    joining.tries = tries
     try {
       reply = await send({ ...body, attempt: counts.pass() }, { timeout: 10000 })
     } catch (error) {
@@ -378,10 +340,6 @@ async function enter(body, { fallback, via }) {
     if (status === 200 && data.phase) {
       clearInterval(slow)
       counts.done(data.code)
-      const seconds = (Date.now() - joining.at) / 1000
-      track('join_finished', { ...joining, seconds })
-      if (seconds >= 4) track('request_slow', { kind: 'join', seconds, result: 'ok' })
-      joining = null
       accept(data)
       play('join')
       if (!saved.picked) standOut()
@@ -391,7 +349,6 @@ async function enter(body, { fallback, via }) {
       clearInterval(slow)
       counts.trouble('refused', 'code')
       counts.stop()
-      joinFailed('code')
       forget(code)
       history.replaceState(null, '', '/')
       show('join', { error: `No game with the code ${code}. Check the host’s screen and type it again.` })
@@ -401,7 +358,6 @@ async function enter(body, { fallback, via }) {
       clearInterval(slow)
       counts.trouble('refused', 'other')
       counts.stop()
-      joinFailed('other')
       fallback(data.error)
       return
     }
@@ -410,11 +366,9 @@ async function enter(body, { fallback, via }) {
     if (blocked) began = Date.now()
     if (blocked) counts.trouble('refused', /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : /removed/.test(data.error) ? 'removed' : 'other')
     else counts.trouble('failed', reasonFor(reply))
-    joining.reason = !blocked ? reasonFor(reply) : /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : /removed/.test(data.error) ? 'removed' : 'other'
     if (refused(reply)) {
       clearInterval(slow)
       counts.stop()
-      joinFailed()
       if (/removed you from/.test(data.error)) dismiss(code)
       else forget(code)
       history.replaceState(null, '', '/')
@@ -426,11 +380,11 @@ async function enter(body, { fallback, via }) {
   }
   clearInterval(slow)
 }
-const enterRoom = (code, name, via) => {
+const enterRoom = (code, name) => {
   remember({ name })
   return enter(
     { action: 'join', code, name, avatar: saved.avatar, key: seatFor(code) },
-    { via, fallback: (error) => show('join', { code, error }) }
+    { fallback: (error) => show('join', { code, error }) }
   )
 }
 // Turns the textarea into prompts, or says exactly which line to fix.
@@ -468,10 +422,9 @@ async function createRoom(type, name) {
   remember({ creating: { key, type, at: Date.now() } })
   const s = await enter(
     { action: 'create', ...choices, ...(prompts.length && { prompts }), name, avatar: saved.avatar, solo, key },
-    { via: 'direct', fallback: (error) => show('setup', { type, error, prompts: typed }) }
+    { fallback: (error) => show('setup', { type, error, prompts: typed }) }
   )
   if (!s) return
-  track('room_created', { ...choices, solo, own_prompts: prompts.length })
   remember({ creating: null })
   if (solo && state && state.phase === 'lobby') move('start')
 }
@@ -483,9 +436,6 @@ function accept(s) {
   if (state && state.code === s.code && s.version < version) return
   const moved = !state || gameKey(state) !== gameKey(s)
   const before = state
-  // The room can move on a moment before this phone's own clock gets to zero.
-  const over = Math.abs(endsAt - Date.now()) < 900
-  if (moved && over && before && ui.ticking) burst()
   const ends = Date.now() + s.remaining * 1000
   endsAt = moved ? ends : Math.min(endsAt, ends)
   if (!before || before.code !== s.code) {
@@ -551,7 +501,6 @@ function advance() {
 function arrive(before) {
   const s = state
   play('scene')
-  countScene(s, before)
   if (s.phase === 'hunt') {
     if (before) play(s.tiebreak ? 'tie' : 'start')
     say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt}. ${s.remaining} seconds.`)
@@ -572,19 +521,6 @@ function arrive(before) {
     $('#stinger').innerHTML = `<b class="display">${shout}</b>`
     setTimeout(() => ($('#stinger').innerHTML = ''), 1700)
   }
-}
-const hosting = () => state.me === state.host
-// How far into the hunt or the vote it is, in seconds.
-const spent = () => (state.phase === 'vote' ? state.voteSeconds : state.seconds) - (endsAt - Date.now()) / 1000
-function countScene(s, before) {
-  const { round, rounds, seconds, solo, judge, prompt, total: players, tiebreak: sudden } = s
-  // Coming back after a refresh is not a new hunt.
-  if (s.phase === 'hunt' && (before || openedBy !== 'return'))
-    track('hunt_started', { round, rounds, seconds, solo, judge, prompt, players, sudden, host: hosting() })
-  if (!before || !hosting()) return
-  if (s.phase === 'results')
-    track('round_finished', { round, rounds, solo, judge, prompt, players, sudden, photos: s.submits, votes: s.votes })
-  if (s.phase === 'end') track('game_finished', { rounds, solo, players })
 }
 // Changing the screen under a finger would swallow the tap, so wait for it.
 function receive(s) {
@@ -616,13 +552,10 @@ function connectLive() {
 function connection() {
   const lost = view === 'game' && (failures > 1 || limited)
   lostAt = failures ? lostAt || Date.now() : 0
-  const still = slow && view === 'game' ? `Still ${doing[slow][0]}. Your place is saved.` : ''
-  $('#link').textContent = !lost && !still
+  $('#link').textContent = !lost
     ? ''
     : limited
     ? limitText(true)
-    : still
-    ? (failures && Date.now() - lostAt >= 10000 ? 'No answer yet. ' : '') + still
     : Date.now() - lostAt < 10000
     ? 'Reconnecting. Your place is saved.'
     : 'The game can’t be reached right now. Your place is saved, and this page keeps trying.'
@@ -659,53 +592,15 @@ async function refresh() {
     connection()
   }
 }
-// Each kind of move in words: what is taking so long, and that it worked.
-const doing = {
-  photo: ['sending your photo', 'Your photo got through.'],
-  name: ['saving the name', 'The name got through.'],
-  vote: ['sending your vote', 'Your vote got through.'],
-  start: ['starting the game', 'That got through. The game is on.'],
-  next: ['moving the game on', 'That got through.'],
-  skip: ['swapping the prompt', 'That got through. New prompt.'],
-  picture: ['changing your picture', 'Your new picture got through.'],
-  lock: ['changing the lock', 'That got through.'],
-  remove: ['removing that player', 'That got through.'],
-}
-// After four seconds, say what is happening. Nobody should wait in silence.
-function watchMove(kind) {
-  const began = Date.now()
-  const timer = setTimeout(() => {
-    slow = kind
-    connection()
-    // An open dialog hides the page, so it says it too.
-    if (dialog.open) $('#content').insertAdjacentHTML('beforeend', `<p class="slow" role="status">${$('#link').textContent}</p>`)
-  }, 4000)
-  return (result) => {
-    clearTimeout(timer)
-    const seconds = (Date.now() - began) / 1000
-    if (seconds >= 4) track('request_slow', { kind, seconds, result })
-    if (slow !== kind) return
-    slow = null
-    connection()
-    for (const el of document.querySelectorAll('.slow')) el.remove()
-    if (result === 'ok') toast(doing[kind][1])
-    else if (kind === 'vote' && result !== 'refused' && result !== 'left') toast('Voting ended while your vote was still on its way.')
-  }
-}
-const nextOrder = () => (order = Math.max(Date.now(), order + 1, ((state && state.order) || 0) + 1))
-// A move keeps trying until the room answers or the moment for it has passed. A
-// quiet one saves work in the background, so its errors stay quiet too.
-async function move(action, extra = {}, quiet = false) {
+// A move keeps trying until the room answers or the moment for it has passed.
+async function move(action, extra = {}) {
   if (moving && action !== 'leave') return
   const seat = credentials
   const moment = state && gameKey(state)
-  const kind = action === 'submit' ? (extra.photo ? 'photo' : 'name') : action === 'join' ? 'picture' : action
-  const current = (moving = { quiet, kind, began: Date.now() })
-  const settled = doing[kind] ? watchMove(kind) : () => {}
-  const replaces = Boolean(extra.photo && state.mine)
-  const body = { action, ...seat, order: nextOrder(), ...extra }
+  const current = (moving = {})
+  order = Math.max(Date.now(), order + 1, ((state && state.order) || 0) + 1)
+  const body = { action, ...seat, order, ...extra }
   let why = ''
-  let result = 'left'
   try {
     for (let tries = 1; ; tries++) {
       let reply
@@ -717,60 +612,43 @@ async function move(action, extra = {}, quiet = false) {
       if (seat !== credentials) return
       const { status, data } = reply
       if (status === 200) {
-        result = 'ok'
         connected()
         // The answer to your own tap shows at once.
         if (data.phase) accept(data)
         return data
       }
-      if (status >= 400 && status < 500) result = 'refused'
       if (refused(reply)) return void removed(seat.code, data.error)
       if (status === 404) return void removed(seat.code, gone)
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
-        if (status === 410) result = 'late'
-        if (extra.photo && !replaces) counts.add('photo', status === 410 ? 'late' : 'other')
-        if (replaces && status === 410) toast(keptFirst)
-        else if (!quiet || extra.photo) toast(data.error || 'That didn’t work. Try once more.', true)
+        if (extra.photo) counts.add('photo', status === 410 ? 'late' : 'other')
+        toast(data.error || 'That didn’t work. Try once more.', true)
         refresh()
         return
       }
       if (action === 'leave') return {}
       failures = Math.max(2, failures + 1)
       limited = reply.limit
-      why = result = reasonFor(reply)
+      why = reasonFor(reply)
       connection()
       await pause((limited ? 30000 : Math.min(4000, 800 * tries)) + Math.random() * 400)
       if (seat !== credentials) return
       if (gameKey(state) !== moment) {
         if (extra.photo && ['vote', 'results'].includes(state.phase) && !me().submitted) counts.add('photo', why)
         if (extra.photo && !state.crowd && !state.entries.some((e) => e.mine)) toast('Time ran out before your photo was sent.')
-        else if (replaces) toast(keptFirst)
         return
       }
     }
   } finally {
     if (moving === current) moving = null
-    settled(result)
   }
-}
-const keptFirst = 'The hunt ended before your new photo arrived. Your first one counts.'
-const idle = async () => {
-  while (moving) await new Promise((done) => setTimeout(done, 60))
 }
 // Shows progress on the tapped button, then puts its label back.
-async function act(b, label, action, extra) {
-  if (b.getAttribute('aria-busy') === 'true' || (moving && !moving.quiet)) return
+async function act(b, label, ...args) {
+  if (moving) return
   const before = b.innerHTML
-  const moment = gameKey(state)
   b.textContent = label
   b.setAttribute('aria-busy', 'true')
-  await idle()
-  let s
-  if (state && gameKey(state) === moment) {
-    // A quiet save may just have sent everything there was to send.
-    const details = typeof extra === 'function' ? extra() : extra
-    s = details === null ? state : await move(action, details)
-  }
+  const s = await move(...args)
   if (b.isConnected && b.textContent === label) {
     b.innerHTML = before
     b.removeAttribute('aria-busy')
@@ -813,72 +691,6 @@ function restoreDraft(s) {
   ui.objectName = String(read('sessionStorage', DRAFT + '-name', ''))
 }
 
-// What is on the screen but not in the room yet: a new photo, or a name being
-// changed. A half-written name counts, and an empty one never replaces a good one.
-function unsent() {
-  if (view !== 'game' || state.phase !== 'hunt' || state.canHunt === false || !(ui.photo || ui.renaming)) return null
-  const old = state.mine ? state.mine.object : ''
-  const object = ui.objectName.trim() || old
-  // Only a letter prompt with one or two players can't go without a name.
-  const needed = state.total < 3 && /^Starts with [A-Z]$/.test(state.prompt)
-  if (ui.photo ? needed && !object : object === old) return null
-  return { object, huntId: state.huntId, ...(ui.photo && { photo: ui.photo }) }
-}
-// The room has it now. `stay` leaves the name open, because nobody tapped Save.
-function landed(sent, stay) {
-  if (!state || state.huntId !== sent.huntId) return
-  const typed = ui.objectName.trim()
-  const open = state.phase === 'hunt' && (ui.photo || ui.renaming) && (stay || Boolean(typed && typed !== sent.object))
-  if (sent.photo && ui.photo === sent.photo) {
-    ui.photo = null
-    ui.retaken = true
-    dropDraft()
-  }
-  ui.renaming = Boolean(open)
-  // They kept typing while it was on its way.
-  if (open && unsent()) saveSoon()
-  paint()
-}
-function countPhoto(sent, began, replaced, auto, shots) {
-  if (!sent.photo) return
-  track('photo_sent', { seconds: state.phase === 'hunt' ? spent() : state.seconds, upload: (Date.now() - began) / 1000, kilobytes: (sent.photo.length * 0.75) / 1024, shots, named: Boolean(sent.object), replaced, auto })
-}
-// Others can end the hunt at any moment once this player is in. So changes to a
-// find that was sent already go out by themselves, a moment after each pause.
-let saveTimer
-function saveSoon(ms = 1000) {
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(quietSave, ms)
-}
-async function quietSave() {
-  clearTimeout(saveTimer)
-  const extra = unsent()
-  if (!extra) return
-  if (moving) return saveSoon(200)
-  const began = Date.now()
-  const replaced = Boolean(state.mine)
-  const { shots } = ui
-  if (!(await move('submit', extra, true))) return
-  if (state) countPhoto(extra, began, replaced, document.hidden, shots)
-  landed(extra, true)
-}
-// The phone is being locked or put away, and may not run again before time is up.
-async function sendOff() {
-  if (!state || state.phase !== 'hunt') return
-  // At zero, a photo that waits for "Use it" counts. Close to zero it counts here too.
-  if (camera && endsAt - Date.now() < 30000) camera.usePhoto()
-  const extra = unsent()
-  if (!extra || ui.sentOff === extra.object + Boolean(extra.photo)) return
-  ui.sentOff = extra.object + Boolean(extra.photo)
-  track('auto_sent', { when: 'hidden', named: Boolean(extra.object), photo: Boolean(extra.photo) })
-  // A beacon survives the page but is too small for a photo, and must not overtake one.
-  if (!extra.photo && !(moving && moving.kind === 'photo'))
-    return beacon({ action: 'submit', ...credentials, order: nextOrder(), ...extra })
-  await idle()
-  await quietSave()
-  if (credentials && document.hidden) beacon({ action: 'away', ...credentials })
-}
-
 // A photo that fails to load tries again by itself, then waits for a tap. The
 // state sits on the frame around it, where a repaint leaves it alone.
 const frameOf = (img) => img.closest('.zoom, .frame')
@@ -916,19 +728,13 @@ addEventListener('online', () => document.querySelectorAll('[data-load=lost]').f
 
 
 // The camera screen offers another way to take the photo when it can't open.
-function watchCamera(use) {
+function watchCamera() {
   const screen = $('#krl-camera')
   if (!screen) return
-  let told = ''
   const look = () => {
-    const { stage } = screen.dataset
-    if (told || !['live', 'fallback'].includes(stage)) return
-    told = stage
-    if (stage === 'live') return track('camera_opened', { for: use })
+    if (screen.dataset.stage !== 'fallback') return
     const able = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
-    const reason = !window.isSecureContext ? 'insecure' : able ? 'blocked' : 'unsupported'
-    counts.once('camera', reason)
-    track('camera_blocked', { for: use, reason })
+    counts.once('camera', !window.isSecureContext ? 'insecure' : able ? 'blocked' : 'unsupported')
   }
   look()
   new MutationObserver(look).observe(screen, { attributes: true, attributeFilter: ['data-stage'] })
@@ -939,16 +745,9 @@ async function takePhoto() {
     await loadCamera(1)
   } catch {
     counts.once('camera', 'load')
-    track('camera_blocked', { for: 'find', reason: 'load' })
     return toast('The camera didn’t load. Check your signal and tap again.', true)
   }
   if (!state || state.huntId !== huntId) return
-  const shot = () => {
-    const seconds = spent()
-    if (++ui.shots === 1) track('photo_taken', { seconds })
-    else track('photo_retaken', { seconds, shots: ui.shots })
-  }
-  let snapped = false
   camera.openCamera({
     title: prompt,
     note: 'Objects, not people.',
@@ -957,34 +756,25 @@ async function takePhoto() {
     size: crowd ? 560 : 900,
     quality: crowd ? 0.65 : 0.78,
     endsAt,
-    onShutter() {
-      snapped = true
-      play('shutter')
-      buzz(15)
-      shot()
-    },
+    onShutter: () => play('shutter'),
     onPhoto(photo) {
       if (!state || state.phase !== 'hunt' || state.huntId !== huntId)
         return toast('That prompt is over, so the photo wasn’t used.')
-      // Photos from the phone's own camera or library never press this shutter.
-      if (!snapped) shot()
       ui.photo = photo
       ui.renaming = false
       ui.objectName = ui.objectName || (state.mine ? state.mine.object : '')
       keepDraft(photo)
       paint()
-      if (state.mine) quietSave()
     },
     onClose() {},
   })
-  watchCamera('find')
+  watchCamera()
 }
 async function takeSelfie() {
   try {
     await loadCamera(1)
   } catch {
     counts.once('camera', 'load')
-    track('camera_blocked', { for: 'picture', reason: 'load' })
     return toast('The camera didn’t load. Pick a creature, or tap again.', true)
   }
   closeDialog()
@@ -994,17 +784,14 @@ async function takeSelfie() {
     size: 128,
     square: true,
     quality: 0.8,
-    onShutter() {
-      play('shutter')
-      buzz(15)
-    },
+    onShutter: () => play('shutter'),
     onPhoto(photo) {
       remember({ picked: true })
       changePicture(photo)
     },
     onClose() {},
   })
-  watchCamera('picture')
+  watchCamera()
 }
 // Nobody picked these faces, so two players shouldn't be handed the same one.
 function standOut() {
@@ -1054,7 +841,7 @@ async function keepWinners(s) {
 async function loadLink(code) {
   if (link.code === code && link.svg) return
   const url = new URL('/?join=' + code, location.origin)
-  link = { code, url: url.href + '&link', svg: '' }
+  link = { code, url: url.href, svg: '' }
   try {
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
       const { host } = await (await fetch('/invite-host')).json()
@@ -1064,7 +851,7 @@ async function loadLink(code) {
   try {
     const { renderSVG } = await import('/qr.js')
     if (link.code !== code) return
-    link = { code, url: url.href + '&link', svg: renderSVG(url.href, { ecc: 'M', border: 2 }) }
+    link = { code, url: url.href, svg: renderSVG(url.href, { ecc: 'M', border: 2 }) }
     if (view === 'game') paint()
   } catch (err) {
     // The code and the link still work without a picture.
@@ -1099,7 +886,7 @@ if (window.visualViewport) {
 const actions = {
   help: () => modal(screens.help(state)),
   home: () => home(),
-  return: () => enterRoom(saved.code, saved.name, 'return'),
+  return: () => enterRoom(saved.code, saved.name),
   solo: () => show('setup', { type: 'solo' }),
   create: () => show('setup', { type: 'create' }),
   join: () => show('join'),
@@ -1112,28 +899,6 @@ const actions = {
     sound.muted = !sound.muted
     paintHeader()
     toast(sound.muted ? 'Sound off' : 'Sound on')
-    track('settings_changed', { setting: 'mute', on: Boolean(sound.muted) })
-  },
-  settings: () => modal(settingsHtml(), 'settings'),
-  toggle(b) {
-    const { key } = b.dataset
-    const on = b.getAttribute('aria-checked') !== 'true'
-    const settings = { ...recall().settings, [key]: on }
-    remember({ settings })
-    // Turning a sound on while the speaker is off means they want to hear it.
-    if (on && audible.includes(key) && sound.muted) {
-      sound.muted = false
-      paintHeader()
-    }
-    if (key === 'stats' && stats) stats.allow(on, phoneType())
-    track('settings_changed', { setting: key, on })
-    if (key === 'music') play('scene')
-    if (key === 'effects') play('tap')
-    if (key === 'vibration') buzz(30)
-    tick()
-    const next = document.createElement('template')
-    next.innerHTML = settingsHtml()
-    morph($('#content'), next.content)
   },
   room: () => modal(screens.room(state, link, canShare), 'room'),
   picture: () => modal(screens.faces(saved.avatar), 'picture'),
@@ -1145,27 +910,19 @@ const actions = {
   camera: takePhoto,
   rename() {
     ui.renaming = true
-    ui.retaken = false
-    ui.objectName = ui.before = state.mine.object
+    ui.objectName = state.mine.object
     paint()
   },
-  async keep() {
-    clearTimeout(saveTimer)
-    const { before } = ui
-    const { huntId } = state
+  keep() {
+    ui.photo = null
+    dropDraft()
     ui.renaming = false
-    ui.objectName = before
     paint()
-    // Part of the new name may be in the room already.
-    await idle()
-    if (state && state.phase === 'hunt' && state.huntId === huntId && !ui.renaming && state.mine.object !== before)
-      move('submit', { object: before, huntId }, true)
   },
   swap: () => modal(screens.confirmSwap()),
-  async skip() {
+  skip(b) {
     closeDialog()
-    const swapped = { prompt: state.prompt, seconds: spent() }
-    if (await move('skip')) track('prompt_swapped', swapped)
+    move('skip')
   },
   leave: () => (state.solo || state.phase === 'end' ? leave() : modal(screens.confirmLeave())),
   exit: leave,
@@ -1194,22 +951,18 @@ const actions = {
   async vote(b) {
     const { target } = b.dataset
     const inDialog = dialog.open
-    const voted = { seconds: spent(), sudden: state.tiebreak }
     const s = await act(b, 'Voting', 'vote', { target })
     if (!s) return
-    track('vote_cast', voted)
     play('vote')
     if (state.phase === 'vote') ui.votedFor = target
     if (inDialog && dialog.open) closeDialog()
     paint()
   },
   start: (b) => act(b, 'Starting', 'start'),
-  async next(b) {
+  next(b) {
     // A tap meant for "Leaderboard" must not start the next round.
     if (Date.now() - ui.boardAt < 700) return
-    const { phase, round, total, solo } = state
-    const s = await act(b, 'Loading', 'next', { from: phase + round })
-    if (s && phase === 'end') track('play_again', { players: total, solo })
+    return act(b, 'Loading', 'next', { from: state.phase + state.round })
   },
   async save(b) {
     const { src, name } = b.dataset
@@ -1254,16 +1007,6 @@ const actions = {
   },
   dismiss: () => ($('#warning').innerHTML = ''),
 }
-const audible = ['effects', 'music']
-const settingsHtml = () => {
-  const on = (key) => setting(key) && !(sound.muted && audible.includes(key))
-  return screens.settings({
-    on,
-    muted: sound.muted,
-    vibrates: Boolean(navigator.vibrate),
-    private: Boolean(stats && stats.blocked),
-  })
-}
 document.addEventListener('pointerdown', () => (pressedAt = Date.now()))
 document.addEventListener('click', (event) => {
   const lost = event.target.closest('[data-load=lost]')
@@ -1277,7 +1020,6 @@ document.addEventListener('input', ({ target }) => {
   if (target.id === 'object') {
     ui.objectName = target.value
     keepDraft()
-    if (state && state.mine) saveSoon()
     if (ui.nameError) {
       ui.nameError = ''
       paint()
@@ -1286,28 +1028,27 @@ document.addEventListener('input', ({ target }) => {
   if (target.name === 'code') target.value = target.value.replace(/\D/g, '').slice(0, 4)
   if (target.name === 'name' || target.name === 'prompts') form[target.name] = target.value
 })
-async function submitFind(b, timeUp) {
-  if (!ui.objectName.trim() && !timeUp) {
+function submitFind(b, timeUp) {
+  const object = ui.objectName.trim() || (timeUp && state.mine ? state.mine.object : '')
+  if (!object && !timeUp) {
     ui.nameError = 'Type what it is, then send.'
     play('error')
     paint()
     return pointAt($('#object'))
   }
-  const began = Date.now()
-  const { huntId } = state
-  const replaced = Boolean(state.mine)
-  const { shots } = ui
-  let sent = { object: ui.objectName.trim(), huntId }
-  const s = await act(b, 'Sending', 'submit', () => {
-    clearTimeout(saveTimer)
-    const extra = unsent()
-    if (extra) sent = extra
-    return extra
+  const extra = { object, huntId: state.huntId }
+  if (ui.photo) extra.photo = ui.photo
+  const sent = ui.photo
+  return act(b, 'Sending', 'submit', extra).then((s) => {
+    if (!s || !state || state.huntId !== extra.huntId) return
+    if (ui.photo === sent) {
+      ui.photo = null
+      dropDraft()
+    }
+    ui.renaming = false
+    play('sent')
+    paint()
   })
-  if (!s || !state || state.huntId !== huntId) return
-  countPhoto(sent, began, replaced, Boolean(timeUp), shots)
-  play('sent')
-  landed(sent)
 }
 main.addEventListener('submit', (event) => {
   event.preventDefault()
@@ -1322,10 +1063,10 @@ main.addEventListener('submit', (event) => {
   }
   if (type === 'code') {
     if (!/^\d{3,4}$/.test(value)) return again('The code is three or four numbers. It’s on the host’s screen.')
-    return saved.name ? enterRoom(value, saved.name, 'code') : show('join', { code: value })
+    return saved.name ? enterRoom(value, saved.name) : show('join', { code: value })
   }
   if (type !== 'solo' && !value) return again('Type a nickname first. Anything works.')
-  return type === 'join' ? enterRoom(form.code, value, form.code === invited ? openedBy : 'code') : createRoom(type, value)
+  return type === 'join' ? enterRoom(form.code, value) : createRoom(type, value)
 })
 
 /* ---- Time */
@@ -1337,49 +1078,14 @@ function warn(text, at) {
   say(text)
   play('hurry')
 }
-/* The clock holds ten seconds of pressure, then gives. It is drawn beside the page,
-   takes no taps, and stops short of every button, so it can't get in the way. */
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
-function burst() {
-  if (ui.burst || !setting('burst')) return
-  ui.burst = true
-  if (document.hidden) return
-  play('burst')
-  buzz([35, 40, 140])
-  const box = $(document.body.classList.contains('pinned') ? '.pin .clock' : '#clock').getBoundingClientRect()
-  if (calm.matches || !box.height || box.bottom < 0 || box.top > innerHeight) return
-  const x = box.left + box.width / 2
-  const y = box.top + box.height / 2
-  const gaps = Array.from(main.querySelectorAll('.primary, .pink, input'), (el) => {
-    const r = el.getBoundingClientRect()
-    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
-  })
-  const reach = Math.round(Math.min(130, ...gaps))
-  const bits = Array.from({ length: 18 }, (_, i) => {
-    const bubble = i % 3 === 2
-    const angle = i * 20 + Math.random() * 14
-    return `<i class="${bubble ? 'bubble' : 'shard'}" style="--turn:${angle.toFixed()}deg;--go:${Math.round(reach * (0.5 + Math.random() * 0.34))}px;--size:${Math.round(8 + Math.random() * 10)}px"></i>`
-  })
-  const el = document.createElement('div')
-  el.className = 'burst'
-  el.setAttribute('aria-hidden', 'true')
-  el.style.cssText = `left:${x}px;top:${y}px;--reach:${reach}px`
-  el.innerHTML = '<b></b>' + bits.join('')
-  document.body.append(el)
-  setTimeout(() => el.remove(), 900)
-}
 let lastSecond
-let fuse
 function tick() {
   const clock = $('#clock')
   const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
   const timed = Boolean(clock)
   const hunting = timed && state.phase === 'hunt'
   const busy = timed && (hunting ? state.canHunt !== false && !(state.mine && !ui.photo && !ui.renaming) : state.canVote !== false && !me().voted)
-  const strained = timed && left <= 10 && left > 0 && setting('burst')
   document.body.classList.toggle('urgent', timed && left <= 10)
-  document.body.dataset.strain = !strained ? '' : left > 7 ? 1 : left > 4 ? 2 : left > 2 ? 3 : 4
-  document.body.classList.toggle('spent', timed && !left && ui.burst)
   if (!timed || !busy || left > 30 || !left || (left < 20 && left > 10)) $('#warning').innerHTML = ''
   if (!timed) return
   const total = hunting ? state.seconds : state.voteSeconds
@@ -1390,27 +1096,17 @@ function tick() {
   if (busy && left <= 10 && left) {
     warn('10 seconds left', 10)
     if (left !== lastSecond) play('tick')
-    if (left !== lastSecond && strained && (left === 7 || left === 4 || left === 2)) play('strain')
-  }
-  if (left) ui.ticking = true
-  if (left === 1 && lastSecond !== 1) {
-    clearTimeout(fuse)
-    fuse = setTimeout(tick, endsAt - Date.now() + 4)
   }
   lastSecond = left
   if (sound.urgency) sound.urgency(left < 30 ? 1 - left / 30 : 0)
-  if (left) return
-  // Out of time: send what there is rather than lose it, even without a name. This
-  // goes first, and the burst only after the request is on its way.
-  const extra = hunting && !ui.autoSent && !(moving && !moving.quiet) && unsent()
-  if (extra) {
+  // Out of time: send what there is rather than lose it, even without a name.
+  // Only a letter prompt with one or two players can't go without one.
+  if (left || !hunting || ui.autoSent || moving) return
+  const named = Boolean(ui.objectName.trim() || (state.mine && state.mine.object))
+  const letter = state.total < 3 && /^Starts with [A-Z]$/.test(state.prompt)
+  if (ui.photo ? named || !letter : ui.renaming && ui.objectName.trim()) {
     ui.autoSent = true
-    track('auto_sent', { when: 'zero', named: Boolean(extra.object), photo: Boolean(extra.photo) })
     submitFind(main.querySelector('.compose .primary'), true)
-  }
-  if (ui.ticking && !ui.burst && Date.now() - endsAt < 1500) {
-    burst()
-    document.body.classList.toggle('spent', ui.burst)
   }
 }
 function pollDelay() {
@@ -1441,18 +1137,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return back()
   counts.leaving()
   // The phone's own camera hides the page too. That isn't leaving.
-  if (!credentials || (camera && camera.isPicking())) return
-  sendOff()
-  beacon({ action: 'away', ...credentials })
+  if (credentials && !(camera && camera.isPicking())) beacon({ action: 'away', ...credentials })
 })
 addEventListener('pageshow', back)
-addEventListener('pagehide', () => {
-  counts.leaving()
-  sendOff()
-  joinFailed(null, true)
-  if (moving && Date.now() - moving.began >= 4000)
-    track('request_slow', { kind: moving.kind, seconds: (Date.now() - moving.began) / 1000, result: 'left' })
-})
+addEventListener('pagehide', counts.leaving)
 addEventListener('online', back)
 addEventListener('offline', () => {
   failures = Math.max(failures, 2)
@@ -1461,7 +1149,6 @@ addEventListener('offline', () => {
 
 /* ---- Begin. A link with a code goes straight in when this phone knows a name. */
 
-track('page_opened', { via: openedBy })
-if (invited && (saved.name || (saved.seats || {})[invited])) enterRoom(invited, saved.name || 'Player', openedBy)
+if (invited && (saved.name || (saved.seats || {})[invited])) enterRoom(invited, saved.name || 'Player')
 else if (invited) show('join', { code: invited })
 else show('home')
