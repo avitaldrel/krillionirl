@@ -503,6 +503,7 @@ function accept(s) {
   if (s.phase === 'hunt' && s.round === 1 && moved && !s.tiebreak) saveKeepsakes([])
   if (s.phase === 'results' && moved) keepWinners(s)
   paint()
+  inherit(before)
   if (moved || first) arrive(before)
   else if (s.phase === 'lobby' && s.total > before.total) play('join')
   if (s.live && !socket) connectLive()
@@ -513,6 +514,14 @@ function accept(s) {
   if (build === undefined) build = s.build
   // Pick up a new version between rounds. The seat survives a reload.
   if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && ui.step === 2 && !ui.panel && !$('#krl-camera')) location.reload()
+}
+// Whoever is handed the room is told, or a Start button appears out of nowhere.
+// During a round there is nothing for a host to do, and the next button says enough.
+function inherit(before) {
+  if (!before || before.code !== state.code || before.host === state.host || !hosting() || ['hunt', 'vote'].includes(state.phase)) return
+  const old = before.players.find((p) => p.id === before.host)
+  const gone = !state.players.some((p) => p.id === before.host && !p.left)
+  toast(`${old ? old.name : 'The host'} ${gone ? 'left' : 'stepped away'}. You’re the host now.`)
 }
 // A guest's lobby shows the rule. Whoever never saw it gets it once, for the whole
 // of their first hunt.
