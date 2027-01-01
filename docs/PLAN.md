@@ -66,7 +66,7 @@ The room protocol is copied from [Elliot Drel's games](https://github.com/Elliot
 
 1. **The phone makes its own seat.** `key` (a UUID) is created and saved for that code before the first request. Every retry sends the same one, so a lost reply never loses or doubles a player. `create` works the same way: the same `key` returns the same room.
 2. **Requests are safe to repeat.** `create`, `join`, `submit`, `vote`, `next` and `leave` retry up to three times on no connection, 409 and 5xx. Each move carries `order`, a number that only grows on that phone. The server answers an already-handled `order` with the current snapshot, never an error.
-3. **Only a clear answer ends the wait.** A 404 for this code ends it. A dropped connection, a 5xx or a 429 shows "Reconnecting" and keeps trying, and never throws away the seat.
+3. **Only a clear answer ends the wait.** A 404 for this code ends it. A dropped connection, a 5xx or a 429 shows "Reconnecting" and keeps trying, and never throws away the seat. After 30 seconds without any answer while the page is open, the phone goes to the home screen with a button back to the room. The seat is kept.
 4. **Snapshots carry `version`.** It grows with every change. Phones ignore anything older than what they show.
 5. **Live updates are a bonus.** If the socket is blocked, polling every 5 s, and every second once a clock runs out, plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
 6. **A taken name is not an error.** The second Sam becomes "Sam 2".

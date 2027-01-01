@@ -19,7 +19,8 @@ const inApps = {
 const slow4g = { latency: 562, downloadThroughput: 180000, uploadThroughput: 84375, offline: false }
 
 // The page only takes this from a room that answered with a seat.
-const inLobby = () => document.body.dataset.scene === 'lobby'
+// A page that has only begun to arrive has no body yet. Reading it would end the wait at once.
+const inLobby = () => document.body?.dataset.scene === 'lobby'
 
 export async function browsers({ base, seed, rate = 0.45, only, tally, fail, note, running, playwright, qrFile, engine: wanted, closers }) {
   const folder = [playwright, process.env.PLAYWRIGHT_DIR, shared].find((d) => d && existsSync(path(d, 'playwright-core')))
@@ -229,6 +230,24 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     p.door.line.down = false
     await p.context.setOffline(false)
     await lobby(p.page, 'still out 10 s after the connection came back, without a second tap', 10000)
+    tally.joined++
+    await people(1)
+  })
+  both('no-answer', async ({ phone, go, type, tap, lobby, people }) => {
+    // Half a minute of silence ends on the home screen, one tap from the same seat.
+    const p = await phone()
+    tally.attempts++
+    await go(p.page, p.url)
+    await type(p.page)
+    p.door.line.down = true
+    await p.context.setOffline(true)
+    await tap(p.page)
+    const again = p.page.locator('.home [data-do=return]')
+    await again.waitFor({ timeout: 40000 })
+    p.door.line.down = false
+    await p.context.setOffline(false)
+    await again.click()
+    await lobby(p.page, 'still out after trying again from the home screen')
     tally.joined++
     await people(1)
   })

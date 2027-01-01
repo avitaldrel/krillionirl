@@ -36,7 +36,12 @@ function check() {
   try {
     if (new URLSearchParams(location.search).get('join')) localStorage.setItem('krillionirl-boot', Date.now())
   } catch {}
-  if (tries >= 6) return
+  if (tries >= 6) {
+    // The invitation never opened. The home screen is the last thing left to try.
+    name = ''
+    if (location.search) location.replace('/')
+    return
+  }
   name = 'boot' + (tries + 1)
   location.reload()
 }

@@ -285,7 +285,7 @@ function paint() {
     view === 'game'
       ? gameHtml()
       : view === 'home'
-      ? screens.home({ name: saved.name || '', ...form, last: saved.code && Date.now() - saved.at < 3600_000 && saved.code })
+      ? screens.home({ name: saved.name || '', ...form, last: form.last || (saved.code && Date.now() - saved.at < 3600_000 && saved.code) })
       : screens[view]({ name: saved.name || '', ...form })
   // Only a room that answered can put a phone in one of its phases.
   document.body.dataset.scene = view === 'game' ? state.phase : view
@@ -429,8 +429,17 @@ async function enter(body, { fallback, via }) {
   let began = Date.now()
   const report = (error) =>
     show('entering', { code, slow: true, error, dead: !error && Date.now() - began >= 10000 })
+  // Half a minute without any answer, and they are better off at home, one tap from
+  // trying again. Only time in front of the page counts, not a phone in a pocket.
+  let silent = 0
   const slow = setInterval(() => {
     if (mine !== entry || view === 'game' || form.error) return
+    if (!document.hidden && ++silent >= 60) {
+      joinFailed()
+      home()
+      show('home', { last: code })
+      return toast(code ? `Room ${code} didn’t answer. Your place is saved.` : 'Your room didn’t open. Try again.', true)
+    }
     const waited = Date.now() - began
     if ((waited >= 3500 && !form.slow) || (waited >= 10000 && !form.dead)) report()
   }, 500)
@@ -486,6 +495,7 @@ async function enter(body, { fallback, via }) {
     // Locked or full can change, so say so and keep the place in line.
     const blocked = status > 400 && status < 500 && status !== 408 && status !== 429
     if (blocked) began = Date.now()
+    if (blocked || limited) silent = 0
     if (blocked) counts.trouble('refused', /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : /removed/.test(data.error) ? 'removed' : 'other')
     else counts.trouble('failed', reasonFor(reply))
     attempt.reason = !blocked ? reasonFor(reply) : /unlock/.test(data.error) ? 'locked' : /full/.test(data.error) ? 'full' : /removed/.test(data.error) ? 'removed' : 'other'
@@ -1231,7 +1241,7 @@ const actions = {
     $('.front').scrollTo({ top: 0, behavior: glide() })
     $('.home .host').focus({ preventScroll: true })
   },
-  return: () => enterRoom(saved.code, saved.name, 'return'),
+  return: () => enterRoom(form.last || saved.code, saved.name, 'return'),
   menu: () => panel('menu'),
   // The big code goes back to where it was opened.
   close: () => panel(ui.panel === 'code' ? ui.from : ''),

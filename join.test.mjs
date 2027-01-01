@@ -11,7 +11,7 @@ function boot({ search = '', name = '', stuck = true, readyState = 'complete', s
   const page = { removed: 0, added: [], reloads: 0, notes: new Map(), timers: [], on: {} }
   const window = {
     name, URLSearchParams, Date, Number,
-    location: { search, reload: () => page.reloads++ },
+    location: { search, reload: () => page.reloads++, replace: (to) => (page.went = to) },
     localStorage: { setItem: (key, value) => page.notes.set(key, value) },
     document: { readyState, addEventListener: () => {}, documentElement: {}, querySelector: (s) => (s.startsWith('link') ? link : stuck ? {} : null),
       createElement: () => ({}), head: { append: (el) => page.added.push(el) } },
@@ -56,6 +56,11 @@ test('a file that hangs is fetched again, though the page never finishes loading
   hopeless.on.load()
   hopeless.wait(60000)
   assert.equal(hopeless.reloads, 0)
+  assert.equal(hopeless.went, '/')
+  const home = boot({ name: 'boot6' })
+  home.wait(60000)
+  assert.equal(home.reloads, 0)
+  assert.equal(home.went, undefined, 'home has nowhere else to go')
 })
 
 test('a stylesheet that hangs is replaced, without losing the page', () => {

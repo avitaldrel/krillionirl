@@ -126,7 +126,7 @@ export const name = ({ code, name = '', error, busy }) =>
     ? question('name', `Room ${room(code)}`, pitch, error, nameField(name), busy ? 'Joining' : 'Join', busy)
     : question('name', 'Host', '', error, nameField(name), busy ? 'Opening' : 'Open the room', busy)
 
-// Shown until the room answers. It never gives up on its own.
+// Shown until the room answers. After half a minute of silence, app.js goes home.
 export function entering({ code, slow, dead, error }) {
   const room = `Room\u00a0${escape(code || '')}`
   const [title, text] = /unlock/.test(error)
