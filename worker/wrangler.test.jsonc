@@ -1,10 +1,13 @@
 {
   // The test copy: npx wrangler deploy -c wrangler.test.jsonc
   // Apart from the name, address and database, keep it the same as wrangler.jsonc.
-  // It has no routes, so it can never take over krillionirl.com.
+  // Its only route is test.krillionirl.com. Never add krillionirl.com here: that
+  // would take over the live site. Rooms hosted on test.krillionirl.com fill with
+  // pretend players. The workers.dev address stays empty, for checks/play.mjs.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "krillionirl-test",
   "main": "index.mjs",
+  "routes": [{ "pattern": "test.krillionirl.com", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2026-04-07",

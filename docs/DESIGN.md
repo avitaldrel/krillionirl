@@ -21,7 +21,7 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **One way to win: most niche.** Funny, weird and mix are gone, with every tag and explanation they needed.
 - **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind one "Options" in the lobby, for the host only.
 - **Your picture is a selfie.** It comes right after your name: "Take a selfie to be you". Or "Use an emoji", from a few odd ones, never a row of smileys. Nobody waits for it: the seat is taken first, and doing nothing gives you one of those emoji. The cartoon creatures are gone.
-- **No solo.** Two players or more. To try a game alone, `/?test` fills the room with pretend players.
+- **No solo.** Two players or more. To try a game alone, host on test.krillionirl.com, which fills the room with pretend players. `/?test` does the same elsewhere.
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.

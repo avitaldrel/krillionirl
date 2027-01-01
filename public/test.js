@@ -1,7 +1,7 @@
-// Pretend players, so one person can try a whole game: open krillionirl.com/?test
-// and host. app.js loads this only then. They join the room, send made-up
-// photos, vote and come along to the next round. They live in this page, so they
-// stop when it closes, and the server records nothing from a test room.
+// Pretend players, so one person can try a whole game: host on test.krillionirl.com,
+// or open krillionirl.com/?test and host. app.js loads this only then. They join the
+// room, send made-up photos, vote and come along to the next round. They live in this
+// page, so they stop when it closes, and the server records nothing from a test room.
 const people = [['Maya', '🦝'], ['Leo', '🦷'], ['Priya', '🗿'], ['Sam', '🧻']]
 // Real photos, all CC0 on Wikimedia Commons: Garden Gnome, Gnome on roof, Day 60
 // Just ducky, Doll Museum of London, Museo Universitario de Historia Natural 02,
@@ -19,6 +19,18 @@ const uuid = () =>
   '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
     (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
   )
+
+// The same seats after a reload. New ones would leave four dead players behind.
+function keysFor(code) {
+  const name = 'pretend-' + code
+  const fresh = people.map(uuid)
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(name))
+    if (kept?.length === people.length) return kept
+    sessionStorage.setItem(name, JSON.stringify(fresh))
+  } catch {}
+  return fresh
+}
 
 async function ask(body) {
   try {
@@ -45,8 +57,8 @@ const picture = async (file) => {
 
 // `deck` is shared and `place` is this player's turn to draw, so no two photos in a
 // round are the same.
-async function player([name, emoji], code, open, deck, place) {
-  const seat = { code, token: uuid() }
+async function player([name, emoji], token, code, open, deck, place) {
+  const seat = { code, token }
   let s = await ask({ action: 'join', code, key: seat.token, name, avatar: 'emoji:' + emoji })
   if (!s.ok) return
   let hunt = ''
@@ -79,5 +91,6 @@ async function player([name, emoji], code, open, deck, place) {
 // `open` says whether this page is still in that room.
 export function fill(code, open = () => true) {
   const deck = [...finds].sort(() => Math.random() - 0.5)
-  return Promise.all(people.map((who, i) => wait(600 * i).then(() => player(who, code, open, deck, i)).catch(() => {})))
+  const keys = keysFor(code)
+  return Promise.all(people.map((who, i) => wait(600 * i).then(() => player(who, keys[i], code, open, deck, i)).catch(() => {})))
 }

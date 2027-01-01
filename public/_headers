@@ -5,8 +5,10 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
-  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://krillionirl.com https://us.i.posthog.com ws://localhost:* ws://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://krillionirl.com wss://test.krillionirl.com https://us.i.posthog.com ws://localhost:* ws://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 
 # The test copy must never show up in a search.
+https://test.krillionirl.com/*
+  X-Robots-Tag: noindex
 https://krillionirl-test.avitaldrel.workers.dev/*
   X-Robots-Tag: noindex

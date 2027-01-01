@@ -3,7 +3,7 @@ import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
 // one would be left behind. So nothing may start before the move.
-if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
+if (location.protocol === 'http:' && /^(test\.)?krillionirl\.com$/.test(location.hostname)) {
   location.replace('https:' + location.href.slice(5))
   throw Error('Moving to the secure page')
 }
@@ -11,8 +11,9 @@ if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
 const $ = (s) => document.querySelector(s)
 const main = $('main')
 const query = new URLSearchParams(location.search)
-// krillionirl.com/?test fills your room with pretend players, see test.js.
-const testing = query.has('test')
+// krillionirl.com/?test, or any room you host on test.krillionirl.com, fills with
+// pretend players, see test.js.
+const testing = query.has('test') || location.hostname === 'test.krillionirl.com'
 const invited = (query.get('join') || '').trim().toUpperCase()
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
