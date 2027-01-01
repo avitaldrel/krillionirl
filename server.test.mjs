@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { rarity } from './objects.mjs'
+import { pickPrompt, prompts } from './prompts.mjs'
+import { play } from './rules.mjs'
 import { createServer } from './server.mjs'
 
 const photo =
@@ -64,13 +66,13 @@ test('solo awards one find and rejects photos from skipped or previous hunts', a
     players: [a],
     move,
   } = await game(t, 1, { rounds: 3 })
-  await move(a, 'join', { name: 'Visitor' }, 409)
+  await move(a, 'join', { name: 'Visitor' }, 403)
   const first = await move(a, 'start')
   const skipped = await move(a, 'skip')
   assert.ok(first.huntId)
   assert.notEqual(skipped.huntId, first.huntId)
   assert.notEqual(skipped.prompt, first.prompt)
-  await move(a, 'submit', { photo, huntId: first.huntId }, 409)
+  await move(a, 'submit', { photo, huntId: first.huntId }, 410)
   const result = await move(a, 'submit', { photo, huntId: skipped.huntId })
   assert.equal(result.phase, 'results')
   assert.equal(result.players[0].score, rarity('mug'))
@@ -81,7 +83,7 @@ test('solo awards one find and rejects photos from skipped or previous hunts', a
   const second = await move(a, 'next')
   assert.equal(second.round, 2)
   assert.notEqual(second.huntId, skipped.huntId)
-  await move(a, 'submit', { photo, huntId: skipped.huntId }, 409)
+  await move(a, 'submit', { photo, huntId: skipped.huntId }, 410)
 })
 
 test('letter prompts and blank names are checked before a photo counts', async (t) => {
@@ -107,7 +109,7 @@ test('two players score by rarity, host continues and replay resets scores', asy
   await move(b, 'submit', { photo, object: 'slide rule' })
   const edited = await move(b, 'submit', { object: 'slide rule' })
   assert.equal(edited.mine.object, 'slide rule')
-  await move(a, 'skip', {}, 409)
+  await move(a, 'skip', {}, 403)
   const result = await move(a, 'submit', { photo })
   assert.equal(result.phase, 'results')
   assert.deepEqual(
@@ -159,7 +161,7 @@ test('group voting hides names, blocks self and repeat votes, then reveals score
   const target = cached.entries.find((e) => e.mine).id
   await move(a, 'vote', { target }, 400)
   await move(b, 'vote', { target })
-  await move(b, 'vote', { target }, 409)
+  await move(b, 'vote', { target }, 410)
   await move(c, 'vote', { target })
   const result = await move(a, 'vote', {
     target: vote.entries.find((e) => e.mine).id,
@@ -184,7 +186,7 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(a, 'submit', { photo })
   await move(b, 'submit', { photo })
   elapse(65)
-  await move(c, 'submit', { photo }, 409)
+  await move(c, 'submit', { photo }, 410)
   const vote = await move(c, 'state')
   assert.equal(vote.phase, 'vote')
   assert.equal(vote.remaining, 44)
@@ -236,7 +238,7 @@ test('a crowd votes on fair samples and follows its host', async (t) => {
   const { players, move, elapse } = await game(t, 250)
   const [host, guest] = players
   await move(host, 'start')
-  await move(host, 'join', { name: 'Extra' }, 409)
+  await move(host, 'join', { name: 'Extra' }, 403)
   const finders = players.slice(0, 200)
   for (const p of finders) await move(p, 'submit', { photo })
   elapse(65)
@@ -285,7 +287,7 @@ test('the host can lock the room and remove a player by photo', async (t) => {
   } = await game(t, 3)
   await move(b, 'lock', { locked: true }, 403)
   await move(a, 'lock', { locked: true })
-  await move({ code: a.code }, 'join', { name: 'Stranger' }, 409)
+  await move({ code: a.code }, 'join', { name: 'Stranger' }, 403)
   // Someone already in the room can still come back.
   const back = await move({ code: a.code }, 'join', { name: 'x', key: c.token })
   assert.equal(back.me, c.me)
@@ -301,7 +303,7 @@ test('the host can lock the room and remove a player by photo', async (t) => {
   const after = await move(a, 'remove', { target })
   assert.equal(after.total, 2)
   assert.ok(after.entries.every((e) => e.id !== target))
-  await move(b, 'state', {}, 404)
+  await move(b, 'state', {}, 403)
 })
 
 
@@ -339,6 +341,8 @@ test('lost replies and out-of-order edits keep one seat and the newest answer', 
   const picture = { key, avatar: photo, order: 8 }
   const changed = await move(a, 'join', picture)
   assert.notEqual(changed.players[0].avatar, a.players[0].avatar)
+  assert.equal(changed.me, a.me)
+  assert.equal(changed.total, 2)
   assert.deepEqual(await move(a, 'join', picture), changed)
   assert.equal((await get(a.players[0].avatar)).status, 404)
   await move(a, 'leave', { order: 9 })
@@ -418,11 +422,12 @@ async function tiedRound(t) {
   }
   const revote = await move(players[0], 'state')
   assert.equal(revote.tiebreak, true)
+  assert.deepEqual(revote.tied, [], 'names would reveal whose photos these are')
   assert.equal(revote.voteSeconds, 20)
   assert.equal(revote.remaining, 20)
   assert.equal(revote.canVote, false)
   assert.deepEqual(revote.entries.map((e) => e.id).sort(), [id(0), id(1)].sort())
-  await move(players[0], 'vote', { target: id(1) }, 409)
+  await move(players[0], 'vote', { target: id(1) }, 410)
   await move(players[2], 'vote', { target: id(3) }, 400)
   return { ...g, id }
 }
@@ -447,15 +452,16 @@ test('a shared round leads to exactly one sudden death, with outsiders voting', 
   assert.equal(result.entries.filter((e) => e.winner).length, 2)
   const sudden = await move(a, 'next', { from: 'results1', order: 11 })
   assert.equal(sudden.tiebreak, true)
+  assert.deepEqual(sudden.tied, [a.me, b.me])
   assert.equal(sudden.judge, 'funny')
   assert.equal(sudden.canHunt, true)
   assert.equal((await move(c, 'state')).canHunt, false)
-  await move(c, 'submit', { photo }, 409)
+  await move(c, 'submit', { photo }, 410)
   await move(a, 'submit', { photo })
   const vote = await move(b, 'submit', { photo })
   assert.equal(vote.canVote, false)
   assert.equal(vote.phase, 'vote')
-  await move(a, 'vote', { target: vote.entries[0].id }, 409)
+  await move(a, 'vote', { target: vote.entries[0].id }, 410)
   await move(c, 'vote', { target: vote.entries[0].id })
   const shared = await move(d, 'vote', { target: vote.entries[1].id })
   assert.equal(shared.phase, 'results')
@@ -463,6 +469,96 @@ test('a shared round leads to exactly one sudden death, with outsiders voting', 
   const end = await move(a, 'next', { order: 12 })
   assert.deepEqual(end.champions, [a.me, b.me])
   assert.deepEqual(await move(a, 'next', { order: 12 }), end)
+})
+
+// `rivals` players draw level on votes. Anyone after them never votes.
+async function level(t, rivals, others = 0) {
+  const g = await game(t, rivals + others)
+  const { players, move, elapse } = g
+  await move(players[0], 'start')
+  for (const [i, p] of players.entries()) await move(p, 'submit', { photo, object: 'find ' + i })
+  const { entries } = await move(players[0], 'state')
+  const id = (i) => entries.find((e) => e.object === 'find ' + i).id
+  for (let i = 0; i < rivals; i++) await move(players[i], 'vote', { target: id((i + 1) % rivals) })
+  if (others) elapse(46)
+  return g
+}
+const other = (s, n = 0) => s.entries.filter((e) => !e.mine)[n].id
+
+test('sudden death between everyone lets everyone vote, but never for themselves', async (t) => {
+  const { players: [a, b, c], move } = await level(t, 3)
+  const sudden = await move(a, 'next')
+  assert.deepEqual(sudden.tied, [a.me, b.me, c.me])
+  for (const p of [a, b, c]) await move(p, 'submit', { photo, object: 'last ' + p.me })
+  const views = []
+  for (const p of [a, b, c]) views.push(await move(p, 'state'))
+  assert.ok(views.every((s) => s.phase === 'vote' && s.canVote && s.voters === 3))
+  await move(a, 'vote', { target: views[0].entries.find((e) => e.mine).id }, 400)
+  const forB = views[0].entries.find((e) => e.object === 'last ' + b.me).id
+  await move(a, 'vote', { target: forB })
+  await move(b, 'vote', { target: other(views[1]) })
+  const result = await move(c, 'vote', { target: forB })
+  assert.equal(result.phase, 'results')
+  assert.deepEqual(result.entries.filter((e) => e.winner).map((e) => e.playerId), [b.me])
+  assert.deepEqual((await move(a, 'next')).champions, [b.me])
+})
+
+test('sudden death that ends level again is shared at once', async (t) => {
+  const { players, move } = await level(t, 3)
+  await move(players[0], 'next')
+  for (const p of players) await move(p, 'submit', { photo, object: 'last ' + p.me })
+  const { entries } = await move(players[0], 'state')
+  let last
+  for (const [i, p] of players.entries())
+    last = await move(p, 'vote', { target: entries.find((e) => e.object === 'last ' + players[(i + 1) % 3].me).id })
+  assert.equal(last.phase, 'results')
+  assert.equal(last.entries.filter((e) => e.winner).length, 3)
+  const end = await move(players[0], 'next')
+  assert.equal(end.phase, 'end')
+  assert.equal(end.champions.length, 3)
+})
+
+test('when the only voter leaves a tie, three rivals vote and two share the win', async (t) => {
+  for (const count of [3, 2])
+    for (const scene of ['revote', 'sudden death'])
+      for (const exit of ['away', 'leave']) await t.test(`${count} rivals, ${scene}, ${exit}`, async (t) => {
+        const { players, move, elapse } = await level(t, count, 1)
+        const rivals = players.slice(0, count)
+        const voter = players[count]
+        let view = await move(rivals[0], 'state')
+        assert.equal(view.phase, 'vote')
+        assert.equal(view.tiebreak, true)
+        if (scene === 'sudden death') {
+          elapse(21)
+          assert.equal((await move(rivals[0], 'state')).phase, 'results')
+          assert.equal((await move(rivals[0], 'next')).tied.length, count)
+          for (const p of rivals) view = await move(p, 'submit', { photo })
+          assert.equal(view.phase, 'vote')
+        }
+        assert.equal(view.canVote, false)
+        assert.equal(view.voters, 1)
+        assert.equal((await move(voter, 'state')).canVote, true)
+        await move(voter, exit)
+        // A revote lasts 20 seconds, so a phone that is merely away outlasts it.
+        if (exit === 'away') elapse(scene === 'revote' ? 19 : 31)
+        view = await move(rivals[0], 'state')
+        if (exit === 'away' && scene === 'revote') return assert.equal(view.canVote, false)
+        if (count === 2) {
+          assert.equal(view.phase, 'results')
+          return assert.equal(view.entries.filter((e) => e.winner).length, 2)
+        }
+        assert.equal(view.phase, 'vote')
+        assert.equal(view.canVote, true)
+        view = await move(rivals[0], 'vote', { target: other(view) })
+        // Somebody coming back does not take the vote away from the others.
+        if (exit === 'away') assert.equal((await move(voter, 'state')).canVote, true)
+        assert.equal((await move(rivals[1], 'state')).canVote, true)
+        // A rival leaving takes their photo along, and two are left to share it.
+        if (exit === 'leave') {
+          await move(rivals[2], 'leave')
+          assert.equal((await move(rivals[0], 'state')).phase, 'results')
+        }
+      })
 })
 
 test('pairs always use rarity and can continue after a minute on each screen', async (t) => {
@@ -483,4 +579,191 @@ test('pairs always use rarity and can continue after a minute on each screen', a
   assert.equal((await move(b, 'next')).phase, 'end')
   elapse(1)
   assert.equal((await move(b, 'next')).phase, 'hunt')
+})
+
+test('one set of plain prompts, and none repeats before all are used', (t) => {
+  assert.ok(prompts.length >= 80 && prompts.length <= 100)
+  assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
+  for (const p of prompts) {
+    assert.ok(p.split(' ').length <= 5, p)
+    assert.doesNotMatch(p, /ends with|shelf|price tag|class/i)
+  }
+  const used = []
+  const all = prompts.length + 16
+  for (let round = 0; round < 3; round++) {
+    const last = used.at(-1)
+    for (let i = round ? 1 : 0; i < all; i++) used.push(pickPrompt(used))
+    assert.equal(new Set(used).size, all)
+    if (last) assert.equal(used[0], last)
+  }
+  let letters = 0
+  for (let i = 0; i < 4000; i++) letters += /^Starts with [A-Z]$/.test(pickPrompt())
+  assert.ok(letters > 280 && letters < 520, letters + ' letter prompts in 4,000')
+})
+
+test('the host’s own prompts come first, never twice, and are never recorded', async (t) => {
+  const own = [' Smells   like rain ', 'Older than Dave', '', 'older than dave', 'Made of rubber']
+  const { players: [a], move, answers } = await game(t, 1, { prompts: own, location: 'school', rounds: 5 })
+  assert.equal('location' in a, false)
+  const seen = [(await move(a, 'start')).prompt]
+  for (let i = 0; i < 90; i++) seen.push((await move(a, 'skip')).prompt)
+  assert.deepEqual(seen.slice(0, 3).sort(), ['Made of rubber', 'Older than Dave', 'Smells like rain'])
+  assert.equal(new Set(seen).size, seen.length)
+  await move(a, 'submit', { photo })
+  assert.equal(answers.length, 1)
+  const b = await move(null, 'create', { solo: true, prompts: ['Older than Dave'] })
+  await move(b, 'start')
+  await move(b, 'submit', { photo })
+  assert.equal(answers.length, 1)
+  for (const bad of ['text', [7], ['no'], ['x'.repeat(61)], Array.from({ length: 31 }, (_, i) => 'prompt ' + i)])
+    await move(null, 'create', { prompts: bad }, 400)
+})
+
+test('a round waits for its clock when every phone is locked', async (t) => {
+  const { players: [a, b, c], move, elapse } = await game(t, 3, { seconds: 180 })
+  await move(a, 'start')
+  for (const p of [a, b, c]) await move(p, 'away')
+  elapse(100)
+  const hunt = await move(a, 'state')
+  assert.equal(hunt.phase, 'hunt')
+  assert.equal(hunt.remaining, 80)
+})
+
+test('a thousand fit when the host allows it, and presence is not a change', (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const rooms = new Map()
+  const options = { maxPlayers: 1000 }
+  const host = play(rooms, { action: 'create', key: crypto.randomUUID() }, options)
+  const join = () => play(rooms, { action: 'join', code: host.code, key: crypto.randomUUID() }, options)
+  for (let i = 1; i < 1000; i++) join()
+  assert.throws(join, /full/)
+  const state = () => play(rooms, { action: 'state', code: host.code, token: host.token }, options)
+  const before = state()
+  assert.equal(before.total, 1000)
+  assert.ok(JSON.stringify(before).length < 4000)
+  now += 50_000
+  assert.equal(state().version, before.version)
+})
+
+test('a photo without a name counts, scores as common and is never recorded', async (t) => {
+  const { players: [a, b, c], move, answers } = await game(t, 3)
+  await move(a, 'start')
+  await move(a, 'submit', { photo, object: '' })
+  await move(b, 'submit', { photo, object: '  ' })
+  const { entries } = await move(c, 'submit', { photo, object: 'mug' })
+  assert.equal(entries.filter((e) => e.object === '').length, 2)
+  const nameless = (s) => s.entries.find((e) => !e.object && !e.mine).id
+  await move(a, 'vote', { target: nameless(await move(a, 'state')) })
+  await move(c, 'vote', { target: nameless(await move(c, 'state')) })
+  await move(b, 'vote', { target: nameless(await move(b, 'state')) })
+  const done = await move(a, 'state')
+  assert.equal(done.phase, 'results')
+  assert.ok(done.entries.some((e) => !e.object && e.votes > 0))
+  assert.deepEqual(answers.map((x) => x.object), ['mug'])
+})
+
+test('by rarity an unnamed photo is common, and it never passes a letter prompt', async (t) => {
+  const pair = await game(t, 2)
+  const { players: [a, b], move, answers } = pair
+  await move(a, 'start')
+  await move(a, 'submit', { photo, object: '' })
+  const result = await move(b, 'submit', { photo, object: 'astrolabe' })
+  assert.equal(result.phase, 'results')
+  assert.ok(result.entries.find((e) => !e.object).points <= rarity('mug'))
+  assert.deepEqual(answers.map((x) => x.object), ['astrolabe'])
+  await t.test('letter prompt', async (t) => {
+    const solo = await game(t, 1, { random: 0 })
+    const [p] = solo.players
+    await solo.move(p, 'start')
+    await solo.move(p, 'submit', { photo, object: '' }, 400)
+  })
+})
+
+test('a removed player stays out of that room, and a stranger still gets in', async (t) => {
+  const { players: [a, b], move } = await game(t, 3)
+  const key = crypto.randomUUID()
+  const c = await move({ code: a.code }, 'join', { name: 'Pest', key })
+  await move(a, 'remove', { target: c.me })
+  await move(a, 'remove', { target: b.me })
+  for (const again of [key, b.token]) for (let i = 0; i < 2; i++) {
+    const seat = { code: a.code, token: again }
+    const answers = [await move(seat, 'state', {}, 403), await move(seat, 'submit', { photo }, 403),
+      await move(seat, 'join', { name: 'Pest', key: again }, 403)]
+    for (const { error } of answers) assert.equal(error, 'The host removed you from this room.')
+    assert.deepEqual(await move(seat, 'leave'), { ok: true })
+  }
+  await move({ code: a.code }, 'join', { name: 'Fresh', key: crypto.randomUUID() })
+  assert.equal((await move(a, 'state')).total, 3)
+  await move(a, 'state')
+})
+
+test('a winner who leaves stays on the screen until the round changes', async (t) => {
+  const { players: [a, b, c], move, get } = await game(t, 3, { rounds: 3 })
+  await move(b, 'join', { key: b.token, avatar: photo, order: 1 })
+  await move(a, 'start')
+  for (const p of [a, b, c]) await move(p, 'submit', { photo, object: 'find ' + p.me })
+  const card = async (p, owner) => (await move(p, 'state')).entries.find((e) => e.object === 'find ' + owner.me).id
+  const forB = await card(a, b)
+  for (const [p, target] of [[a, forB], [c, forB], [b, await card(b, a)]]) await move(p, 'vote', { target })
+  await move(b, 'leave')
+  const results = await move(a, 'state')
+  assert.equal(results.phase, 'results')
+  assert.equal(results.total, 2)
+  const won = results.entries.find((e) => e.winner)
+  assert.equal(won.playerId, b.me)
+  const row = results.players.find((p) => p.id === b.me)
+  assert.deepEqual([row.left, row.away, row.score], [true, true, 200])
+  assert.equal(results.place, 2)
+  for (const src of [won.src, row.avatar]) assert.equal((await get(src)).status, 200)
+  const next = await move(a, 'next')
+  assert.ok(!next.players.some((p) => p.id === b.me))
+  assert.equal((await get(row.avatar)).status, 404)
+})
+
+test('a champion who leaves is still the champion, unless the host removed them', async (t) => {
+  for (const exit of ['leave', 'remove']) await t.test(exit, async (t) => {
+    const { players: [a, b, c], move } = await game(t, 3)
+    await move(a, 'start')
+    for (const p of [a, b, c]) await move(p, 'submit', { photo, object: 'find ' + p.me })
+    const { entries } = await move(a, 'state')
+    const id = (p) => entries.find((e) => e.object === 'find ' + p.me).id
+    for (const [p, target] of [[a, id(b)], [c, id(b)], [b, id(a)]]) await move(p, 'vote', { target })
+    assert.deepEqual((await move(a, 'next')).champions, [b.me])
+    await (exit === 'leave' ? move(b, 'leave') : move(a, 'remove', { target: b.me }))
+    await move(c, 'leave')
+    const end = await move(a, 'state')
+    assert.equal(end.phase, 'end')
+    assert.deepEqual(end.champions, [exit === 'leave' ? b.me : a.me])
+    assert.ok(end.players.some((p) => p.id === end.champions[0]))
+  })
+})
+
+test('the people everyone waits for leave out those who closed the page', async (t) => {
+  const { players: [a, b, c, d], move, elapse } = await game(t, 4, { seconds: 180 })
+  await move(a, 'start')
+  assert.equal((await move(a, 'state')).hunters, 4)
+  await move(d, 'submit', { photo })
+  await move(d, 'away')
+  await move(c, 'away')
+  elapse(31)
+  let view = await move(a, 'state')
+  // d is gone but done, c is gone for good.
+  assert.deepEqual([view.submits, view.hunters, view.total], [1, 3, 4])
+  await move(a, 'submit', { photo })
+  view = await move(b, 'submit', { photo })
+  assert.deepEqual([view.phase, view.votes, view.voters, view.hunters], ['vote', 0, 2, 0])
+})
+
+test('the local server counts who got in, as the Worker does', async (t) => {
+  const { players: [a], move, get } = await game(t, 1, { solo: false })
+  const attempt = { id: crypto.randomUUID(), step: 1, bumpy: true, phone: 'android-chrome' }
+  for (let i = 0; i < 2; i++) await move({ code: a.code }, 'join', { name: 'B', key: a.token.replace(/^./, '0'), attempt })
+  const report = { phone: 'iphone-safari', list: [{ id: crypto.randomUUID(), step: 1, kind: 'refused', reason: 'code', ago: 0 }] }
+  const { url } = await get('/count')
+  const post = (type, body) => fetch(url, { method: 'POST', headers: { 'content-type': type }, body: JSON.stringify(body) })
+  for (const type of ['application/json', 'text/plain']) assert.equal((await post(type, report)).status, 200)
+  assert.equal((await post('application/json', { ...report, phone: 'Sam' })).status, 400)
+  const html = await (await get('/health')).text()
+  assert.match(html, /50%[^]*1 of 2 people got in\. 1 of them[^]*No room with that code/)
 })

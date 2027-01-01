@@ -2,7 +2,8 @@ import http from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { play, check, maxPhoto, decodePhoto, photoId, photoIds } from './rules.mjs'
+import { outcomes, page, success } from './worker/count.mjs'
+import { play, check, maxPhoto, photoId, photoIds } from './rules.mjs'
 export { play } from './rules.mjs'
 
 const maxBody = maxPhoto + 2048
@@ -46,7 +47,7 @@ async function parseBody(req) {
   try {
     const data = JSON.parse(Buffer.concat(chunks).toString())
     if (data && typeof data === 'object' && !Array.isArray(data) &&
-        (type === 'application/json' || data.action === 'away')) return data
+        (type === 'application/json' || data.action === 'away' || data.phone)) return data
   } catch {}
   check(false, 'Invalid JSON.')
 }
@@ -54,6 +55,11 @@ async function parseBody(req) {
 export function createServer(answers = []) {
   const rooms = new Map()
   const images = new Map()
+  // Who got in, as the Worker counts it in its database.
+  const counted = new Map()
+  const count = (list) => {
+    for (const o of list) if (!(counted.get(o.id)?.step >= o.step)) counted.set(o.id, { ...o, n: 1 })
+  }
   const expired = (room) => room && Date.now() - room.lastActive >= 24 * hour
   const cleanup = setInterval(() => {
     for (const [code, room] of rooms)
@@ -99,24 +105,35 @@ export function createServer(answers = []) {
         const photos = []
         const state = play(rooms, data, { photos, answers })
         if (answers.length > 10_000) answers.splice(0, answers.length - 10_000)
-        for (const { id, data } of photos)
-          images.set(id, { data, expires: Date.now() + hour })
+        for (const { id, type, bytes } of photos)
+          images.set(id, { type, bytes, expires: Date.now() + hour })
         const after = photoIds(rooms.get(code))
         for (const id of before) if (!after.has(id)) images.delete(id)
+        if (data.attempt && data.action === 'create') count(success('opened', data.attempt))
+        if (data.attempt && data.action === 'join') count(success('in', data.attempt))
         res.writeHead(200, { 'Content-Type': 'application/json' })
         return res.end(JSON.stringify(state))
+      }
+      if (req.method === 'POST' && path === '/count') {
+        const { phone, list } = await parseBody(req)
+        count(outcomes(phone, list))
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        return res.end('{}')
+      }
+      if (path === '/health') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        return res.end(page([...counted.values()]))
       }
       if (path.startsWith('/p/')) {
         const id = path.slice(3)
         const image = images.get(id)
         check(['GET', 'HEAD'].includes(req.method) && photoId.test(id) &&
           image?.expires > Date.now(), 'Photo not found.', 404)
-        const { type, bytes } = decodePhoto(image.data)
         res.writeHead(200, {
-          'Content-Type': type,
+          'Content-Type': image.type,
           'Cache-Control': 'private, max-age=600',
         })
-        return res.end(bytes)
+        return res.end(image.bytes)
       }
       if (path === '/') path = '/index.html'
       const type = mime[extname(path)]

@@ -1,7 +1,8 @@
 import { pickPrompt } from './prompts.mjs'
 import { clean, rarity } from './objects.mjs'
 
-export const maxPhoto = 1_500_000
+// The camera screen never sends more than 470,000 characters.
+export const maxPhoto = 500_000
 
 const randomUUID = () => globalThis.crypto.randomUUID()
 function randomInt(min, max) {
@@ -21,6 +22,8 @@ const grace = 4000
 const voteSeconds = (room) => room.revote ? 20 : isCrowd(room) ? 60 : 45
 const isCrowd = (room) => room.players.length > crowd
 
+// 409 and 5xx mean "try again", and phones do. So a final no is 403, and a move
+// that came too late is 410.
 export function check(condition, message, status = 400) {
   if (!condition) throw Object.assign(new Error(message), { status })
 }
@@ -32,49 +35,73 @@ export function decodePhoto(data, limit = maxPhoto) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(data)
   check(match && match[2].length % 4 === 0, error)
   const [, type, base64] = match
-  const raw = atob(base64)
-  check(btoa(raw) === base64, error)
+  const bytes = fromBase64(base64)
+  const has = (at, text) => Array.from(text, (c, i) => bytes.at(at + i) === c.charCodeAt(0)).every(Boolean)
   check(
-    (type === 'image/jpeg' && raw.startsWith('\xff\xd8\xff') && raw.endsWith('\xff\xd9')) ||
-      (type === 'image/png' && raw.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') &&
-        raw.endsWith('IEND\xaeB\x60\x82')) ||
-      (type === 'image/webp' && raw.startsWith('RIFF') &&
-        /^WEBPVP8[ LX]/.test(raw.slice(8, 16)) && raw.length > 20),
+    (type === 'image/jpeg' && has(0, '\xff\xd8\xff') && bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9) ||
+      (type === 'image/png' && has(0, '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') &&
+        has(bytes.length - 8, 'IEND\xaeB\x60\x82')) ||
+      (type === 'image/webp' && bytes.length > 20 && has(0, 'RIFF') && has(8, 'WEBPVP8') &&
+        ' LX'.includes(String.fromCharCode(bytes[15]))),
     error
   )
+  return { type, bytes }
+}
+function fromBase64(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text)
+  const raw = atob(text)
   const bytes = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
-  return { type, bytes }
+  return bytes
 }
 
 export const photoId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 export function photoIds(room) {
   const ids = new Set(room?.entries.map((e) => e.id))
-  for (const p of room?.players || [])
+  for (const p of [...(room?.players ?? []), ...(room?.left ?? [])])
     if (p.avatar?.startsWith('/p/')) ids.add(p.avatar.slice(3))
   return ids
 }
 
 function savePhoto(photos, data, limit) {
-  decodePhoto(data, limit)
   const id = randomUUID()
-  photos.push({ id, data })
+  photos.push({ id, data, ...decodePhoto(data, limit) })
   return id
+}
+
+// Written by the host, used before the normal set.
+function ownPrompts(list) {
+  const error = 'Use up to 30 prompts of 3 to 60 characters.'
+  check(Array.isArray(list) && list.every((p) => typeof p === 'string'), error)
+  const own = new Map()
+  for (const prompt of list.map(clean))
+    if (prompt && !own.has(prompt.toLowerCase())) own.set(prompt.toLowerCase(), prompt)
+  const prompts = shuffle([...own.values()])
+  check(prompts.length <= 30 && prompts.every((p) => p.length >= 3 && p.length <= 60), error)
+  return prompts
+}
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[list[i], list[j]] = [list[j], list[i]]
+  }
+  return list
 }
 
 function makeRoom(rooms, data, { code: assigned, longCode }) {
   check(rooms.size < 5000, 'All rooms are busy. Try again later.', 503)
-  const { location = 'anywhere', solo = false, judge = 'mix' } = data
+  const { solo = false, judge = 'mix' } = data
   const rounds = Number(data.rounds ?? 3)
   const seconds = Number(data.seconds ?? 90)
   check(
-    ['home', 'store', 'school', 'anywhere'].includes(location) &&
-      [1, 3, 5].includes(rounds) &&
+    [1, 3, 5].includes(rounds) &&
       [60, 90, 120, 180].includes(seconds) &&
       (judge === 'mix' || judges.includes(judge)) &&
       typeof solo === 'boolean',
     'Invalid game settings.'
   )
+  const own = ownPrompts(data.prompts ?? [])
   let code = assigned
   for (let n = 0; !code || rooms.has(code); n++) {
     // Nobody types a solo code, so those never use up the short ones.
@@ -89,7 +116,7 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
   }
   return {
     code,
-    location,
+    own,
     rounds,
     seconds,
     solo,
@@ -118,9 +145,9 @@ function avatarFor(value, photos, fallback = null) {
 }
 
 function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250) {
-  check(!room.solo || !room.players.length, 'That’s a solo game.', 409)
-  check(!room.locked, 'Ask the host to unlock this room.', 409)
-  check(room.players.length < maxPlayers, 'Room is full. Start another game.', 409)
+  check(!room.solo || !room.players.length, 'That’s a solo game.', 403)
+  check(!room.locked, 'Ask the host to unlock this room.', 403)
+  check(room.players.length < maxPlayers, 'Room is full. Start another game.', 403)
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
   name = name.slice(0, 20) || (room.solo ? 'You' : 'Player')
   const names = new Set(room.players.map((p) => p.name.toLowerCase()))
@@ -143,12 +170,13 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
   return player
 }
 
+// A photo may go without a name, except when its first letter has to fit.
 function nameObject(value, prompt) {
   const object = typeof value === 'string' ? clean(value) : ''
-  check(object, 'Type what it is.')
   check(object.length <= 60, 'Use up to 60 characters.')
   const letter = /^Starts with ([A-Z])$/.exec(prompt)?.[1]
   if (letter) {
+    check(object, 'Type what it is.')
     const letters = object
       .normalize('NFD')
       .toUpperCase()
@@ -168,29 +196,41 @@ function clearRound(room) {
   room.ready = false
   room.entries = []
   room.dealt = 0
+  room.left = []
   for (const p of room.players) p.vote = null
   room.deadline = 0
   room.prompt = ''
 }
 
 function hunt(room, now) {
-  const prompt = pickPrompt(room.location, room.used)
+  const own = room.own?.pop()
+  const prompt = own ?? pickPrompt(room.used)
   clearRound(room)
   room.huntId = randomUUID()
   room.prompt = prompt
+  room.personal = own !== undefined
   room.used.push(prompt)
-  if (room.used.length > 100) room.used.shift()
   room.phase = 'hunt'
   room.deadline = now + room.seconds * 1000
 }
 
 const host = (room) => room.players.find((p) => !p.away) ?? room.players[0]
+// Tied players leave the vote to everyone else. With nobody else here they vote
+// too, and keep that right if somebody returns. Two rivals could only vote for
+// each other, so they share the win instead.
+function rivalsVote({ players, entries }, rivals) {
+  const others = players.some((p) => !rivals.has(p.id) && (!p.away || p.vote))
+  const here = entries.filter((e) => rivals.has(e.playerId)).length
+  return here > 2 && (!others || players.some((p) => rivals.has(p.id) && p.vote))
+}
 function eligibility(room) {
   const finalists = room.finalists && new Set(room.finalists)
   const tied = room.revote && new Set(room.revote)
+  const rivals = tied ?? finalists
+  const mayVote = rivals && room.phase === 'vote' && rivalsVote(room, rivals)
   return {
     hunt: (p) => !finalists || finalists.has(p.id),
-    vote: (p) => !finalists?.has(p.id) && !tied?.has(p.id),
+    vote: (p) => mayVote || !rivals?.has(p.id),
     cards: tied && room.entries.filter((e) => tied.has(e.playerId)).slice(0, sample),
   }
 }
@@ -233,7 +273,8 @@ function finish(room, now, answers, winners) {
   for (const e of room.entries) {
     e.winner = won.has(e)
     scores.get(e.playerId).score += e.points
-    answers.push({
+    // A host may have written anything in their own prompt, so keep no record.
+    if (!room.personal && e.object) answers.push({
       prompt: room.prompt, judge: judge(room), object: e.object,
       votes: e.votes ?? 0, players: scores.size, time: now,
     })
@@ -313,6 +354,8 @@ export function advance(room, now, answers = []) {
 
 function advancePhase(room, now, answers) {
   const { entries, players } = room
+  // With every phone locked or offline, the round waits for its own clock.
+  const deserted = players.every((p) => p.away)
   if (room.phase === 'results' || room.phase === 'end') {
     room.ready = now >= room.since + 60_000 && (room.phase === 'results' || !isCrowd(room))
     if (room.phase === 'end') room.champions ??= leaders(room)
@@ -323,16 +366,17 @@ function advancePhase(room, now, answers) {
     return
   }
   if (room.phase === 'hunt') {
-    const eligible = eligibility(room)
-    const done = new Set(entries.map((e) => e.playerId))
-    if (now < room.deadline + grace &&
-        players.some((p) => !p.away && eligible.hunt(p) && !done.has(p.id))) return
+    if (now < room.deadline + grace) {
+      const eligible = eligibility(room)
+      const hunting = players.filter((p) => !p.away && eligible.hunt(p))
+      // The count settles it until the last few, and this runs for every move.
+      if (deserted || entries.length < hunting.length) return
+      const done = new Set(entries.map((e) => e.playerId))
+      if (hunting.some((p) => !done.has(p.id))) return
+    }
     if (players.length < 3 || entries.length < 2)
       return finish(room, now, answers, highest(entries, (e) => e.points))
-    for (let i = entries.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1)
-      ;[entries[i], entries[j]] = [entries[j], entries[i]]
-    }
+    shuffle(entries)
     players.forEach((p, i) => {
       p.seat = Math.floor((i * entries.length) / players.length)
     })
@@ -344,34 +388,53 @@ function advancePhase(room, now, answers) {
     const eligible = eligibility(room)
     if (now < room.deadline && entries.length >= 2 &&
         (!room.revote || eligible.cards.length >= 2) &&
-        players.some((p) => !p.away && !p.vote && eligible.vote(p))) return
+        (deserted || players.some((p) => !p.away && !p.vote && eligible.vote(p)))) return
     countVotes(room, now, answers)
   }
 }
 
-function removePlayer(room, player, now) {
+function removePlayer(room, player, now, kicked) {
+  const { phase } = room
   room.players = room.players.filter((p) => p !== player)
+  const shown = phase === 'results' || phase === 'end'
+  if (shown && !kicked) {
+    // Everybody is looking at what they did, so it stays until the round changes.
+    const { id, name, avatar, score } = player
+    ;(room.left ??= []).push({ id, name, avatar, score })
+    return
+  }
   room.entries = room.entries.filter((e) => e.playerId !== player.id)
-  if (room.players.length === 1 && room.phase !== 'lobby') return end(room, now)
-  if (room.phase === 'end') room.champions = leaders(room)
+  if (room.players.length === 1 && !['lobby', 'end'].includes(phase)) return end(room, now)
+  if (phase === 'end') room.champions = leaders(room)
+  if (phase === 'results' && room.entries.length && !room.entries.some((e) => e.winner))
+    for (const e of highest(room.entries, (e) => e.points)) e.winner = true
   const ids = new Set(room.entries.map((e) => e.id))
   for (const p of room.players) if (!ids.has(p.vote)) p.vote = null
 }
 
 // Build the common parts once for a live broadcast, then personalize each view.
-export function snapshots(room, now) {
+// A host may add fields, and `src` if its photos live at another address.
+export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}) {
   const { players, phase, round, rounds, seconds, entries } = room
   const reveal = phase === 'results' || phase === 'end'
   const owner = host(room)
   const eligible = eligibility(room)
   const finds = new Map(entries.map((e) => [e.playerId, e]))
-  const ranked = [...players].sort((a, b) => b.score - a.score)
+  const all = [...players, ...(room.left ?? [])]
+  const ranked = [...all].sort((a, b) => b.score - a.score)
   const places = new Map()
   ranked.forEach((p, i) => {
     if (!places.has(p.score)) places.set(p.score, i + 1)
   })
   const top = phase === 'lobby' ? players.slice(-crowd) : ranked.slice(0, crowd)
-  const listed = isCrowd(room) ? players.filter((p) => p === owner || top.includes(p)) : players
+  const listed = isCrowd(room) ? all.filter((p) => p === owner || top.includes(p)) : all
+  const row = (p) => ({
+    id: p.id, name: p.name, score: p.score, away: p.away ?? true, ...(!p.token && { left: true }),
+    avatar: p.avatar?.startsWith('/p/') ? src(p.avatar.slice(3)) : p.avatar ?? null,
+    voted: Boolean(p.vote), submitted: finds.has(p.id),
+  })
+  const rows = listed.map(row)
+  const seen = new Set(listed)
   const shown = !reveal ? [] : entries.length <= crowd ? entries :
     [...entries].sort((a, b) => b.points - a.points).slice(0, podium)
   const common = {
@@ -379,21 +442,27 @@ export function snapshots(room, now) {
     version: room.version,
     host: owner.id,
     phase, round, rounds, seconds,
-    location: room.location,
     solo: room.solo,
     prompt: room.prompt,
     judge: judge(room),
     judgeMode: room.judgeMode,
+    // In a revote the names would give away whose photos are up. Sudden death
+    // announces its players before anyone has taken one.
+    tied: players.filter((p) => room.finalists?.includes(p.id)).map((p) => p.id),
     tiebreak: Boolean(room.revote || (phase === 'hunt' && room.finalists)),
     huntId: room.huntId ?? null,
     remaining: Math.max(0, Math.ceil((room.deadline - now) / 1000)),
     total: players.length,
     submits: entries.length,
     votes: players.filter((p) => p.vote).length,
+    // The people everyone is waiting for, and those who are done already.
+    hunters: phase === 'hunt' ? players.filter((p) => eligible.hunt(p) && (!p.away || finds.has(p.id))).length : 0,
+    voters: phase === 'vote' ? players.filter((p) => eligible.vote(p) && (!p.away || p.vote)).length : 0,
     crowd: isCrowd(room),
     locked: Boolean(room.locked),
     voteSeconds: voteSeconds(room),
     live: false,
+    ...extra,
     ...(phase === 'end' && { champions: room.champions }),
   }
   return (me) => {
@@ -409,16 +478,13 @@ export function snapshots(room, now) {
       canNext: reveal && (me === owner || room.ready),
       canHunt: phase === 'hunt' && eligible.hunt(me),
       canVote: phase === 'vote' && eligible.vote(me),
-      mine: phase === 'hunt' && mine ? { object: mine.object, src: '/p/' + mine.id } : null,
-      players: (listed.includes(me) ? listed : [...listed, me]).map((p) => ({
-        id: p.id, name: p.name, score: p.score, avatar: p.avatar ?? null,
-        away: p.away, voted: Boolean(p.vote), submitted: finds.has(p.id),
-      })),
+      mine: phase === 'hunt' && mine ? { object: mine.object, src: src(mine.id) } : null,
+      players: seen.has(me) ? rows : [...rows, row(me)],
       entries: cards.map((e) => ({
         id: e.id,
         mine: e.playerId === me.id,
         object: e.object,
-        src: '/p/' + e.id,
+        src: src(e.id),
         ...(reveal && {
           playerId: e.playerId,
           name: e.name,
@@ -434,7 +500,13 @@ export function snapshots(room, now) {
 export const seatKey = (key) =>
   typeof key === 'string' && /^[\da-f-]{36}$/i.test(key) ? key : null
 
-export function play(rooms, data, options = {}) {
+export function play(rooms, data, options) {
+  const { room, me } = act(rooms, data, options)
+  return me ? snapshots(room, Date.now(), options?.view)(me) : { ok: true }
+}
+
+// Makes one move and says who made it, so a host can answer many at once.
+export function act(rooms, data, options = {}) {
   const { photos = [], answers = [] } = options
   const now = Date.now()
   const { action, token, photo, target } = data
@@ -446,7 +518,7 @@ export function play(rooms, data, options = {}) {
     ? (key && [...rooms.values()].find((r) => r.creator === key)) ||
       makeRoom(rooms, data, options)
     : rooms.get(code)
-  if (action === 'leave' && !room) return { ok: true }
+  if (action === 'leave' && !room) return {}
   // Outsiders get one answer whether or not a room exists.
   const gone = 'That game is over or you left it.'
   check(
@@ -455,7 +527,8 @@ export function play(rooms, data, options = {}) {
     404
   )
   let me = room.players.find((p) => p.token === (opening ? key : token))
-  if (action === 'leave' && !me) return { ok: true }
+  if (action === 'leave' && !me) return {}
+  check(me || !room.removed?.includes(opening ? key : token), 'The host removed you from this room.', 403)
   check(opening || me, gone, 404)
   advance(room, now, answers)
   const seated = Boolean(me)
@@ -469,13 +542,12 @@ export function play(rooms, data, options = {}) {
   const repeated = ordered && data.order <= me.order
   if (action === 'away') {
     me.awayAt ??= now
-    me.seen = now
+    me.seen = room.lastActive = now
   } else if (me.seen == null || me.awayAt != null || now - me.seen > 45_000) {
-    me.seen = now
+    if (me.away) room.version++
+    me.seen = room.lastActive = now
     me.away = false
     delete me.awayAt
-    room.lastActive = now
-    room.version++
   }
   if (action === 'join' && seated && ordered && !repeated && data.avatar !== undefined)
     me.avatar = avatarFor(data.avatar, photos, me.avatar)
@@ -492,7 +564,7 @@ export function play(rooms, data, options = {}) {
         check(
           phase === 'lobby' && (room.solo || players.length >= 2),
           'Wait for another player.',
-          409
+          403
         )
         hunt(room, now)
         room.round = 1
@@ -501,7 +573,7 @@ export function play(rooms, data, options = {}) {
         check(
           phase === 'hunt' && !entries.length,
           'Cannot skip after a submission.',
-          409
+          403
         )
         hunt(room, now)
         break
@@ -509,9 +581,9 @@ export function play(rooms, data, options = {}) {
         check(
           data.huntId === undefined || data.huntId === room.huntId,
           'The prompt has changed. Choose a new photo.',
-          409
+          410
         )
-        check(phase === 'hunt' && eligibility(room).hunt(me), 'Submissions are closed.', 409)
+        check(phase === 'hunt' && eligibility(room).hunt(me), 'Submissions are closed.', 410)
         const old = entries.find((e) => e.playerId === me.id)
         const object = nameObject(data.object, players.length < 3 ? room.prompt : '')
         const id = photo === undefined && old ? old.id : savePhoto(photos, photo)
@@ -525,7 +597,7 @@ export function play(rooms, data, options = {}) {
         check(
           phase === 'vote' && eligible.vote(me) && !me.vote,
           'Voting is closed or you already voted.',
-          409
+          410
         )
         check(
           (eligible.cards ?? ballot(room, me)).some(
@@ -551,6 +623,7 @@ export function play(rooms, data, options = {}) {
             hunt(room, now)
             room.round = 1
           } else {
+            clearRound(room)
             room.phase = 'lobby'
             room.round = 0
           }
@@ -572,7 +645,11 @@ export function play(rooms, data, options = {}) {
         const id = entries.find((e) => e.id === target)?.playerId ?? target
         const player = players.find((p) => p.id === id)
         check(player !== me, 'You can’t remove yourself.')
-        if (player) removePlayer(room, player, now)
+        if (player) {
+          // Their link still works, so remember the seat it would bring back.
+          room.removed = [...(room.removed ?? []), player.token].slice(-1000)
+          removePlayer(room, player, now, true)
+        }
         break
       }
       case 'leave':
@@ -583,16 +660,16 @@ export function play(rooms, data, options = {}) {
           room.version++
           advance(room, now, answers)
         }
-        return { ok: true }
+        return {}
       default:
         check(false, 'Unknown action.')
     }
   }
-  if (action !== 'state' && !repeated && (!opening || !seated || ordered)) {
+  if (action !== 'state' && action !== 'away' && !repeated && (!opening || !seated || ordered)) {
     if (ordered) me.order = data.order
     room.lastActive = now
     room.version++
   }
   advance(room, now, answers)
-  return snapshots(room, now)(me)
+  return { room, me }
 }

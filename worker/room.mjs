@@ -1,159 +1,80 @@
 import { DurableObject } from 'cloudflare:workers'
-import { advance, decodePhoto, nextDeadline, play, snapshots } from '../rules.mjs'
-import { headers, hour } from './shared.mjs'
+import { act, advance, nextDeadline, photoIds, snapshots } from '../rules.mjs'
+import { fault, hour, log } from './shared.mjs'
 
 const lifetime = 24 * hour
-const gone = () => ({ status: 404, data: { error: 'That game is over or you left it.' } })
+const actions = new Set(['join', 'state', 'away', 'start', 'skip', 'lock', 'remove', 'submit', 'vote', 'next', 'leave'])
+const insert = `INSERT OR IGNORE INTO answers
+  SELECT ?1, key, value->>'prompt', value->>'judge', value->>'object',
+    value->>'votes', value->>'players', value->>'time' FROM json_each(?2)`
 
-function wire(state, build) {
-  if (!state.code) return state
-  const path = src => src?.startsWith('/p/') ? '/p/' + state.code + '-' + src.slice(3) : src
-  for (const player of state.players) player.avatar = path(player.avatar)
-  for (const entry of state.entries) entry.src = path(entry.src)
-  if (state.mine) state.mine.src = path(state.mine.src)
-  state.live = true
-  state.build = build
-  return state
-}
-
+// One room, in one place, one thing at a time. Everything needed to carry on is
+// in storage before any phone hears about it, so this object may be restarted,
+// moved or put to sleep at any moment.
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
     this.store = ctx.storage
+    this.sent = new WeakMap()
+    this.alarmAt = Infinity
+    this.load()
+    // The change that was being sent when the object stopped may be missing.
+    if (this.room && ctx.getWebSockets().length) this.pushSoon()
+  }
+
+  load() {
     this.room = this.store.kv.get('room')
-    this.photoExpiry = this.room ? this.firstExpiry() : Infinity
+    this.photoExpiry = this.firstExpiry()
     this.pending = new Map(this.store.kv.list({ prefix: 'out:' }))
-    this.last = new WeakMap()
   }
 
-  ownerTicket() {
-    if (this.room?.creator && Date.now() < this.room.lastActive + lifetime)
-      return this.env.TICKETS.idFromName(this.room.creator).toString()
-    return null
-  }
-
+  // Photos are added in order, so the first row is the oldest.
   firstExpiry() {
-    return this.store.sql.exec('SELECT min(expires) AS t FROM images').one().t ?? Infinity
+    if (!this.room) return Infinity
+    return this.store.sql.exec('SELECT expires FROM images ORDER BY rowid LIMIT 1')
+      .toArray()[0]?.expires ?? Infinity
+  }
+
+  view(code) {
+    return { live: true, build: this.env.VERSION.id, src: (id) => `/p/${code}-${id}` }
   }
 
   image(id) {
-    if (!this.room || Date.now() >= this.room.lastActive + lifetime) return null
+    if (!this.room) return null
     return this.store.sql.exec(
       'SELECT type, bytes, expires FROM images WHERE id = ? AND expires > ?', id, Date.now()
     ).toArray()[0] ?? null
   }
 
-  // One alarm serves presence, phase transitions, image expiry, retrying
-  // answer delivery and finally room expiry. Never postpone a nearer alarm.
-  schedule() {
-    const next = Math.min(
-      this.room ? (nextDeadline(this.room) ?? Infinity) : Infinity,
-      this.room ? this.room.lastActive + lifetime : Infinity,
-      this.photoExpiry,
-      this.pending.size ? Date.now() + 30000 : Infinity
-    )
-    if (next === this.alarmAt) return
-    this.alarmAt = next
-    if (Number.isFinite(next)) this.store.setAlarm(next)
-    else this.store.deleteAlarm()
-  }
+  // ---- Moves
 
-  // Everything up to the RPC response is synchronous. Cloudflare's output
-  // gate holds the response until this transaction has durably committed.
-  save(room, photos, answers) {
-    const { kv, sql } = this.store
+  // A move straight from a phone. Answers in text, ready to pass on.
+  async receive(code, bytes) {
+    let data
     try {
-      this.store.transactionSync(() => {
-        if (!room) {
-          kv.delete('room')
-          sql.exec('DROP TABLE IF EXISTS images')
-          this.photoExpiry = Infinity
-        } else {
-          if (!this.room) sql.exec(`CREATE TABLE IF NOT EXISTS images (
-            id TEXT PRIMARY KEY, type TEXT, bytes BLOB, expires INTEGER
-          )`)
-          for (const { id, data } of photos) {
-            const { type, bytes } = decodePhoto(data)
-            const expires = Date.now() + hour
-            sql.exec('INSERT INTO images VALUES (?, ?, ?, ?)', id, type, bytes.buffer, expires)
-            this.photoExpiry = Math.min(this.photoExpiry, expires)
-          }
-          kv.put('room', room)
-        }
-        if (answers.length) {
-          const key = 'out:' + crypto.randomUUID()
-          kv.put(key, answers)
-          this.pending.set(key, answers)
-        }
-      })
-    } catch (error) {
-      // Discard all uncommitted in-memory changes before serving another move.
-      this.room = kv.get('room')
-      this.photoExpiry = this.room ? this.firstExpiry() : Infinity
-      this.pending = new Map(kv.list({ prefix: 'out:' }))
-      throw error
-    }
-    this.room = room
-    this.schedule()
-    if (answers.length) this.flush()
-    if (room) this.pushSoon()
-    else {
-      clearTimeout(this.timer)
-      this.timer = null
-      for (const socket of this.ctx.getWebSockets()) socket.close(4004, 'Game over')
-    }
+      data = JSON.parse(new TextDecoder().decode(bytes))
+    } catch {}
+    const { attempt, ...rest } = Object(data)
+    const { action } = rest
+    if (!actions.has(action)) return { status: 400, error: 'Unknown action.' }
+    const { status, data: state } = await this.move({ ...rest, code })
+    if (status !== 200) return { status, action, error: state.error }
+    return { status, action, body: JSON.stringify(state), ...(action === 'join' && attempt && { attempt }) }
   }
 
-  flush() {
-    if (this.writing || !this.pending.size) return
-    this.writing = true
-    this.ctx.waitUntil((async () => {
-      try {
-        for (const [key, rows] of this.pending) {
-          await this.env.ANSWERS.getByName('answers').append(key, rows)
-          this.store.kv.delete(key)
-          this.pending.delete(key)
-        }
-      } catch {
-        // The durable outbox remains armed for the next alarm.
-        console.warn('Answer delivery delayed')
-      } finally {
-        this.writing = false
-      }
-    })())
-  }
-
-  alarm() {
-    this.alarmAt = null
-    const now = Date.now()
-    if (this.room && now >= this.room.lastActive + lifetime) this.save(null, [], [])
-    if (this.photoExpiry <= now) {
-      this.store.sql.exec('DELETE FROM images WHERE expires <= ?', now)
-      this.photoExpiry = this.firstExpiry()
-    }
-    if (this.room) {
-      const answers = []
-      const version = this.room.version
-      advance(this.room, now, answers)
-      if (version !== this.room.version || answers.length) this.save(this.room, [], answers)
-    }
-    this.schedule()
-    this.flush()
-  }
-
-  // Group a burst into one checkpoint. No state is mutated while waiting,
-  // and no caller gets a reply before its batch has been saved.
+  // Arrivals, photos and votes come in bursts. Save a burst with one write. No
+  // phone gets its answer before that write is safe.
   move(data) {
-    if (!['join', 'submit', 'vote'].includes(data.action)) return this.applyMoves([data])[0]
+    if (!['join', 'submit', 'vote'].includes(data.action)) return this.apply([data])[0]
     return new Promise((resolve, reject) => {
       if (!this.queue) {
         this.queue = []
-        this.queuedBytes = 0
+        this.queued = 0
         this.drainTimer = setTimeout(() => this.drain(), 12)
       }
       this.queue.push({ data, resolve, reject })
-      this.queuedBytes += (data.photo?.length || 0) + (data.avatar?.length || 0)
-      if (this.queue.length >= 48 || this.queuedBytes >= 4000000) this.drain()
+      this.queued += (data.photo?.length || 0) + (data.avatar?.length || 0)
+      if (this.queue.length >= 48 || this.queued >= 4_000_000) this.drain()
     })
   }
 
@@ -162,99 +83,249 @@ export class Room extends DurableObject {
     const jobs = this.queue
     this.queue = null
     try {
-      const results = this.applyMoves(jobs.map(job => job.data))
+      const results = this.apply(jobs.map((job) => job.data))
       jobs.forEach((job, i) => job.resolve(results[i]))
     } catch (error) {
-      jobs.forEach(job => job.reject(error))
+      log('batch failed', { size: jobs.length, ...fault(error) })
+      // One bad move must not cost the others theirs.
+      for (const { data, resolve, reject } of jobs)
+        try {
+          resolve(this.apply([data])[0])
+        } catch (error) {
+          reject(error)
+        }
     }
   }
 
-  applyMoves(list) {
-    if (this.room && Date.now() >= this.room.lastActive + lifetime) this.save(null, [], [])
-    const { code } = list[0]
-    if (list[0].action === 'create' && this.room && this.room.creator !== list[0].key)
-      return [{ busy: true }]
-    const rooms = new Map(this.room ? [[code, this.room]] : [])
-    const version = this.room?.version
-    const photos = [], answers = []
-    const results = list.map(data => {
-      try {
-        const state = play(rooms, data, { code, maxPlayers: 1000, photos, answers })
-        return { status: 200, data: wire(state, this.env.VERSION.id) }
-      } catch (error) {
-        if (!error.status) {
-          this.room = this.store.kv.get('room')
-          throw error
+  apply(list) {
+    if (this.room && Date.now() >= this.room.lastActive + lifetime) this.end()
+    const { room } = this
+    const { action, code, key } = list[0]
+    if (action === 'create' && room && room.creator !== key) return [{ busy: true }]
+    const rooms = new Map(room ? [[code, room]] : [])
+    const { version, lastActive } = room ?? {}
+    const before = list.some((d) => d.photo || d.avatar || !['join', 'vote', 'state', 'away'].includes(d.action))
+      ? photoIds(room) : null
+    const options = { code, maxPlayers: 1000, photos: [], answers: [] }
+    try {
+      const done = list.map((data) => {
+        try {
+          return act(rooms, data, options)
+        } catch (error) {
+          if (!error.status) throw error
+          return { status: error.status, data: { error: error.message } }
         }
-        return { status: error.status, data: { error: error.message } }
+      })
+      const next = rooms.get(code)
+      // Everybody in the burst gets the room as it is after all of it.
+      const snapshot = done.some((d) => d.me) && snapshots(next, Date.now(), this.view(code))
+      const results = done.map((d) => d.status ? d
+        : { status: 200, data: d.me ? snapshot(d.me) : { ok: true } })
+      // A deadline can pass even when the move itself was refused.
+      if (!next) room && this.end(options.answers)
+      else if (next.version !== version || options.answers.length)
+        this.save(next, options, before)
+      else if (next.lastActive !== lastActive) this.saveLater()
+      return results
+    } catch (error) {
+      // Forget everything that was not saved.
+      this.load()
+      throw error
+    }
+  }
+
+  // ---- Storage
+
+  save(room, { photos, answers }, before) {
+    const { kv, sql } = this.store
+    this.store.transactionSync(() => {
+      // `bytes` comes last, or reading the other columns would read the photo too.
+      if (!this.room) sql.exec(`CREATE TABLE IF NOT EXISTS images (
+        id TEXT PRIMARY KEY, type TEXT, expires INTEGER, bytes BLOB
+      )`)
+      const expires = Date.now() + hour
+      for (const { id, type, bytes } of photos)
+        sql.exec('INSERT INTO images VALUES (?, ?, ?, ?)', id, type, expires, bytes.buffer)
+      const after = photoIds(room)
+      const gone = before && [...before].filter((id) => !after.has(id))
+      if (gone?.length)
+        sql.exec('DELETE FROM images WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(gone))
+      kv.put('room', room)
+      if (answers.length) {
+        const key = 'out:' + crypto.randomUUID()
+        kv.put(key, answers)
+        this.pending.set(key, answers)
       }
     })
-    // A deadline can pass even when play rejects the attempted action.
-    const room = rooms.get(code)
-    if (room?.version !== version || answers.length) this.save(room, photos, answers)
-    return results
+    clearTimeout(this.later)
+    this.later = null
+    this.room = room
+    this.photoExpiry = this.firstExpiry()
+    this.schedule()
+    this.pushSoon()
+    if (answers.length) this.deliver()
   }
+
+  // Every phone says it is still there once a minute. Writes are billed, so a
+  // crowd shares one. Losing it is harmless: nobody is away before two minutes.
+  saveLater() {
+    this.schedule()
+    this.later ??= setTimeout(() => {
+      this.later = null
+      if (this.room) this.store.kv.put('room', this.room)
+    }, Math.min(30_000, this.room.players.length * 100))
+  }
+
+  end(answers = []) {
+    this.room = undefined
+    this.photoExpiry = this.alarmAt = Infinity
+    clearTimeout(this.later)
+    this.later = null
+    // The only way to stop paying for the room's storage.
+    this.store.deleteAlarm()
+    this.store.deleteAll()
+    for (const socket of this.ctx.getWebSockets()) this.close(socket, 4004, 'Game over')
+    if (answers.length) this.pending.set('out:' + crypto.randomUUID(), answers)
+    this.deliver()
+  }
+
+  // ---- Time
+
+  // One alarm serves the round's clock, presence, old photos and the room's end.
+  // Each one set is billed, so an early alarm just looks and sets the next.
+  schedule() {
+    const next = Math.min(
+      nextDeadline(this.room) ?? Infinity, this.room.lastActive + lifetime, this.photoExpiry
+    )
+    if (next >= this.alarmAt) return
+    this.alarmAt = next
+    this.store.setAlarm(next)
+  }
+
+  alarm() {
+    this.alarmAt = Infinity
+    if (!this.room) return
+    const now = Date.now()
+    if (now >= this.room.lastActive + lifetime) return this.end()
+    try {
+      const { room } = this
+      const { version } = room
+      const answers = []
+      advance(room, now, answers)
+      if (this.photoExpiry <= now) {
+        const old = this.store.sql.exec('DELETE FROM images WHERE expires <= ? RETURNING id', now)
+        const ids = new Set(old.toArray().map(({ id }) => '/p/' + id))
+        for (const p of room.players) if (ids.has(p.avatar)) p.avatar = null
+        room.version++
+      }
+      if (version !== room.version) this.save(room, { photos: [], answers })
+      else this.schedule()
+    } catch (error) {
+      log('alarm failed', fault(error))
+      this.load()
+      // Cloudflare tries again. So does the next message from any phone.
+      throw error
+    }
+    this.deliver()
+  }
+
+  // ---- Answers, for curiosity. The game never waits for them or needs them.
+  // Whatever fails stays in storage and goes with the next alarm.
+  async deliver() {
+    if (this.delivering || !this.pending.size) return
+    this.delivering = true
+    let timer
+    try {
+      const late = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('No answer from D1')), 10_000)
+      })
+      for (const [key, rows] of this.pending) {
+        const query = this.env.DB.prepare(insert).bind(key.slice(4), JSON.stringify(rows))
+        await Promise.race([query.run(), late])
+        this.pending.delete(key)
+        if (this.room) this.store.kv.delete(key)
+      }
+    } catch (error) {
+      log('answers delayed', fault(error))
+      if (!this.room) this.pending.clear()
+    }
+    clearTimeout(timer)
+    this.delivering = false
+  }
+
+  // ---- Live updates
 
   fetch(request) {
     const url = new URL(request.url)
     const token = url.searchParams.get('token')
     const result = this.room
-      ? this.move({ action: 'state', code: this.room.code, token })
-      : gone()
+      ? this.apply([{ action: 'state', code: this.room.code, token }])[0]
+      : { status: 404, data: { error: 'That game is over or you left it.' } }
     if (result.status !== 200) return Response.json(result.data, { status: result.status })
+    // A phone that changes networks leaves a dead socket behind. Keep the newest
+    // few, because two tabs may share a seat.
+    const old = this.ctx.getWebSockets(token)
+      .sort((a, b) => b.deserializeAttachment().at - a.deserializeAttachment().at)
+    for (const socket of old.slice(2)) this.close(socket, 4000, 'Reconnect')
     const [client, socket] = Object.values(new WebSocketPair())
-    this.ctx.acceptWebSocket(socket)
-    socket.serializeAttachment(token)
+    this.ctx.acceptWebSocket(socket, [token])
+    socket.serializeAttachment({ token, at: Date.now() })
     this.send(socket, result.data)
-    return new Response(null, { status: 101, webSocket: client, headers: headers(url) })
+    return new Response(null, { status: 101, webSocket: client })
   }
 
   webSocketMessage(socket, message) {
-    if (message !== 'ping' || !this.room) return socket.close(4000, 'Reconnect')
-    const token = socket.deserializeAttachment()
-    const result = this.move({ action: 'state', code: this.room.code, token })
-    if (result.status !== 200) return socket.close(4004, 'Seat gone')
+    if (message !== 'ping') return this.close(socket, 4000, 'Reconnect')
+    const { token } = socket.deserializeAttachment()
+    const result = this.room && this.apply([{ action: 'state', code: this.room.code, token }])[0]
+    if (result?.status !== 200) return this.close(socket, 4004, 'Seat gone')
     socket.send('pong')
-    // Also repairs a notification interrupted by eviction or a deploy.
     this.send(socket, result.data)
   }
-
-  webSocketClose(socket, code, reason) {
-    if (code === 1005) socket.close(1000)
-    else if (code !== 1006) socket.close(code, reason)
+  webSocketClose(socket) {
+    this.close(socket, 1000)
   }
+  // A phone that lost its signal. It comes back by itself, so this is not news.
   webSocketError(socket) {
-    socket.close(1011, 'Reconnect')
+    this.close(socket, 1011)
+  }
+  close(socket, code, reason) {
+    try {
+      socket.close(code, reason)
+    } catch {}
   }
 
-  send(socket, state) {
-    // A presence refresh changes the version without changing the view.
-    const { version, ...view } = state
-    const json = JSON.stringify(view)
-    if (this.last.get(socket) === json) return
-    socket.send(JSON.stringify(state))
-    this.last.set(socket, json)
+  // Skips phones whose screen would not change. The clock runs on the phone.
+  send(socket, { version, remaining, ...state }) {
+    const view = JSON.stringify(state)
+    if (this.sent.get(socket) === view) return
+    socket.send(`{"version":${version},"remaining":${remaining},${view.slice(1)}`)
+    this.sent.set(socket, view)
   }
 
   pushSoon() {
-    if (this.timer) return
-    const delay = Math.max(150, Math.min(1000, this.room.players.length * 0.75))
-    this.timer = setTimeout(() => {
-      this.timer = null
-      const room = this.room
-      const sockets = this.ctx.getWebSockets()
-      if (!room || !sockets.length) return
-      const snapshot = snapshots(room, Date.now())
-      const players = new Map(room.players.map(p => [p.token, p]))
-      for (const socket of sockets) {
-        try {
-          const player = players.get(socket.deserializeAttachment())
-          if (!player) socket.close(4004, 'Seat gone')
-          else this.send(socket, wire(snapshot(player), this.env.VERSION.id))
-        } catch {
-          // One closed connection must never prevent the others updating.
-        }
+    this.pushTimer ??= setTimeout(() => {
+      this.pushTimer = null
+      if (this.room) this.push()
+    }, Math.max(150, Math.min(1000, this.room.players.length * 0.75)))
+  }
+
+  push() {
+    const now = Date.now()
+    const snapshot = snapshots(this.room, now, this.view(this.room.code))
+    const players = new Map(this.room.players.map((p) => [p.token, p]))
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState !== WebSocket.OPEN) continue
+      // One broken connection must never stop the others updating.
+      try {
+        const player = players.get(socket.deserializeAttachment().token)
+        if (!player) this.close(socket, 4004, 'Seat gone')
+        // Silent for two minutes: messages would only pile up in memory.
+        else if (now - player.seen > 120_000) this.close(socket, 4000, 'Reconnect')
+        else this.send(socket, snapshot(player))
+      } catch (error) {
+        log('push failed', fault(error))
       }
-    }, delay)
+    }
   }
 }

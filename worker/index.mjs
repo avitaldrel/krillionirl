@@ -1,57 +1,34 @@
-import { DurableObject } from 'cloudflare:workers'
-import { maxPhoto, check, seatKey } from '../rules.mjs'
-import { hour, headers } from './shared.mjs'
+import { check, maxPhoto } from '../rules.mjs'
+import { countIn, health, outcomes, save } from './count.mjs'
+import { create } from './create.mjs'
+import { fault, log, overLimit } from './shared.mjs'
 export { Room } from './room.mjs'
-export { Answers } from './answers.mjs'
 
-// One independent counter per network and action. A whole venue shares one IP.
-export class Limit extends DurableObject {
-  allow(limit, cost) {
-    const { storage } = this.ctx
-    const now = Date.now()
-    const old = storage.kv.get('hits')
-    const hits = old?.until > now ? old : { until: now + hour, n: 0 }
-    if (hits.n >= limit) return false
-    if (!hits.n) storage.setAlarm(hits.until)
-    hits.n += cost
-    storage.kv.put('hits', hits)
-    return hits.n <= limit
+const maxBody = maxPhoto + 4096
+
+// The free plan allows 10 ms of work here, and the room far more. So photos pass
+// through unread, and the room takes them apart.
+async function read(request) {
+  const length = request.headers.get('Content-Length')
+  if (length !== null) {
+    check(Number(length) <= maxBody, 'Photo too large.', 413)
+    return request.arrayBuffer()
   }
-  alarm() {
-    const { kv } = this.ctx.storage
-    if (kv.get('hits')?.until <= Date.now()) kv.delete('hits')
+  const parts = []
+  let size = 0
+  for await (const part of request.body ?? []) {
+    size += part.byteLength
+    check(size <= maxBody, 'Photo too large.', 413)
+    parts.push(part)
   }
+  return new Blob(parts).arrayBuffer()
 }
-
-async function network(env, request, action) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'local'
-  const salt = env.LIMITS.idFromName('address salt').toString()
-  const input = new TextEncoder().encode(salt + ip + ':' + action)
-  const hash = await crypto.subtle.digest('SHA-256', input)
-  return [...new Uint8Array(hash)].join('-')
-}
-
-const maxBody = maxPhoto + 2048
-async function parse(request) {
-  const type = request.headers.get('Content-Type')?.split(';')[0]
-  check(type === 'application/json' || type === 'text/plain', 'Expected JSON.', 415)
-  check(!(Number(request.headers.get('Content-Length')) > maxBody), 'Photo too large.', 413)
-  const decoder = new TextDecoder()
-  let text = '', size = 0
-  if (request.body) {
-    for await (const part of request.body) {
-      size += part.byteLength
-      check(size <= maxBody, 'Photo too large.', 413)
-      text += decoder.decode(part, { stream: true })
-    }
-  }
-  let data
+function parse(bytes) {
   try {
-    data = JSON.parse(text + decoder.decode())
+    const data = JSON.parse(new TextDecoder().decode(bytes))
+    if (data && typeof data === 'object') return data
   } catch {}
-  check(data && typeof data.action === 'string', 'Expected a game action.')
-  check(type === 'application/json' || data.action === 'away', 'Expected JSON.', 415)
-  return data
+  check(false, 'Unknown action.')
 }
 
 function codeOf(value) {
@@ -60,115 +37,127 @@ function codeOf(value) {
   return code
 }
 
-// Probe without replacement. Each candidate DO performs the exclusive claim
-// synchronously, so simultaneous creators can never overwrite a live room.
-function* candidates(solo) {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-  const used = new Set()
-  while (used.size < 100) {
-    const rand = crypto.getRandomValues(new Uint32Array(5))
-    const code = solo ? Array.from(rand, n => alphabet[n % alphabet.length]).join('')
-      : used.size < 12 ? String(100 + rand[0] % 900) : String(1000 + rand[0] % 9000)
-    if (used.has(code)) continue
-    used.add(code)
-    yield code
-  }
-}
-
-// One ticket per creation key. Save the destination BEFORE claiming the room:
-// a lost reply or process restart can only repeat the very same claim.
-export class Ticket extends DurableObject {
-  create(data, address) {
-    return this.ctx.blockConcurrencyWhile(async () => {
-      const store = this.ctx.storage
-      const saved = store.kv.get('code')
-      if (!saved && !await this.env.LIMITS.getByName(address).allow(600, 1))
-        return { status: 429, data: { error: 'Too many games created. Try again later.' } }
-      const options = candidates(data.solo)
-      if (saved) {
-        const result = await this.env.ROOMS.getByName(saved).move({ ...data, code: saved })
-        if (!result.busy) return result
-      }
-      store.setAlarm(Date.now() + 24 * hour)
-      for (const code of options) {
-        store.kv.put('code', code)
-        const result = await this.env.ROOMS.getByName(code).move({ ...data, code })
-        if (!result.busy) return result
-      }
-      return { status: 503, data: { error: 'All rooms are busy. Try again later.' } }
-    })
-  }
-  async alarm() {
-    const store = this.ctx.storage
-    const code = store.kv.get('code')
-    if (!code) return
-    const owner = await this.env.ROOMS.getByName(code).ownerTicket()
-    if (owner === this.ctx.id.toString()) store.setAlarm(Date.now() + 24 * hour)
-    else store.kv.delete('code')
-  }
-}
-
-async function route(request, env, ctx, url) {
-  const { pathname, searchParams } = url
-  if (pathname === '/api') {
-    check(request.method === 'POST', 'Expected POST.', 405)
-    const data = await parse(request)
-    let result
-    if (data.action === 'create') {
-      data.key = seatKey(data.key) || crypto.randomUUID()
-      const address = await network(env, request, 'create')
-      result = await env.TICKETS.getByName(data.key).create(data, address)
-    } else {
-      const code = codeOf(data.code)
-      result = await env.ROOMS.getByName(code).move({ ...data, code })
-      if (data.action === 'join' && result.status === 404) {
-        const address = await network(env, request, 'join')
-        check(await env.LIMITS.getByName(address).allow(3000, 3), 'Too many wrong guesses. Check the code.', 429)
-      }
+// A room is briefly unreachable while Cloudflare moves or updates it. Every
+// move is safe to repeat, so wait for it here rather than on the phone.
+async function ask(env, code, method, ...args) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await env.ROOMS.getByName(code)[method](...args)
+    } catch (error) {
+      if (!error.retryable || error.overloaded || tries === 4) throw error
+      await scheduler.wait(100 * 2 ** tries)
     }
-    return Response.json(result.data, { status: result.status, headers: { 'Cache-Control': 'no-store' } })
   }
-  check(['GET', 'HEAD'].includes(request.method), 'Not found.', 404)
-  if (pathname === '/live') {
-    check(request.method === 'GET' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket',
-      'WebSocket required.', 426)
-    const code = codeOf(searchParams.get('code'))
-    return env.ROOMS.getByName(code).fetch(request)
-  }
-  if (pathname.startsWith('/p/')) {
-    const match = /^\/p\/(\d{3,4}|[A-Z]{5})-([a-f0-9-]{36})$/.exec(pathname)
-    check(match, 'Not found.', 404)
-    const key = url.origin + pathname
-    const cached = await caches.default.match(key)
-    if (cached) return cached
-    const image = await env.ROOMS.getByName(match[1]).image(match[2])
-    check(image, 'Not found.', 404)
-    const response = new Response(image.bytes, { headers: {
-      'Content-Type': image.type, 'Cache-Control': 'public, max-age=' + Math.max(0,
-        Math.min(600, Math.floor((image.expires - Date.now()) / 1000))),
-    } })
-    ctx.waitUntil(caches.default.put(key, response.clone()))
-    return response
-  }
-  return env.ASSETS.fetch(request)
 }
 
+const address = (request) => ({ key: request.headers.get('CF-Connecting-IP') || 'local' })
+const reply = (body, type = 'application/json') =>
+  new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } })
+
+async function api(request, env, ctx, url, what) {
+  const bytes = await read(request)
+  let code = url.searchParams.get('room')
+  if (!code) {
+    const { attempt, ...data } = parse(bytes)
+    if (data.action === 'create') {
+      what.action = 'create'
+      const { success } = await env.CREATES.limit(address(request)).catch(() => ({ success: true }))
+      check(success, 'Too many new games from this network. Wait a minute.', 429)
+      const made = await create(env, data)
+      check(made.status === 200, made.data.error, made.status)
+      if (attempt) ctx.waitUntil(countIn(env, 'opened', attempt))
+      return reply(JSON.stringify(made.data))
+    }
+    code = data.code
+  }
+  const { status, body, error, action, attempt } = await ask(env, codeOf(code), 'receive', codeOf(code), bytes)
+  what.action = action
+  check(status === 200, error, status)
+  if (attempt) ctx.waitUntil(countIn(env, 'in', attempt))
+  return reply(body)
+}
+const image = ({ type, bytes }, age) => new Response(bytes, {
+  headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=' + age },
+})
+
+// A crowd opens the same photos in the same minute, so this location keeps each
+// one after the first phone asks.
+async function photo(env, ctx, url) {
+  const match = /^\/p\/(\d{3,4}|[A-Z]{5})-([a-f0-9-]{36})$/.exec(url.pathname)
+  check(match, 'Not found.', 404)
+  const key = url.origin + url.pathname
+  const cached = await caches.default.match(key)
+  if (cached) return cached
+  const found = await ask(env, match[1], 'image', match[2])
+  check(found, 'Not found.', 404)
+  const age = Math.floor((found.expires - Date.now()) / 1000)
+  const response = image(found, Math.max(0, Math.min(600, age)))
+  ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}))
+  return response
+}
+
+// Everything that went wrong on a phone. It keeps them until this says ok.
+async function count(request, env) {
+  const { success } = await env.COUNTS.limit(address(request)).catch(() => ({ success: true }))
+  check(success, 'Later.', 429)
+  const { phone, list } = parse(await read(request))
+  await save(env, outcomes(phone, list))
+  return reply('{}')
+}
+
+async function healthPage(env, ctx, url) {
+  const key = url.origin + '/health'
+  const cached = await caches.default.match(key)
+  if (cached) return cached
+  let page
+  try {
+    page = reply(await health(env), 'text/html; charset=utf-8')
+  } catch (error) {
+    log('no health page', fault(error))
+    return new Response('The counts can’t be read right now. Games still work without them.',
+      { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+  }
+  page.headers.set('Cache-Control', 'public, max-age=60')
+  ctx.waitUntil(caches.default.put(key, page.clone()).catch(() => {}))
+  return page
+}
+
+// The page and its files never come through here, so they open even when the
+// day's free requests are used up. Their headers are in public/_headers.
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    const { pathname } = url
+    const what = { action: pathname.split('/')[1] }
     let response
     try {
-      const origin = request.headers.get('Origin')
-      if (url.pathname === '/live' || url.pathname === '/api')
-        check(!origin || origin === url.origin, 'Wrong origin.', 403)
-      response = await route(request, env, ctx, url)
+      if (pathname === '/api') {
+        check(request.method === 'POST', 'Expected POST.', 405)
+        response = await api(request, env, ctx, url, what)
+      } else if (pathname === '/live') {
+        check(request.headers.get('Upgrade')?.toLowerCase() === 'websocket', 'WebSocket required.', 426)
+        response = await env.ROOMS.getByName(codeOf(url.searchParams.get('code'))).fetch(request)
+        if (response.webSocket) return response
+        check(false, (await response.json()).error, response.status)
+      } else if (pathname.startsWith('/p/')) response = await photo(env, ctx, url)
+      else if (pathname === '/count') {
+        check(request.method === 'POST', 'Expected POST.', 405)
+        response = await count(request, env)
+      } else if (pathname === '/health') response = await healthPage(env, ctx, url)
+      // Nobody playing asks for anything else, so it isn't worth a line.
+      else return new Response('Not found.', { status: 404 })
     } catch (error) {
-      response = Response.json({ error: error.status ? error.message : 'Game unavailable. Try again.' },
-        { status: error.status || 503, headers: { 'Cache-Control': 'no-store' } })
+      const limit = !error.status && overLimit(error)
+      const status = error.status ?? (limit ? 429 : 503)
+      if (error.status) log('refused', { ...what, status, why: error.message })
+      else log(limit ? 'free limit reached' : 'failed', { ...what, status, ...fault(error) })
+      const text = error.status ? error.message : limit ? 'The day’s free limit is used up.' : 'The game is catching up. Try again.'
+      response = Response.json({ error: text, ...(limit && { limit }) }, { status, headers: { 'Cache-Control': 'no-store' } })
     }
-    if (response.webSocket) return response
-    const secured = new Response(request.method === 'HEAD' ? null : response.body, response)
-    for (const [key, value] of Object.entries(headers(url))) secured.headers.set(key, value)
+    const secured = new Response(response.body, response)
+    secured.headers.set('X-Content-Type-Options', 'nosniff')
+    secured.headers.set('Referrer-Policy', 'no-referrer')
+    secured.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
     return secured
   },
 }

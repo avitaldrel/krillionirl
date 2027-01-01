@@ -1,0 +1,8 @@
+# Cloudflare adds these to the page and its files. The Worker sets its own.
+# Older Safari needs the live socket's address spelled out. The last two
+# addresses are for wrangler dev.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://krillionirl.com ws://localhost:* ws://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
