@@ -213,6 +213,28 @@ function screenKey() {
   return gameKey(state) + (state.phase === 'hunt' ? step : '') + (state.phase === 'vote' ? (me().voted ? 'voted' : ui.open || '') : '')
 }
 let painted
+let paintedView
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+// Going into a room, the last screen slides up and the room comes up under it, like
+// the next floor of the same house. The old screen only moves: nothing waits for it.
+let sliding
+function slide() {
+  const old = main.firstElementChild
+  const top = old.scrollTop
+  old.classList.add('leaving')
+  old.inert = true
+  document.body.append(old)
+  old.scrollTop = top
+  main.classList.add('arriving')
+  const done = () => {
+    clearTimeout(timer)
+    old.remove()
+    main.classList.remove('arriving')
+    sliding = null
+  }
+  const timer = setTimeout(done, 500)
+  sliding = done
+}
 function paint() {
   const key = screenKey()
   const html =
@@ -232,6 +254,8 @@ function paint() {
     const had = main.contains(document.activeElement)
     const first = painted === undefined
     painted = key
+    if (sliding) sliding()
+    if (view === 'game' && ['home', 'join', 'name'].includes(paintedView) && !calm.matches && !document.hidden) slide()
     main.innerHTML = html
     const field = main.querySelector('.ask input, .compose input')
     const title = main.querySelector('h1')
@@ -241,6 +265,7 @@ function paint() {
       title.focus({ preventScroll: true })
     }
   }
+  paintedView = view
   fitAll()
   drawScenes()
   tick()
@@ -340,14 +365,20 @@ async function enter(body, { fallback, via }) {
   counts.start(code)
   const attempt = (joining = { goal: code ? 'join' : 'room', via, at: Date.now(), tries: 0, reason: 'none' })
   track('join_started', attempt)
-  show('entering', { code })
+  // The screen with the button stays until the room answers. A page in between would
+  // only flash by. After a reload there is no such screen, so say what is going on.
+  if (['home', 'join', 'name'].includes(view) && painted) {
+    if (document.activeElement) document.activeElement.blur()
+    show(view, { ...form, error: '', busy: via === 'return' ? 'return' : 'go' })
+  } else show('entering', { code })
+  import('/qr.js').catch(() => {}) // so the QR code is there when the room is
   if (code) history.replaceState(null, '', '/?join=' + encodeURIComponent(code))
   // Slow at first. A server that stays silent is out of reach, so say that instead.
   let began = Date.now()
   const report = (error) =>
     show('entering', { code, slow: true, error, dead: !error && Date.now() - began >= 10000 })
   const slow = setInterval(() => {
-    if (mine !== entry || view !== 'entering' || form.error) return
+    if (mine !== entry || view === 'game' || form.error) return
     const waited = Date.now() - began
     if ((waited >= 3500 && !form.slow) || (waited >= 10000 && !form.dead)) report()
   }, 500)
@@ -389,6 +420,7 @@ async function enter(body, { fallback, via }) {
       forget(code)
       history.replaceState(null, '', '/')
       show('join', { code, error: `No room ${code}. Check the host’s screen.` })
+      pointAt(main.querySelector('input'))
       return
     }
     if (status === 400) {
@@ -397,6 +429,7 @@ async function enter(body, { fallback, via }) {
       counts.stop()
       joinFailed('other')
       fallback(data.error)
+      pointAt(main.querySelector('input'))
       return
     }
     // Locked or full can change, so say so and keep the place in line.
@@ -1265,7 +1298,7 @@ document.addEventListener('click', (event) => {
   const lost = event.target.closest('[data-load=lost]')
   if (lost) return retryPhoto(lost)
   const b = event.target.closest('[data-do]')
-  if (!b) return
+  if (!b || (view !== 'game' && form.busy && b.dataset.do !== 'home')) return
   if (!['vote', 'start', 'skip', 'sound'].includes(b.dataset.do)) play('tap')
   actions[b.dataset.do](b)
 })
@@ -1332,6 +1365,7 @@ async function saveOptions(b) {
 }
 main.addEventListener('submit', (event) => {
   event.preventDefault()
+  if (view !== 'game' && form.busy) return
   const { type } = event.target.dataset
   const b = event.target.querySelector('.slab')
   if (type === 'find') return submitFind(b)
@@ -1365,7 +1399,6 @@ function warn(text, at) {
 }
 /* At zero the clock bursts. It is drawn beside the page, takes no taps, and stops
    short of every button, so it can't get in the way. */
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
 function burst() {
   if (ui.burst) return
   ui.burst = true

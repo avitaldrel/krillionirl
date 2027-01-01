@@ -485,6 +485,15 @@ header .text {
   background: var(--hot);
   border-color: var(--hot);
 }
+/* It keeps the color of the tap while the room opens. */
+.two [aria-busy], .ask .slab[aria-busy] {
+  color: var(--on-go);
+  background: var(--hot);
+  border-color: var(--hot);
+}
+.two [aria-busy] {
+  font-size: min(32px, 7.4vw);
+}
 .two + .text {
   display: block;
   margin: 8px auto -10px;
@@ -618,6 +627,10 @@ h1.number {
 }
 .qr {
   background: #fff;
+}
+.qr i {
+  display: block;
+  aspect-ratio: 1;
 }
 .qr svg {
   display: block;
@@ -1122,6 +1135,20 @@ h1.number {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Into a room: one move, like going down a floor. app.js holds the old screen. */
+  .leaving {
+    pointer-events: none;
+    animation: up-out 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
+  }
+  .arriving > .screen {
+    animation: up-in 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
+  }
+  @keyframes up-out {
+    to { transform: translateY(-100%); }
+  }
+  @keyframes up-in {
+    from { transform: translateY(100%); }
+  }
   .setup h1 {
     animation: swell 1.7s ease-in both;
   }
