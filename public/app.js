@@ -144,14 +144,14 @@ ui = fresh()
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
 const say = (text) => ($('#live').textContent = text)
 const me = () => state.players.find((p) => p.id === state.me)
-const play = (name) => {
+const play = (name, left) => {
   try {
     // One phone plays the music. A room full of them would only be noise.
     if (name === 'scene') {
       const scene = state && { end: 'results' }[state.phase] || (state && state.phase)
       sound.musicOn = Boolean(state) && state.me === state.host
       sound.music(scene || null)
-    } else sound.play(name)
+    } else sound.play(name, left)
   } catch (err) {
     console.warn(err)
   }
@@ -558,7 +558,7 @@ async function unveil() {
   await rest(final ? 2000 : 1700)
   if (!on()) return
   show(1)
-  play(!final && state.entries.filter((e) => e.winner).length > 1 ? 'tie' : 'win')
+  play(final ? 'champ' : state.entries.filter((e) => e.winner).length > 1 ? 'tie' : 'win')
   buzz([60, 50, 160])
   announce()
   await rest(final ? 2400 : 1700)
@@ -1395,7 +1395,7 @@ function tick() {
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {
     warn('10 seconds left', 10)
-    if (left !== lastSecond) play('tick')
+    if (left !== lastSecond) play('tick', left)
   }
   if (left) ui.ticking = true
   if (left === 1 && lastSecond !== 1) {
