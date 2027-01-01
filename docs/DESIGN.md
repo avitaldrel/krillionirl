@@ -25,7 +25,10 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
-- **Results and standings are one screen**, and the host moves on.
+- **Results and standings are one screen**, and the next round starts by itself after seven seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
+- **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
+- **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
+- **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made
@@ -101,9 +104,10 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 - **The host's screen** does three things: get people in, show who is here, start. Getting in is a small QR code (a tap fills the screen with it), a big room code, Share invite and Copy link. Options moved to the menu. Avi's own sketch, January 1, 2027.
 - **Below the first screen** four loops show one round: the prompt, the photo, the votes, the winner. On a phone each step fills the screen under a line with its number and caption, and the next number shows at the bottom, so it is clear where one ends. Laptops show them side by side. The thing photographed on the second one wins on the last, and each loop moves to the next place. To add a place, add its odd thing to `finds` in `public/scene.js` too.
 - **Every picture is hard pixels.** One drawn pixel is eight or nine on a phone, so anything soft looks blurry. In `public/scene.js` use `box`, `glow`, `tilted` and `write`, never a canvas curve, rotation or text straight onto a scene.
+- **Search:** the page title and the line above the last Play button say it is a photo party game for friends in the same room. "Rules" beside "How it works" opens `/how-to-play` for everyone.
 - **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
-- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
+- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes, bright red only for a clock that is almost out.
 - **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
 - With reduced motion on, the letters have already landed and nothing moves.

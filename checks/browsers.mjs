@@ -10,6 +10,11 @@ import { proxy, wait } from './chaos.mjs'
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const instagram =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 361.0.0.35.82 (iPhone15,2; iOS 18_1; en_US; en; scale=3.00; 1179x2556)'
+const inApps = {
+  snapchat: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Snapchat/13.20.0.40 (like Safari/8619.2.8.10.7, panda)',
+  tiktok: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_37.5.0 BytedanceWebview/d8a21c6',
+  messenger: 'Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/490.0.0.0;]',
+}
 // Lighthouse's slow 4G, as a phone feels it for each request.
 const slow4g = { latency: 562, downloadThroughput: 180000, uploadThroughput: 84375, offline: false }
 
@@ -174,6 +179,35 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
       })
       await people(1)
     })
+  // A file that hangs, neither arriving nor failing. The page's load never ends.
+  for (const file of ['app.js', 'net.js', 'style.css'])
+    both(`hang-${file}`, async ({ phone, scan, people }) => {
+      let hung = 0
+      const p = await phone({ pages: true, script: (n, url) => (url.startsWith('/' + file) && !hung++ ? { delay: 90000 } : { delay: 0 }) })
+      await scan(p, { kind: 'scan to lobby, a page file hung once', box: 25000 })
+      await people(1)
+    })
+  both('messy-link', async ({ phone, scan, people }) => {
+    const p = await phone()
+    p.url += '.'
+    await scan(p)
+    await people(1)
+  })
+  // The invitation is to a game that ended. The right code still gets them in.
+  both('closed-room', async ({ room, phone, go, type, tap, lobby, people }) => {
+    const p = await phone()
+    tally.attempts++
+    await go(p.page, `${p.door.url}/?join=ZZ9`)
+    await type(p.page)
+    await tap(p.page)
+    await p.page.locator('input[name=code]:visible').waitFor({ timeout: 4000 })
+      .catch(() => { throw Error('a closed room does not lead to a place to type another code') })
+    await p.page.locator('input[name=code]:visible').fill(room.code)
+    await tap(p.page)
+    await lobby(p.page, 'never reached the lobby after an invitation to a closed room')
+    tally.joined++
+    await people(1)
+  })
   both('offline', async ({ phone, go, type, tap, lobby, people }) => {
     const p = await phone()
     tally.attempts++
@@ -263,6 +297,19 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     }))
     await people(1)
   })
+  for (const [name, userAgent] of Object.entries(inApps))
+    both(name, async ({ phone, scan, people }) => {
+      await scan(await phone({
+        context: { userAgent },
+        init: () => {
+          for (const name of ['share', 'clipboard', 'mediaDevices', 'serviceWorker'])
+            Object.defineProperty(Navigator.prototype, name, { get: () => undefined })
+          for (const name of ['localStorage', 'sessionStorage'])
+            Object.defineProperty(window, name, { get() { throw new DOMException('Access is denied.', 'SecurityError') } })
+        },
+      }))
+      await people(1)
+    })
   both('instagram', async ({ phone, scan, people }) => {
     await scan(await phone({
       context: { userAgent: instagram },

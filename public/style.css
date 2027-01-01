@@ -1,5 +1,6 @@
 /* KrillionIRL. A dark room and big pixels. Cream is the one thing to tap. Red is a
-   vote and the person it makes win. Yellow is the word or the clock that changes. */
+   vote and the person it makes win. Yellow is the word or the clock that changes,
+   and bright red is a clock that is almost out. */
 
 /* One weight. The range stops browsers from faking a bold. */
 @font-face {
@@ -20,6 +21,7 @@
   --hot: #ffd23e;
   --red: #b23a46;
   --on-red: #fff6ea;
+  --alarm: #ff4b3e;
   --font: Departure, ui-monospace, Menlo, Consolas, monospace;
   --side: max(20px, env(safe-area-inset-left));
   --right: max(20px, env(safe-area-inset-right));
@@ -332,11 +334,15 @@ header .text {
 }
 /* The way down stays in sight at the bottom of the first screen. */
 .how {
-  display: block;
-  width: 100%;
+  display: flex;
+  justify-content: center;
   min-height: 52px;
   padding-bottom: env(safe-area-inset-bottom);
-  text-align: center;
+}
+.how a {
+  display: grid;
+  place-items: center;
+  color: inherit;
 }
 .floors section {
   display: grid;
@@ -754,11 +760,12 @@ h1.number {
 }
 /* The last ten seconds belong to the clock. */
 .urgent header .clock {
+  margin-left: 8px;
   color: var(--on-go);
-  background: var(--ink);
+  background: var(--alarm);
 }
 .urgent .left {
-  color: var(--ink);
+  color: var(--alarm);
   font-size: min(62vw, 36vh);
 }
 
@@ -895,11 +902,24 @@ h1.number {
   grid-auto-rows: minmax(0, 1fr);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.gallery button {
+.find, .look {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+.look {
+  flex: 1;
+}
+/* One under every photo, so nobody has to find out that photos can be tapped. */
+.pickme {
+  flex: none;
+  height: 52px;
+  margin: 0 8px 10px;
+  color: var(--on-red);
+  background: var(--red);
+  font-size: 26px;
+  text-align: center;
 }
 .gallery .frame {
   flex: 1;
@@ -933,7 +953,7 @@ h1.number {
   grid-template-columns: minmax(0, 1fr);
 }
 .nmany {
-  grid-auto-rows: minmax(150px, 1fr);
+  grid-auto-rows: minmax(196px, 1fr);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow: hidden auto;
 }
@@ -1036,7 +1056,7 @@ h1.number {
 .reveal[data-step='0'] .side,
 .reveal[data-step='1'] .scores,
 .reveal:not([data-step='2']) > header,
-.reveal:not([data-step='2']) > :last-child:not(.body) {
+.reveal:not([data-step='2']) > .body ~ * {
   display: none;
 }
 .reveal:not([data-step='2']) {
@@ -1057,7 +1077,10 @@ h1.number {
 }
 .reveal[data-step='2'] .won {
   flex: none;
-  height: 46vh;
+  height: 25vh;
+}
+.final[data-step='2'] .won {
+  height: 40vh;
 }
 .reveal[data-step='2'] .side {
   flex: 1;
@@ -1074,9 +1097,55 @@ h1.number {
 .final[data-step='2'] .won > :only-child {
   grid-column: 1 / 3;
 }
+.board {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px var(--right) 8px var(--side);
+}
+.board h2 {
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+.board span {
+  color: var(--quiet);
+  font-size: 16px;
+}
+.table i {
+  padding-left: var(--side);
+  font-size: 22px;
+  font-style: normal;
+}
+.table em {
+  color: var(--hot);
+  font-size: 18px;
+  font-style: normal;
+}
+.table .you {
+  background: var(--deep);
+}
+/* What comes next and when. Everybody reads the same line. */
+.next {
+  padding-bottom: 14px;
+}
+.next p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.next .clock {
+  font-size: 40px;
+}
+.next small {
+  color: var(--quiet);
+  font-size: 16px;
+}
 .table li {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-columns: auto 56px minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   height: 45px;
@@ -1176,7 +1245,13 @@ h1.number {
     animation-delay: 0.24s;
   }
   .urgent .left {
-    animation: beat 1s infinite;
+    animation: beat 1s infinite, blink 1s infinite;
+  }
+  .urgent header .clock {
+    animation: blink 1s infinite;
+  }
+  @keyframes blink {
+    50%, 80% { opacity: 0.6; }
   }
   @keyframes land {
     from { transform: translateY(100%); }
@@ -1350,17 +1425,26 @@ textarea {
   .ballot h1 { height: 40px; }
   .ballot p { font-size: 18px; }
   .gallery b { margin: 4px 0 6px; font-size: 15px; }
-  .nmany { grid-auto-rows: minmax(128px, 1fr); }
+  .pickme { height: 44px; margin: 0 6px 6px; font-size: 22px; }
+  .n5, .n6 { grid-auto-rows: minmax(168px, 1fr); overflow: hidden auto; }
+  .nmany { grid-auto-rows: minmax(168px, 1fr); }
   .nmany b { font-size: 12px; }
-  .reveal[data-step='2'] .won { height: 45.5vh; }
+  .reveal[data-step='2'] .won { height: 22vh; }
+  .final[data-step='2'] .won { height: 38vh; }
+  .board { padding-block: 8px 6px; }
+  .board h2 { font-size: 20px; }
+  .next p { font-size: 20px; }
+  .next .clock { font-size: 30px; }
+  .next small { display: block; font-size: 12.5px; }
   .winner { padding: 5px var(--side) 6px; }
   .winner p { margin-top: 0; font-size: 17px; }
   .winner h1, .final .winner h1 { height: 36px; }
   .reveal .slab { min-height: 68px; }
-  .table li { grid-template-columns: 48px minmax(0, 1fr) auto; height: 30px; font-size: 16px; }
+  .table li { grid-template-columns: auto 40px minmax(0, 1fr) auto auto; height: 30px; font-size: 16px; }
+  .table i, .table em { font-size: 16px; }
   .table .name, .table small { display: inline; }
   .table small { margin-left: 8px; font-size: 14px; }
-  .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table b { font-size: 22px; }
   .items button { min-height: 52px; font-size: 28px; }
   .list .rule { padding-bottom: 10px; }
@@ -1380,6 +1464,7 @@ textarea {
   .screen > header { grid-area: 1 / 1; }
   .screen > .body { grid-area: 2 / 1; }
   .screen > footer { grid-area: 3 / 1 / 4 / 3; }
+  .screen:has(> .slab) > footer { grid-area: 3 / 1; }
   .screen > .slab {
     grid-area: 1 / 2 / 4 / 3;
     align-items: flex-end;
@@ -1431,7 +1516,7 @@ textarea {
   .ballot h1 > span { white-space: nowrap; }
   .gallery { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template: minmax(0, 1fr) / none; }
   .n5, .n6 { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template: none / repeat(3, minmax(0, 1fr)); }
-  .nmany { grid-auto-flow: row; grid-auto-rows: minmax(130px, 1fr); grid-template: none / repeat(4, minmax(0, 1fr)); }
+  .nmany { grid-auto-flow: row; grid-auto-rows: minmax(190px, 1fr); grid-template: none / repeat(4, minmax(0, 1fr)); }
   .reveal[data-step='2'] .won { flex: 1 1 0; height: auto; }
   .reveal[data-step='0'] .won, .reveal[data-step='1'] .won { flex: 1 1 0; }
   .reveal[data-step='1'] .body { flex-direction: column; }
@@ -1480,7 +1565,7 @@ textarea {
   .table li { height: 42px; }
   .table .name, .table small { display: inline; }
   .table small { margin-left: 8px; }
-  .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .people li { min-height: 48px; }
   .pick button { height: 56px; font-size: 32px; }
 }
@@ -1503,7 +1588,13 @@ textarea {
   .gallery b { font-size: clamp(18px, 1.8vw, 30px); }
   .nmany b { font-size: 16px; }
   .ballot p { font-size: 28px; }
-  .table li { grid-template-columns: 96px minmax(0, 1fr) auto; height: 72px; font-size: 24px; }
+  .table li { grid-template-columns: auto 96px minmax(0, 1fr) auto auto; height: 72px; font-size: 24px; }
+  .table i, .table em { font-size: 28px; }
+  .board h2 { font-size: 36px; }
+  .board span, .next small { font-size: 22px; }
+  .next p { font-size: 34px; }
+  .next .clock { font-size: 56px; }
+  .pickme { height: 68px; font-size: 34px; }
   .table b { font-size: 40px; }
   .table small { font-size: 18px; }
   .side > h1.name { font-size: 46px; }
