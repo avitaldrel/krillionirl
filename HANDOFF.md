@@ -12,8 +12,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 - **Test copy:** https://krillionirl-test.avitaldrel.workers.dev with its own database. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds there, never on the live site. Browsers run by a program are never counted on the live site, but requests sent straight to `/api` by a script still leave answers.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 
-- **Released January 1, 2027:** the new look (The drop), Host and Join, "Photograph the strangest thing in this house", recorded music, room codes like KF3, the link preview, the how-to-play page and the site check. The sitemap is submitted to Google.
-- **On `next`, not live yet:** crash counts by phone (their tables are already in both databases). See "The theme" in [the design standard](docs/DESIGN.md).
+- **Released January 1, 2027:** the new look (The drop), Host and Join, "Photograph the strangest thing in this house", recorded music, room codes like KF3, the link preview, the how-to-play page, the site check, mute beside Menu, and crashes and errors counted by kind of phone. The sitemap is submitted to Google. See "The theme" in [the design standard](docs/DESIGN.md).
 
 ## To release
 
