@@ -79,3 +79,7 @@ Avi: the blue version looks kiddish, the rabbit photo is random, and the music i
 Five animated options are in [themes.html](design/themes.html): Descent, Lights out, Darkroom, Permanent collection, The lineup. In each, one idea runs the clock, the vote and the reveal. Nothing in the game changes until Avi picks one.
 
 Music: replace the synthesized loops in `public/sound.js` with recorded tracks. Four 30-second samples are in `docs/design/music`, from HoliznaCC0's [Busted Guitar (LOFI EDIT)](https://freemusicarchive.org/music/holiznacc0/busted-guitar-lofi-edit) and [BASSIC](https://freemusicarchive.org/music/holiznacc0/bassic). Each track's page says CC0 and not AI generated.
+
+Avi, later on January 1, 2027, after seeing those: Descent for the home screen only, with his own spin. Voting and the later screens keep their existing layout: all the photos with their names, tap one to see it. No sinking photos. Music samples A and B are out, which leaves C (Make Funk) and D (Breath).
+
+Five home screens built on Descent are in [home.html](design/home.html): What sinks, Flooded living room, Last phone, Anchor, Bathtub. Waiting for his pick.
