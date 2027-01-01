@@ -64,7 +64,7 @@ const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long
 const qr = (s, link) => (link.code === s.code && link.svg) || '<i></i>'
 // Everything that gets people in: scan it, type it, or send it.
 const invite = (s, link, site) => `<div class="invite">
-  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Tap to enlarge</span></button>
+  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Enlarge</span></button>
   <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : `Scan or enter\u00a0at <span class="site">${escape(site)}</span>`}</p>${number(s)}</div>
   <div class="sends">${
     s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big') : '') + button('copy', 'Copy link', 'big')
