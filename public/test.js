@@ -60,8 +60,7 @@ async function player(name, code, open) {
     if (s.phase === 'hunt' && s.canHunt && hunt !== s.huntId) {
       hunt = s.huntId
       await wait(3000 + Math.random() * 9000)
-      const letter = /^Starts with ([A-Z])$/.exec(s.prompt)?.[1]
-      const object = letter && s.total < 3 ? letter + 'bject' : left[s.round % left.length]
+      const object = left[s.round % left.length]
       await move('submit', { huntId: hunt, object, photo: picture(object) })
     } else if (s.phase === 'vote' && s.canVote) {
       const turn = s.huntId + s.tiebreak

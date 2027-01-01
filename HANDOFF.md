@@ -20,7 +20,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 - Cloudflare only, at krillionirl.com. Free only: nothing may cost money.
 - Joining must not fail, and failures must be counted at `/health`.
-- Not kiddish, no orange and black. Plain prompts of one to five words, never "Ends with". One set of prompts, no location choice.
+- Not kiddish, no orange and black. Prompts are about people, not objects: up to six plain words, not corny, no letters. One set, no location choice. Only most niche wins. No solo.
 - Experimental features go behind a switch in Settings.
 - Claude does the building. Codex only for a second opinion.
 

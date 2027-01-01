@@ -13,7 +13,6 @@ const photo =
 async function game(t, count, settings = {}) {
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
-  // Always draws an attribute prompt, or a letter prompt when set to 0.
   t.mock.method(Math, 'random', () => settings.random ?? 0.99)
   const answers = []
   const server = createServer(answers).listen(0, '127.0.0.1')
@@ -85,17 +84,12 @@ test('a round awards one find each and rejects photos from skipped or previous h
   await move(a, 'submit', { photo, huntId: skipped.huntId }, 410)
 })
 
-test('letter prompts and blank names are checked before a photo counts', async (t) => {
-  const {
-    players: [a, b],
-    move,
-  } = await game(t, 2, { random: 0 })
-  assert.equal((await move(a, 'start')).prompt, 'Starts with A')
-  await move(a, 'submit', { photo, object: ' ' }, 400)
-  await move(a, 'submit', { photo, object: 'a mug' }, 400)
+test('names are tidied and long ones are refused', async (t) => {
+  const { players: [a, b], move } = await game(t, 2)
+  await move(a, 'start')
+  await move(a, 'submit', { photo, object: 'x'.repeat(61) }, 400)
   await move(a, 'submit', { photo, object: ' An  abacus ' })
   const result = await move(b, 'submit', { photo, object: 'apple' })
-  assert.equal(result.phase, 'results')
   assert.equal(result.entries[0].object, 'An abacus')
 })
 
@@ -409,7 +403,6 @@ async function tiedRound(t) {
   const { move, players } = g
   const hunt = await move(players[0], 'start')
   assert.equal(hunt.remaining, 180)
-  assert.equal(hunt.prompt, 'Starts with A')
   for (const [i, p] of players.entries())
     await move(p, 'submit', { photo, object: 'find ' + i })
   const first = await move(players[0], 'state')
@@ -578,23 +571,20 @@ test('pairs always use rarity and can continue after a minute on each screen', a
 })
 
 test('one set of plain prompts, and none repeats before all are used', (t) => {
-  assert.ok(prompts.length >= 80 && prompts.length <= 100)
+  assert.ok(prompts.length >= 50)
   assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
   for (const p of prompts) {
-    assert.ok(p.split(' ').length <= 5, p)
-    assert.doesNotMatch(p, /ends with|shelf|price tag|class/i)
+    assert.ok(p.split(' ').length <= 6, p)
+    assert.doesNotMatch(p, /ends with|starts with|shelf|price tag|class/i)
   }
   const used = []
-  const all = prompts.length + 16
+  const all = prompts.length
   for (let round = 0; round < 3; round++) {
     const last = used.at(-1)
     for (let i = round ? 1 : 0; i < all; i++) used.push(pickPrompt(used))
     assert.equal(new Set(used).size, all)
     if (last) assert.equal(used[0], last)
   }
-  let letters = 0
-  for (let i = 0; i < 4000; i++) letters += /^Starts with [A-Z]$/.test(pickPrompt())
-  assert.ok(letters > 280 && letters < 520, letters + ' letter prompts in 4,000')
 })
 
 test('the host’s own prompts come first, never twice, and are never recorded', async (t) => {
@@ -602,7 +592,7 @@ test('the host’s own prompts come first, never twice, and are never recorded',
   const { players: [a, b], move, answers } = await game(t, 2, { prompts: own, location: 'school', rounds: 5 })
   assert.equal('location' in a, false)
   const seen = [(await move(a, 'start')).prompt]
-  for (let i = 0; i < 90; i++) seen.push((await move(a, 'skip')).prompt)
+  for (let i = 0; i < prompts.length; i++) seen.push((await move(a, 'skip')).prompt)
   assert.deepEqual(seen.slice(0, 3).sort(), ['Made of rubber', 'Older than Dave', 'Smells like rain'])
   assert.equal(new Set(seen).size, seen.length)
   for (const p of [a, b]) await move(p, 'submit', { photo })
@@ -664,7 +654,7 @@ test('a photo without a name counts, scores as common and is never recorded', as
   assert.deepEqual(answers.map((x) => x.object), ['mug'])
 })
 
-test('by rarity an unnamed photo is common, and it never passes a letter prompt', async (t) => {
+test('by rarity an unnamed photo is common', async (t) => {
   const pair = await game(t, 2)
   const { players: [a, b], move, answers } = pair
   await move(a, 'start')
@@ -673,11 +663,6 @@ test('by rarity an unnamed photo is common, and it never passes a letter prompt'
   assert.equal(result.phase, 'results')
   assert.ok(result.entries.find((e) => !e.object).points === 1)
   assert.deepEqual(answers.map((x) => x.object), ['astrolabe'])
-  await t.test('letter prompt', async (t) => {
-    const { players: [p], move } = await game(t, 2, { random: 0 })
-    await move(p, 'start')
-    await move(p, 'submit', { photo, object: '' }, 400)
-  })
 })
 
 test('a removed player stays out of that room, and a stranger still gets in', async (t) => {

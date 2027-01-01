@@ -37,7 +37,7 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 9 | Sound effects, music, warnings as time runs out | Synthesized sound, mute button, last-10-seconds ticks |
 | 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
-| 12 | Fewer letter prompts | About 1 in 10 |
+| 12 | Fewer letter prompts | None at all since January 1, 2027 |
 | 13 | Remove "leave things where they are" | Removed from the hunt screen |
 | 14 | How to play should be much easier. Bigger type in places | Three steps, shown not told |
 | 15 | Show the winner and who made what, bigger | Winner fills the screen with name and photo |
@@ -50,11 +50,11 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 22 | Must handle hundreds of players | Live rooms on Cloudflare Durable Objects, see below |
 | 23 | Drop the store, home and school choice | One set of prompts that works nearly anywhere. The host can add their own, see below |
 
-Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). "Letter must match" stays only for solo and pairs, because voters can judge it themselves.
+Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). Letter prompts are gone too.
 
 ## One set of prompts
 
-Nobody is asked where they are. The single set keeps only prompts a person can answer in most places: a home, a store, a school, a bar. Prompts that need a price shelf, a classroom or your own belongings are reworded until they work elsewhere, or dropped. Aim for 80 to 100 strong ones rather than every old one.
+Nobody is asked where they are. There are 50, and each is about a person rather than an object: "You own too many" gets a confession and an argument, "Has a hinge" gets a door. Up to six plain words, never a joke in themselves, no letters. They are written for a house, because that is where people play. Avi, January 1, 2027: not corny, and the old house ones were the funny ones.
 
 A host who wants something else opens "Add your own prompts" on the create screen, closed by default, and types one per line. Theirs are used first, in random order, then the normal set takes over.
 

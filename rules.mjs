@@ -166,23 +166,10 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
   return player
 }
 
-// A photo may go without a name, except when its first letter has to fit.
-function nameObject(value, prompt) {
+// A photo may go without a name.
+function nameObject(value) {
   const object = typeof value === 'string' ? clean(value) : ''
   check(object.length <= 60, 'Use up to 60 characters.')
-  const letter = /^Starts with ([A-Z])$/.exec(prompt)?.[1]
-  if (letter) {
-    check(object, 'Type what it is.')
-    const letters = object
-      .normalize('NFD')
-      .toUpperCase()
-      .replace(/^(THE|AN|A|MY) (?=.)/, '')
-      .replace(/[^A-Z]/g, '')
-    check(
-      letters.startsWith(letter),
-      `That doesn’t start with ${letter}.`
-    )
-  }
   return object
 }
 
@@ -571,7 +558,7 @@ export function act(rooms, data, options = {}) {
         )
         check(phase === 'hunt' && eligibility(room).hunt(me), 'Submissions are closed.', 410)
         const old = entries.find((e) => e.playerId === me.id)
-        const object = nameObject(data.object, players.length < 3 ? room.prompt : '')
+        const object = nameObject(data.object)
         const id = photo === undefined && old ? old.id : savePhoto(photos, photo)
         const entry = { id, playerId: me.id, name: me.name, object, votes: null, points: pointsFor(object) }
         if (old) Object.assign(old, entry)
