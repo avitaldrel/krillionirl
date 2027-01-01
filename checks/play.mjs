@@ -85,6 +85,7 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
+  check(await ann.locator('.floors section').count() === 3, 'home shows exactly three how-to-play steps')
   await ann.click('[data-do=host]')
   await ann.fill('[name=name]', 'Ann')
   await ann.click('form .slab')
@@ -110,6 +111,8 @@ try {
   await ann.click('.huge .qr')
   await ann.click('.lobby [data-do=menu]')
   await ann.click('[data-do=options]')
+  check(await ann.locator('[data-key=rounds][data-value="3"]').getAttribute('aria-pressed') === 'true', 'new host room defaults to three rounds')
+  check(await ann.locator('[data-key=seconds][data-value="90"]').getAttribute('aria-pressed') === 'true', 'new host room defaults to ninety seconds')
   await ann.click('[data-key=rounds][data-value="1"]')
   await ann.click('[data-key=seconds][data-value="60"]')
   await ann.click('form .slab')
@@ -170,9 +173,9 @@ try {
   check(!(await dan.locator('body[data-scene=lobby]').count()), 'a removed player stays out after scanning again')
 
   await ann.click('[data-do=start]')
-  await Promise.all(rest.map((p) => p.waitForSelector('.tutorial .tutorial-prompt .prompt')))
-  const introPrompts = await Promise.all(rest.map((p) => p.innerText('.tutorial .tutorial-prompt .prompt')))
-  check(new Set(introPrompts).size === 1 && introPrompts[0].length > 0, 'every phone has the actual prompt visible during the tutorial')
+  await Promise.all(rest.map((p) => p.waitForSelector('.tutorial .steps')))
+  const introSteps = await Promise.all(rest.map((p) => p.locator('.tutorial .steps li span').allTextContents()))
+  check(introSteps.every(steps => steps.length === 3 && steps[2] === 'Everyone votes'), 'every phone has three readable tutorial directions ending in voting')
   await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]', { timeout: 20000 })))
   await shot(ben, '2-hunt')
   const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase()

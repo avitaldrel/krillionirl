@@ -207,7 +207,7 @@ function clearRound(room) {
 
 // Every phone plays the start of a round together before the clock runs: how to play
 // the first time, which is --t in style.css, and only the round after that.
-const rulesSeconds = 7
+const rulesSeconds = 12
 const roundSeconds = 2
 
 function hunt(room, now, intro = room.used.length ? roundSeconds : rulesSeconds) {

@@ -91,7 +91,6 @@ const floors = [
   ['prompt', 'Everyone gets the same prompt'],
   ['photo', 'Photograph something that fits. You have 90 seconds'],
   ['vote', 'Everyone votes'],
-  ['win', 'Most niche wins'],
 ]
 const how = `<div class="floors">${floors
   .map(([show, text], i) => `<section><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div></section>`)
@@ -256,13 +255,13 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
 export const demo = ['cactus', 'skate', 'teddy', 'toilet'].map((name) => `/start/${name}.jpg`)
-const lesson = (s, late) => `<section class="screen start tutorial" style="--late:${-late.toFixed(2)}s"><header class="tutorial-prompt"><span>First prompt</span>${fit(s.prompt, 'prompt')}</header><ol class="steps">
-  <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
+const lesson = (late) => `<section class="screen start tutorial" style="--late:${-late.toFixed(2)}s"><ol class="steps">
+  <li class="big"><b>1</b><span>Everyone gets the same prompt</span></li><li class="big"><b>2</b><span>Photograph something that fits</span></li><li class="big"><b>3</b><span>Everyone votes</span></li></ol>
   <div class="show" aria-hidden="true"><div class="stand"><i class="cat"></i><div class="phone">${demo
     .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
     .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand"></i></div></div></div></section>`
 export const starting = (s, late = 0) =>
-  s.intro > 2 ? lesson(s, late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
+  s.intro > 2 ? lesson(late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 
 export function hunt(s, ui) {
   const photo = ui.photo || (s.mine && s.mine.src)

@@ -953,7 +953,7 @@ body[data-scene='hunt'] {
 /* How to play, before the first round: a phone takes a picture, and then it votes.
    Without the animations below this is its last moment. */
 .start {
-  --t: 7s;
+  --t: 12s;
   grid-template-rows: auto minmax(0, 1fr);
   padding-top: env(safe-area-inset-top);
 }
@@ -2046,7 +2046,7 @@ textarea {
 }
 /* The whole round in one row. */
 @media (min-width: 1200px) and (min-height: 600px) {
-  .floors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .floors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .view { height: 25vw; }
   .floors h2 { font-size: 24px; line-height: 30px; }
 }
@@ -2105,17 +2105,14 @@ textarea {
 
 /* Follow-up playtest: give each picture room; the list may scroll instead of
    cropping, and put the scores on their own screen after the winner reveal. */
-.tutorial.start { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
-.tutorial > .tutorial-prompt { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: stretch; gap: 3px; padding: 8px var(--side); border-bottom: 2px solid var(--hot); margin: 0; }
-.tutorial-prompt > span { font-size: 15px; font-weight: 700; color: var(--hot); }
-.tutorial-prompt h1 { width: 100%; min-height: 58px; height: 58px; text-align: left; }
-.tutorial > .steps { grid-area: 2 / 1; padding-block: 12px; gap: 8px; }
-.tutorial > .show { grid-area: 3 / 1; }
+ .tutorial.start { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.tutorial > .steps { grid-area: 1 / 1; padding: 20px var(--side) 12px; gap: 10px; }
+.tutorial .steps li { font-size: clamp(26px, 7.7vw, 42px); line-height: 1.13; opacity: 1; animation: none; }
+.tutorial > .show { grid-area: 2 / 1; padding-top: 32px; }
 @media (min-aspect-ratio: 1/1) and (min-width: 480px) {
- .tutorial.start { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
- .tutorial > .tutorial-prompt { grid-area: 1 / 1 / 2 / 3; }
- .tutorial > .steps { grid-area: 2 / 1; align-content: center; }
- .tutorial > .show { grid-area: 2 / 2; }
+ .tutorial.start { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
+ .tutorial > .steps { grid-area: 1 / 1; align-content: center; }
+ .tutorial > .show { grid-area: 1 / 2; }
 }
 .compose > .compose-head { display: flex; flex-direction: column; gap: 2px; align-items: stretch; height: auto; min-height: 72px; padding: 6px var(--side) 0; }
 .compose-head h1 { height: 45px; flex: none; width: 100%; }

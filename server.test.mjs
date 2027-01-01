@@ -229,7 +229,7 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(c, 'submit', { photo }, 410)
   const vote = await move(c, 'state')
   assert.equal(vote.phase, 'vote')
-  assert.equal(vote.remaining, 37)
+  assert.equal(vote.remaining, 42)
   await move(c, 'vote', { target: vote.entries[0].id })
   elapse(45)
   const results = await move(a, 'state')
@@ -506,7 +506,7 @@ async function tiedRound(t) {
   const g = await game(t, 4, { seconds: 180, random: 0 })
   const { move, players } = g
   const hunt = await move(players[0], 'start')
-  assert.equal(hunt.remaining, 187)
+  assert.equal(hunt.remaining, 192)
   for (const [i, p] of players.entries())
     await move(p, 'submit', { photo, object: 'find ' + i })
   const first = await move(players[0], 'state')
@@ -814,7 +814,7 @@ test('a game that starts without someone who left the lobby does not wait for th
 test('the clock waits for the start of a round, longest the first time', async (t) => {
   const { players: [a, b], move, elapse } = await game(t, 3, { rounds: 3, seconds: 60 })
   const first = await move(a, 'start')
-  assert.deepEqual([first.intro, first.remaining], [7, 67])
+  assert.deepEqual([first.intro, first.remaining], [12, 72])
   const swapped = await move(a, 'skip')
   assert.deepEqual([swapped.intro, swapped.remaining], [0, 60])
   elapse(65)
@@ -830,7 +830,7 @@ test('a round waits for its clock when every phone is locked', async (t) => {
   elapse(107)
   const hunt = await move(a, 'state')
   assert.equal(hunt.phase, 'hunt')
-  assert.equal(hunt.remaining, 80)
+  assert.equal(hunt.remaining, 85)
 })
 
 test('a thousand fit when the host allows it, and presence is not a change', (t) => {
@@ -1003,7 +1003,7 @@ test('the host changes the game from the lobby, and between games', async (t) =>
   assert.deepEqual([set.rounds, set.seconds], [1, 120])
   const hunt = await move(a, 'start')
   assert.equal(hunt.prompt, 'Older than Dave')
-  assert.equal(hunt.remaining, 127)
+  assert.equal(hunt.remaining, 132)
   await move(a, 'options', { rounds: 5 }, 403)
   await playRound(move, players)
   const end = await move(a, 'next')
@@ -1098,4 +1098,12 @@ test('existing rooms migrate the old score unit once without changing votes', ()
   assert.equal(room.entries[0].points, 200)
   assert.equal(room.entries[0].votes, 2)
   assert.equal(next().players[0].score, 300)
+})
+
+test('every new room defaults to three rounds of ninety seconds unless the host chooses otherwise', () => {
+  const rooms = new Map()
+  const first = play(rooms, { action: 'create', name: 'Host', key: crypto.randomUUID() })
+  const second = play(rooms, { action: 'create', name: 'Other host', key: crypto.randomUUID(), rounds: 5 })
+  assert.deepEqual([first.rounds, first.seconds], [3, 90])
+  assert.deepEqual([second.rounds, second.seconds], [5, 90])
 })
