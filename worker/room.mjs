@@ -59,7 +59,7 @@ export class Room extends DurableObject {
     if (typeof action !== 'string' || action === 'create') return { status: 400, error: 'Unknown action.' }
     const { status, data: state } = await this.move({ ...rest, code })
     if (status !== 200) return { status, action, error: state.error }
-    return { status, action, body: JSON.stringify(state), ...(action === 'join' && attempt && { attempt }) }
+    return { status, action, body: JSON.stringify(state), ...(action === 'join' && attempt && !state.test && { attempt }) }
   }
 
   // Arrivals, photos and votes come in bursts. Save a burst with one write. No

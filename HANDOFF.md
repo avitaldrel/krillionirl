@@ -6,7 +6,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 - **Live at https://krillionirl.com** since December 31, 2026, on Cloudflare's free plan. The code is on `main`; `next` is where changes are built.
 - `www.krillionirl.com` (Worker `krillionirl-www`, in `worker/www/`) and https://krillionirl.vercel.app (`vercel.json`) only forward there, keeping `?join=`.
-- **Failures:** https://krillionirl.com/health.
+- **Failures, crashes and phones:** https://krillionirl.com/health.
 - **Test copy:** Worker `krillionirl-test` with the database `krillionirl-test`. Run large simulated crowds there, never on the live site.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 

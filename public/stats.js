@@ -1,3 +1,5 @@
+import { device } from './crash.js'
+
 // Anonymous counts of how games go, sent straight to PostHog without its library.
 //
 // track(name, details)   counts something. Only what is listed in `events` gets out
@@ -57,6 +59,9 @@ const events = {
   game_finished: { players: number, rounds: number },
   play_again: { players: number },
   request_slow: { kind: moves, seconds: number, result: one('ok', 'late', 'refused', 'offline', 'timeout', 'server', 'busy', 'limit', 'other', 'left') },
+  // See crash.js. The place is a screen, or a file and a line in our own code.
+  page_crashed: { place: one('home', 'name', 'code', 'entering', 'out', 'loading', 'camera', 'lobby', 'hunt', 'vote', 'results', 'end'), playing: yes },
+  code_failed: { place: (v) => (/^[A-Z][A-Za-z]{2,30} [a-z]+\.js:\d{1,5}$/.test(v) ? v : undefined) },
   settings_changed: { setting: one('sound', 'stats'), on: yes },
 }
 
@@ -168,7 +173,7 @@ export function track(name, details = {}, at = Date.now()) {
   try {
     if (!able || !on || !events[name]) return
     // Each game gets its own share, so a phone stuck in a loop can't use up the month.
-    if (name === 'join_finished' || name === 'play_again') left = MOST
+    if (name === 'join_finished' || (name === 'hunt_started' && details.round === 1 && !details.sudden)) left = MOST
     if (left-- <= 0) return
     queue.push({
       event: name,
@@ -177,6 +182,8 @@ export function track(name, details = {}, at = Date.now()) {
       properties: {
         ...clean(name, details),
         phone,
+        // The kind of phone, the same for everybody who has one.
+        model: device.model, system: device.os, browser: device.browser,
         // No profile and no place. The placeholder stands in for the phone's address.
         $process_person_profile: false,
         $geoip_disable: true,

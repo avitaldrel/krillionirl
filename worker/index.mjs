@@ -1,5 +1,5 @@
 import { check, maxPhoto } from '../rules.mjs'
-import { countIn, health, outcomes, save } from './count.mjs'
+import { countIn, health, report } from './count.mjs'
 import { create } from './create.mjs'
 import { fault, log, overLimit } from './shared.mjs'
 export { Room } from './room.mjs'
@@ -65,7 +65,7 @@ async function api(request, env, ctx, url, what) {
       check(success, 'Too many new games from this network. Wait a minute.', 429)
       const made = await create(env, data)
       check(made.status === 200, made.data.error, made.status)
-      if (attempt) ctx.waitUntil(countIn(env, 'opened', attempt))
+      if (attempt && !made.data.test) ctx.waitUntil(countIn(env, 'opened', attempt))
       return reply(JSON.stringify(made.data))
     }
     code = data.code
@@ -100,8 +100,7 @@ async function photo(env, ctx, url) {
 async function count(request, env) {
   const { success } = await env.COUNTS.limit(address(request)).catch(() => ({ success: true }))
   check(success, 'Later.', 429)
-  const { phone, list } = parse(await read(request))
-  await save(env, outcomes(phone, list))
+  await report(env, parse(await read(request)))
   return reply('{}')
 }
 
