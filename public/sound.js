@@ -1,202 +1,98 @@
-// Cues are made here with Web Audio. The music is two recordings by HoliznaCC0, both
-// CC0: "Make Funk" everywhere but the hunt, and the quicker "Breath" for the hunt.
+// Sound effects come from sounds.mp3: real horns, drums and hand percussion, mixed by
+// docs/sound/build.py. The music is two recordings by HoliznaCC0. Everything is CC0:
+// "Make Funk" everywhere but the hunt, and the quicker "Breath" for the hunt.
 //
-// sound.play(name)     tap join start tick hurry burst shutter sent vote reveal win tie error
-// sound.music(scene)   'lobby' | 'hunt' | 'vote' | 'results' | null
-// sound.muted          silences everything, remembered on this phone
-// sound.musicOn        off until set. Turn it on for the host only, so twenty phones
-//                      in one room don't play twenty loops, or download them
-// sound.render(name)   a cue into a buffer, for tests
+// sound.play(name, left)  tap join start tick hurry burst shutter sent vote reveal drums
+//                         flash win champ tie error. `left` is the seconds left, for tick
+// sound.music(scene)      'lobby' | 'hunt' | 'vote' | 'results' | null
+// sound.muted             silences everything, remembered on this phone
+// sound.musicOn           off until set. Turn it on for the host only, so twenty phones
+//                         in one room don't play twenty loops, or download them
 
 const KEY = 'krillionirl-muted'
-const LEVEL = 0.75
 const MUSIC = 0.5
-// The cues are written in D minor and both songs sit on E, so everything moves up.
-const TUNE = 2 ** (2 / 12)
-
-// D minor pentatonic across three octaves. Everything is built from it, so a cue
-// always agrees with the music under it, and with the phone next to it.
-const scale = [146.83, 174.61, 196, 220, 261.63, 293.66, 349.23, 392, 440, 523.25, 587.33, 698.46, 783.99, 880]
-
-// ---- Instruments
-
-// One output chain: cues and music into a limiter, with a soft murky echo beside it.
-function rig(ctx) {
-  const node = (type, values) => {
-    const n = ctx['create' + type]()
-    for (const [key, value] of Object.entries(values)) {
-      if (n[key] instanceof AudioParam) n[key].value = value
-      else n[key] = value
-    }
-    return n
-  }
-  const master = node('Gain', { gain: LEVEL })
-  const limit = node('DynamicsCompressor', { threshold: -14, knee: 10, ratio: 8, attack: 0.004, release: 0.18 })
-  // Takes the edge off small phone speakers.
-  const soft = node('BiquadFilter', { type: 'lowpass', frequency: 5200 })
-  const cues = node('Gain', { gain: 1 })
-  const music = node('Gain', { gain: MUSIC })
-  const send = node('Gain', { gain: 1 })
-  const delay = ctx.createDelay(1)
-  delay.delayTime.value = 0.27
-  const dark = node('BiquadFilter', { type: 'lowpass', frequency: 1500 })
-  const again = node('Gain', { gain: 0.42 })
-  cues.connect(master)
-  // The recordings keep their top end.
-  music.connect(limit)
-  send.connect(delay).connect(dark).connect(again).connect(delay)
-  dark.connect(master)
-  master.connect(soft).connect(limit).connect(ctx.destination)
-
-  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
-  const data = noise.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-
-  // Shapes one note, then takes its nodes apart when it ends.
-  function shape(source, { t, dur, gain, attack = 0.005, echo = 0, out = cues }, ...chain) {
-    const amp = ctx.createGain()
-    amp.gain.setValueAtTime(0.0001, t)
-    amp.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + attack)
-    amp.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.02))
-    const nodes = [source, ...chain, amp]
-    nodes.reduce((a, b) => a.connect(b))
-    amp.connect(out)
-    if (echo) {
-      const wet = ctx.createGain()
-      wet.gain.value = echo
-      amp.connect(wet).connect(send)
-      nodes.push(wet)
-    }
-    source.onended = () => nodes.forEach((n) => n.disconnect())
-    source.start(t)
-    source.stop(t + Math.max(dur, attack + 0.02) + 0.03)
-  }
-  const kit = {
-    ctx, master, cues, music,
-    tone({ f, to, glide, type = 'sine', lp, ...rest }) {
-      const osc = node('Oscillator', { type })
-      osc.frequency.setValueAtTime(f * TUNE, rest.t)
-      if (to) osc.frequency.exponentialRampToValueAtTime(to * TUNE, rest.t + (glide ?? rest.dur))
-      shape(osc, rest, ...(lp ? [node('BiquadFilter', { type: 'lowpass', frequency: lp })] : []))
-    },
-    hiss({ f, to, q = 1, type = 'bandpass', ...rest }) {
-      const source = node('BufferSource', { buffer: noise, loop: true })
-      const filter = node('BiquadFilter', { type, Q: q })
-      filter.frequency.setValueAtTime(f, rest.t)
-      if (to) filter.frequency.exponentialRampToValueAtTime(to, rest.t + rest.dur)
-      shape(source, rest, filter)
-    },
-    // A bubble is a short note that bends upward as it shrinks.
-    bubble: (t, f, gain, rest) => kit.tone({ t, f, to: f * 1.9, dur: 0.085, gain, ...rest }),
-    // The sonar ping: a clean note, a faint octave, and the echo.
-    ping(t, f, gain, rest) {
-      kit.tone({ t, f: f * 1.012, to: f, glide: 0.05, dur: 0.75, gain, echo: 0.5, ...rest })
-      kit.tone({ t, f: f * 2, dur: 0.22, gain: gain * 0.16, ...rest })
-    },
-    // Low enough to feel, with overtones so a phone speaker can still say it.
-    pulse(t, f, gain, rest) {
-      kit.tone({ t, f: f * 1.5, to: f, glide: 0.06, dur: 0.3, type: 'triangle', gain, ...rest })
-      kit.tone({ t, f: f * 3, dur: 0.14, type: 'triangle', gain: gain * 0.3, lp: 900, ...rest })
-    },
-  }
-  return kit
-}
 
 // ---- Cues
 
-const cues = {
-  tap: (k, t) => k.bubble(t, 430, 0.34, { dur: 0.07 }),
-  join(k, t) {
-    k.bubble(t, 330, 0.24)
-    k.bubble(t + 0.08, 440, 0.26)
-    k.ping(t + 0.16, 587.33, 0.2, { dur: 0.5 })
-  },
-  start(k, t) {
-    k.hiss({ t, f: 1400, to: 260, q: 1.2, dur: 0.55, gain: 0.3, attack: 0.08 })
-    k.pulse(t, 110, 0.5)
-    k.pulse(t + 0.26, 110, 0.5)
-    k.ping(t + 0.52, 440, 0.34)
-    k.ping(t + 0.52, 587.33, 0.3, { dur: 1 })
-  },
-  tick: (k, t) => k.tone({ t, f: 698, to: 622, dur: 0.09, gain: 0.36, attack: 0.002, type: 'triangle', lp: 1800 }),
-  hurry(k, t) {
-    for (const [at, f] of [[0, 146.83], [0.17, 155.56], [0.5, 146.83], [0.67, 155.56]]) k.pulse(t + at, f, 0.5)
-    k.ping(t, 622.25, 0.18, { dur: 0.45 })
-    k.ping(t + 0.5, 622.25, 0.2, { dur: 0.45 })
-  },
-  // A hull giving way: it caves in, the sea hits, then glass and bubbles
-  burst(k, t) {
-    k.hiss({ t, f: 500, to: 3200, q: 0.9, dur: 0.1, gain: 0.3, attack: 0.08 })
-    const hit = t + 0.1
-    k.tone({ t: hit, f: 196, to: 49, dur: 0.55, type: 'triangle', gain: 0.8, attack: 0.003, lp: 900 })
-    k.hiss({ t: hit, f: 2600, to: 240, q: 0.6, dur: 0.6, gain: 0.6, attack: 0.002, echo: 0.3 })
-    for (const [at, f] of [[0.02, 1174.66], [0.07, 1567.98], [0.13, 1396.91], [0.2, 1760]])
-      k.tone({ t: hit + at, f, dur: 0.16, type: 'triangle', gain: 0.12, attack: 0.002, echo: 0.4 })
-    for (let i = 0; i < 7; i++) k.bubble(hit + 0.22 + i * 0.07, scale[3 + ((i * 4) % 8)], 0.15)
-  },
-  shutter(k, t) {
-    k.hiss({ t, f: 2300, q: 0.8, dur: 0.035, gain: 0.6, attack: 0.001 })
-    k.tone({ t, f: 240, to: 120, dur: 0.06, type: 'triangle', gain: 0.35, attack: 0.002 })
-    k.hiss({ t: t + 0.085, f: 1500, q: 0.8, dur: 0.055, gain: 0.5, attack: 0.001 })
-    k.bubble(t + 0.13, 520, 0.16)
-  },
-  sent(k, t) {
-    k.hiss({ t, f: 420, to: 1900, q: 1.5, dur: 0.3, gain: 0.26, attack: 0.1 })
-    ;[293.66, 392, 523.25].forEach((f, i) => k.bubble(t + i * 0.065, f, 0.2))
-    k.ping(t + 0.22, 880, 0.18, { dur: 0.6 })
-  },
-  vote(k, t) {
-    k.tone({ t, f: 520, to: 196, dur: 0.16, gain: 0.42, attack: 0.003 })
-    k.tone({ t, f: 196, dur: 0.24, type: 'triangle', gain: 0.26, lp: 1200 })
-    k.bubble(t + 0.13, 440, 0.16)
-  },
-  reveal(k, t) {
-    k.hiss({ t, f: 240, to: 1500, q: 1.1, dur: 0.72, gain: 0.34, attack: 0.6 })
-    k.tone({ t, f: 110, to: 220, dur: 0.72, type: 'triangle', gain: 0.28, attack: 0.55, lp: 900 })
-    k.pulse(t + 0.7, 146.83, 0.5)
-    for (const f of [293.66, 440, 698.46]) k.ping(t + 0.7, f, 0.2, { dur: 1.1 })
-  },
-  // A roll that tightens while everyone reads the prompt again, and the hit that
-  // lands with the photo.
-  drums(k, t) {
-    for (let at = 0, i = 0; at < 1.62; at += 0.15 - 0.06 * (at / 1.62), i++) {
-      const rise = at / 1.62
-      k.hiss({ t: t + at, f: 900 + 900 * rise, q: 0.8, dur: 0.07, gain: (i % 2 ? 0.16 : 0.24) * (0.5 + rise), attack: 0.002 })
-      k.tone({ t: t + at, f: 185, to: 140, dur: 0.08, type: 'triangle', gain: (i % 2 ? 0.16 : 0.26) * (0.5 + rise), attack: 0.002, lp: 1200 })
-    }
-    k.tone({ t, f: 110, to: 220, dur: 1.65, type: 'triangle', gain: 0.2, attack: 1.4, lp: 900 })
-  },
-  flash(k, t) {
-    k.tone({ t, f: 220, to: 55, dur: 0.5, type: 'triangle', gain: 0.8, attack: 0.002, lp: 1000 })
-    k.hiss({ t, f: 5200, to: 1800, q: 0.5, dur: 0.9, gain: 0.3, attack: 0.002, echo: 0.3 })
-    for (const f of [293.66, 440, 698.46]) k.ping(t + 0.02, f, 0.22, { dur: 1.1 })
-  },
-  win(k, t) {
-    // Down into the deep, then up through a bright major chord.
-    k.tone({ t, f: 293.66, to: 73.4, dur: 0.42, type: 'triangle', gain: 0.5, lp: 900 })
-    ;[293.66, 369.99, 440, 587.33, 739.99].forEach((f, i) => {
-      k.tone({ t: t + 0.2 + i * 0.085, f, dur: 0.3, type: 'triangle', gain: 0.3, echo: 0.3, lp: 2600 })
+// Where each one is in the file, [start, seconds] after the click that marks zero.
+// docs/sound/build.py writes this table.
+const places = {
+  tap0: [0.1, 0.171],
+  tap1: [0.351, 0.152],
+  tap2: [0.583, 0.184],
+  join0: [0.847, 0.7],
+  join1: [1.627, 0.7],
+  join2: [2.407, 0.651],
+  join3: [3.138, 0.684],
+  join4: [3.902, 0.7],
+  join5: [4.682, 0.7],
+  start: [5.462, 0.939],
+  tick: [6.481, 0.199],
+  tock: [6.76, 0.2],
+  last: [7.04, 0.421],
+  hurry: [7.541, 1.042],
+  burst: [8.663, 0.685],
+  shutter: [9.428, 0.371],
+  sent: [9.879, 0.98],
+  vote: [10.939, 0.5],
+  reveal: [11.519, 0.941],
+  drums: [12.54, 3.7],
+  flash: [16.32, 1.562],
+  win: [17.962, 2.106],
+  champ: [20.148, 3.836],
+  tie: [24.063, 1.647],
+  error: [25.79, 0.622],
+}
+// These come in several takes, so nothing repeats like a machine. Each player who
+// joins lands a step higher than the last.
+const takes = { tap: 3, join: 6 }
+const turn = { tap: 0, join: 0 }
+// The music steps back for the big moments, and each of them ends the drum roll.
+const big = ['start', 'reveal', 'drums', 'flash', 'win', 'champ', 'tie', 'burst']
+
+let cues = null // the decoded file
+let zero = 0
+let asked = false
+let rolling = null
+// Decoded ahead of the first tap, so that tap already has its sound.
+function fetchCues() {
+  const Offline = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext
+  if (asked || muted || !Offline) return
+  asked = true
+  fetch('/sounds.mp3')
+    .then((reply) => (reply.ok ? reply.arrayBuffer() : Promise.reject(Error('Sounds ' + reply.status))))
+    .then((data) => new Promise((done, fail) => new Offline(1, 1, 44100).decodeAudioData(data, done, fail)))
+    .then((buffer) => {
+      // Browsers disagree about the silence at the start of an MP3. The click settles it.
+      const at = buffer.getChannelData(0).findIndex((v) => Math.abs(v) > 0.3)
+      if (at < 0) throw Error('Sounds without a mark')
+      zero = at / buffer.sampleRate
+      cues = buffer
     })
-    const land = t + 0.66
-    k.pulse(land, 146.83, 0.6)
-    k.hiss({ t: land, f: 1800, to: 420, q: 0.7, dur: 0.5, gain: 0.2 })
-    for (const f of [293.66, 440, 587.33, 739.99])
-      k.tone({ t: land, f, dur: 1.5, type: 'sawtooth', gain: 0.13, attack: 0.012, echo: 0.35, lp: 1700 })
-    k.ping(land + 0.02, 880, 0.24, { dur: 1.3 })
-    for (let i = 0; i < 7; i++) k.bubble(land + 0.3 + i * 0.1, scale[7 + ((i * 3) % 7)], 0.1)
-  },
-  tie(k, t) {
-    // Two neighbours that refuse to settle.
-    for (let i = 0; i < 4; i++)
-      k.tone({ t: t + i * 0.17, f: i % 2 ? 466.16 : 440, dur: 0.26, type: 'triangle', gain: 0.32, echo: 0.3, lp: 2000 })
-    k.ping(t + 0.7, 440, 0.24, { dur: 0.9 })
-    k.ping(t + 0.7, 466.16, 0.22, { dur: 0.9 })
-  },
-  error(k, t) {
-    k.tone({ t, f: 392, to: 349.23, dur: 0.16, type: 'triangle', gain: 0.4, lp: 1400 })
-    k.tone({ t: t + 0.16, f: 277.18, to: 233, dur: 0.3, type: 'triangle', gain: 0.45, lp: 1400 })
-    k.pulse(t + 0.16, 138.59, 0.25)
-  },
+    .catch(() => setTimeout(() => ((asked = false), fetchCues()), 15000))
+}
+function pick(name, left) {
+  if (name === 'tick') return left <= 3 ? 'last' : left % 2 ? 'tock' : 'tick'
+  return takes[name] ? name + (turn[name]++ % takes[name]) : name
+}
+function endRoll() {
+  if (!rolling) return
+  const { source, out } = rolling
+  const now = kit.ctx.currentTime
+  rolling = null
+  out.gain.setTargetAtTime(0, now, 0.015)
+  source.stop(now + 0.1)
+}
+
+// One output chain: cues and music into a limiter.
+function rig(ctx) {
+  const limit = ctx.createDynamicsCompressor()
+  for (const [key, value] of Object.entries({ threshold: -10, knee: 8, ratio: 8, attack: 0.004, release: 0.18 })) limit[key].value = value
+  const music = ctx.createGain()
+  music.gain.value = MUSIC
+  music.connect(limit)
+  limit.connect(ctx.destination)
+  return { ctx, music, out: limit }
 }
 
 // ---- Music
@@ -238,6 +134,8 @@ let muted = false
 try {
   muted = localStorage.getItem(KEY) === '1'
 } catch {}
+
+fetchCues()
 
 const running = () => kit?.ctx.state === 'running'
 
@@ -312,19 +210,27 @@ if (globalThis.document) {
 }
 
 export const sound = {
-  play(name) {
-    if (!cues[name] || muted || !kit || document.hidden) return
+  play(name, left) {
+    if (muted || !kit || !cues || document.hidden) return
     // While the browser still holds sound back, only a cue from this very tap may wait.
     if (!running() && performance.now() - touchedAt > 400) return
-    const t = kit.ctx.currentTime + 0.01
-    cues[name](kit, t)
-    if (['start', 'reveal', 'drums', 'flash', 'win', 'tie', 'burst'].includes(name)) {
-      // The music steps back for the big moments.
-      const { gain } = kit.music
-      gain.cancelScheduledValues(t)
-      gain.setTargetAtTime(MUSIC * 0.25, t, 0.06)
-      gain.setTargetAtTime(MUSIC, t + 1.5, 0.5)
-    }
+    const place = places[pick(name, left)]
+    if (!place) return
+    const { ctx } = kit
+    const t = ctx.currentTime + 0.01
+    const source = ctx.createBufferSource()
+    const out = ctx.createGain()
+    source.buffer = cues
+    source.connect(out).connect(kit.out)
+    source.onended = () => out.disconnect()
+    source.start(t, zero + place[0], place[1])
+    if (!big.includes(name)) return
+    endRoll()
+    if (name === 'drums') rolling = { source, out }
+    const { gain } = kit.music
+    gain.cancelScheduledValues(t)
+    gain.setTargetAtTime(MUSIC * 0.25, t, 0.06)
+    gain.setTargetAtTime(MUSIC, t + Math.max(1.5, place[1] - 0.4), 0.5)
   },
   music(scene) {
     wanted = songs[scene] ? scene : null
@@ -338,7 +244,11 @@ export const sound = {
     try {
       localStorage.setItem(KEY, muted ? '1' : '0')
     } catch {}
-    if (!muted) return wake()
+    if (!muted) {
+      fetchCues()
+      return wake()
+    }
+    if (kit) endRoll()
     conduct()
     kit?.ctx.suspend().catch(() => {})
   },
@@ -348,11 +258,5 @@ export const sound = {
   set musicOn(value) {
     musicOn = !!value
     conduct()
-  },
-  cues: Object.keys(cues),
-  async render(name, seconds = 4) {
-    const ctx = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100)
-    cues[name](rig(ctx), 0.01)
-    return ctx.startRendering()
   },
 }

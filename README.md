@@ -50,3 +50,4 @@ There are no accounts. Photos are deleted within an hour and rooms within a day 
 - The look is inspired by Krillion. This project is not affiliated with it and uses none of its art or text.
 - QR codes: [uqr](https://github.com/unjs/uqr) (MIT). Font: [Departure Mono](https://departuremono.com) by Helena Zhang, under the OFL license beside it in `public/departure`.
 - Music: [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic) and Breath by HoliznaCC0, both CC0, cut to loops.
+- Sound effects: mixed by `docs/sound/build.py` from instrument recordings in [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, and a [camera shutter](https://opengameart.org/content/camerashudder) from OpenGameArt. All CC0.
