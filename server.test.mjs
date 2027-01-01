@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { rarity } from './objects.mjs'
-import { letters, pickPrompt, prompts } from './prompts.mjs'
+import { pickPrompt, prompts } from './prompts.mjs'
 import { play } from './rules.mjs'
 import { createServer } from './server.mjs'
 
@@ -578,19 +578,18 @@ test('nobody wins a round that nobody voted in', async (t) => {
   assert.ok(s.players.every((p) => p.score === 0))
 })
 
-test('one set of plain prompts with a letter now and then, and none repeats before all are used', () => {
-  const all = [...prompts, ...letters]
+test('one set of short plain prompts, no letters, and none repeats before all are used', () => {
   assert.ok(prompts.length >= 40)
-  assert.equal(new Set(all.map((p) => p.toLowerCase())).size, all.length)
-  for (const p of all) assert.ok(p.split(' ').length <= 8 && p.length <= 40, p)
+  assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
+  for (const p of prompts) {
+    assert.ok(p.split(' ').length <= 6 && p.length <= 40, p)
+    assert.doesNotMatch(p, /^(starts|ends) with/i)
+  }
   const used = []
-  const plain = new Set()
-  // Letters turn up in between and never stand in for the rest.
-  while (plain.size < prompts.length) {
+  while (used.length < prompts.length) {
     const prompt = pickPrompt(used)
     assert.ok(!used.includes(prompt), prompt)
     used.push(prompt)
-    if (!letters.includes(prompt)) plain.add(prompt)
   }
   const last = used.at(-1)
   for (let i = 0; i < 50; i++) {
