@@ -741,6 +741,28 @@ test('a removed player stays out of that room, and a stranger still gets in', as
   await move(a, 'state')
 })
 
+test('whoever opened the room can never be removed from it', async (t) => {
+  const { players: [a, b, c], move, elapse } = await game(t, 3)
+  await move(a, 'start')
+  await move(a, 'submit', { photo })
+  await move(a, 'away')
+  elapse(31)
+  const view = await move(b, 'state')
+  assert.equal(view.host, b.me)
+  assert.deepEqual(view.players.filter((p) => p.creator).map((p) => p.id), [a.me])
+  for (const target of [a.me, (await move(a, 'state')).mine.src.slice(3)]) {
+    await move(a, 'away')
+    elapse(31)
+    assert.match((await move(b, 'remove', { target }, 403)).error, /opened this room/)
+    const back = await move(a, 'state')
+    assert.deepEqual([back.host, back.total, back.submits], [a.me, 3, 1])
+  }
+  // Everybody else still can be, and a creator may leave by themselves.
+  await move(a, 'remove', { target: c.me })
+  await move(a, 'leave')
+  assert.equal((await move(b, 'state')).total, 1)
+})
+
 test('a winner who leaves stays on the screen until the round changes', async (t) => {
   const { players: [a, b, c], move, get } = await game(t, 3, { rounds: 3 })
   await move(b, 'join', { key: b.token, avatar: photo, order: 1 })

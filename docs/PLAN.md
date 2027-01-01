@@ -122,7 +122,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 - Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
-- `skip`, `lock {locked}`, `remove {target}`: host only
+- `skip`, `lock {locked}`, `remove {target}`: host only. Nobody can remove the player who opened the room, marked `creator` in `players[]`
 - `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
 - `vote {target}`, `next {from: phase+round}`, `leave`
 
