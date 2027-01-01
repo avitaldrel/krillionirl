@@ -1,10 +1,15 @@
 // Makes real browsers fail in each way the counter knows, then reads /health.
 //   node checks/failures.mjs https://krillionirl-test.avitaldrel.workers.dev
 // Never run this on the live site: it would spoil the real numbers.
+import { takeSlot } from './slot.mjs'
+import { localGame } from './local-game.mjs'
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 
-const base = process.argv[2] ?? 'http://localhost:3000'
+await takeSlot()
+const [requested] = process.argv.slice(2)
+const base = requested ?? await localGame()
+console.log('Checking', base)
 if (new URL(base).hostname.endsWith('krillionirl.com')) throw Error('Not on the live site.')
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')

@@ -87,6 +87,8 @@ test('a room put to sleep keeps its phones, its clock and its seats', async (t) 
   await until(() => phone.seen.includes('pong'))
   // Waking sends the room again, in case the last change was never delivered.
   assert.equal(phone.seen.findLast((s) => s.code).locked, true)
+  // Half a minute once a game is on. The lobby waits longer.
+  await move(a, 'start')
   await move(a, 'away')
   await sleepNow()
   // Nobody asks: only the room's own alarm can notice the host has left.

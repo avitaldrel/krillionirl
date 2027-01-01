@@ -3,11 +3,16 @@
 //   node checks/play.mjs https://krillionirl-test.avitaldrel.workers.dev [screenshot folder]
 // Four phones join. One is removed, one loses signal while sending, and two are
 // still typing when the clock runs out. Takes about 90 seconds.
+import { takeSlot } from './slot.mjs'
+import { localGame } from './local-game.mjs'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 
-const [base = 'http://localhost:3000', shots] = process.argv.slice(2)
+await takeSlot()
+const [requested, shots] = process.argv.slice(2)
+const base = requested ?? await localGame()
+console.log('Checking', base)
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')
 if (shots) mkdirSync(shots, { recursive: true })
@@ -68,7 +73,11 @@ try {
   await ann.fill('[name=name]', 'Ann')
   await ann.click('[data-do=host]')
   await ann.waitForSelector('.lobby .qr svg')
-  check(true, 'a host types a name and sees the QR code next')
+  await ann.waitForSelector('#krl-camera[data-stage=live]')
+  await shot(ann, '0-selfie')
+  await ann.click('#krl-camera [data-cam=close]')
+  check(!(await ann.locator('#krl-camera').count()), 'a host sends a name, gets the selfie, and Skip leads to the QR code')
+  await shot(ann, '0-alone')
   const audio = ann.locator('header [data-do=sound]')
   await audio.click()
   check(await audio.innerText() === 'Unmute', 'host can mute directly from the lobby')
@@ -77,7 +86,7 @@ try {
   // An iPhone 13 with Safari's bars showing. The links were once pushed out of sight.
   const tall = ann.viewportSize()
   await ann.setViewportSize({ width: 390, height: 664 })
-  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
+  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.launch').getBoundingClientRect().top && document.querySelector('[data-do=start]').getBoundingClientRect().bottom <= innerHeight), 'a host alone on a short phone sees every button')
   await ann.setViewportSize(tall)
   const code = (await ann.innerText('.lobby .number')).trim()
   await ann.click('[data-do=enlarge]')
@@ -159,9 +168,11 @@ try {
   check(/Waffle iron delu/i.test(seen), 'a half-typed edit counts at zero')
   check(/Doorst/i.test(seen), 'a half-typed name that was never sent counts at zero')
   check(!/Stapler/i.test(seen), 'nobody is offered their own photo')
+  check(await ann.locator('.gallery [data-do=vote]').count() === 2, 'every photo has its own Vote button')
+  // A tap this soon was meant for the screen before.
+  await ann.waitForTimeout(700)
   const vote = async (p, object) => {
-    await p.click(`.gallery button:has-text("${object}")`)
-    await p.click('[data-do=vote]')
+    await p.click(`.gallery .find:has-text("${object}") [data-do=vote]`)
   }
   const opened = Promise.all(rest.map(reveal))
   await vote(ann, 'Doorst')
@@ -179,25 +190,51 @@ try {
   check([0, 1, 2].every((step) => sideways[step].photo >= 0.45), 'held sideways, the photo never drops under 45% of the screen')
   check(!results[0].text && !results[0].slab && results[0].photo > 0.98, 'the winning photo fills the screen alone first')
   check(/cat/i.test(results[1].text) && !results[1].slab, 'then the name of the photo with the most votes')
-  check(/Ann/.test(results[2].text) && results[2].photo >= 0.45, 'then the scores, with the photo still 45% of the screen')
+  check(/Ann/.test(results[2].text) && /Leaderboard/.test(results[2].text), 'then the leaderboard')
 
-  await ben.waitForTimeout(8000)
-  check(await ben.locator('body[data-scene=results]').count(), 'nothing moves on from the results by itself')
+  const waits = await ben.innerText('.next')
+  check(/winner in\s+\d/i.test(waits) && /Ann, the host/.test(waits), 'a guest reads what comes next, when, and who the host is')
   const final = Promise.all(rest.map(reveal))
-  await ann.click('.slab')
-  await ann.waitForSelector('.final')
+  await ann.waitForSelector('.final', { timeout: 15000 })
+  check(true, 'the next screen comes by itself')
   const [, , last] = await final
   await shot(cat, '7-champion')
   check(/most niche person/i.test(last[-1].text) && !/cat/i.test(last[-1].text) && !/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
   await ann.waitForTimeout(800)
+  await shot(ann, '7-champion-host')
   await ann.click('.slab')
-  await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
-  check(true, 'playing again takes everyone along')
+  await Promise.all(rest.map((p) => p.waitForSelector('body[data-scene=lobby] .lobby')))
+  await ann.waitForSelector('.lobby .qr svg')
+  check((await ann.innerText('.lobby .number')).trim() === code, 'the end leads everyone back to the same room')
+  const eve = await phone('Eve')
+  all.push(eve)
+  await eve.goto(`${base}/?join=${code}`)
+  await eve.fill('[name=name]', 'Eve')
+  await eve.click('form .slab')
+  await eve.waitForSelector('body[data-scene=lobby] .lobby')
+  await ann.waitForSelector('.lobby .faces:has-text("Eve")')
+  await shot(ann, '8-lobby-again')
+  await shot(ben, '8-lobby-again-guest')
+  check(true, 'somebody new gets in between games')
+  await ann.click('[data-do=start]')
+  await Promise.all([...rest, eve].map((p) => p.waitForSelector('body[data-scene=hunt] .seek')))
+  check(true, 'Start takes everyone along, the new player too')
+  const fay = await phone('Fay')
+  all.push(fay)
+  await fay.goto(`${base}/?join=${code}`)
+  await fay.fill('[name=name]', 'Fay')
+  await fay.click('form .slab')
+  await fay.waitForSelector('[data-do=camera]')
+  await photo(fay, 'Late lamp')
+  await fay.click('.compose .slab')
+  await fay.waitForSelector('.sent')
+  check(true, 'somebody who joins in the middle of a round can send a photo at once')
 } catch (e) {
   problems.push(e.message.split('\n').slice(0, 4).join(' '))
   await Promise.all(all.map((p) => shot(p, `stuck-${p.as}`)))
 } finally {
-  await browser.close()
+  // Chrome can hang while closing, and then nobody would read what went wrong.
+  await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000))])
 }
 console.log(problems.length ? `\nProblems:\n${[...new Set(problems)].join('\n')}` : '\nNo problems.')
-process.exitCode = problems.length ? 1 : 0
+process.exit(problems.length ? 1 : 0)

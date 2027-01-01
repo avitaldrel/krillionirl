@@ -29,7 +29,7 @@ Done before this plan: join mid-game, rejoin, QR code, short room code, leave bu
 | 1 | Host swapped the prompt by accident and wrecked everyone's answer | Confirm first: it restarts the clock for everyone |
 | 2 | Move to voting as soon as everyone is in | Ignore people who closed the page, so they never hold it up |
 | 3 | Edit or retake after submitting | Edit button until time is up, photo or text |
-| 4 | Ties need a tiebreaker, "just revote for those two" | Automatic revote between the tied photos. A tied final gets one sudden-death round |
+| 4 | Ties need a tiebreaker, "just revote for those two" | Automatic revote between the tied photos. A tied final gets one sudden-death round. Votes that stay level go to the rarer object, and only equally rare ones share the win |
 | 5 | Results and leaderboard flash past | Host starts the next round. Leaderboard is its own clear moment |
 | 6 | Host logs out, game should pass on | Host is the first active player. They get it back when they return |
 | 7 | More time to vote | 45 s, 60 s in a crowd |
@@ -37,7 +37,7 @@ Done before this plan: join mid-game, rejoin, QR code, short room code, leave bu
 | 9 | Sound effects, music, warnings as time runs out | Synthesized cues, two recorded songs on the host's phone, mute button, last-10-seconds ticks |
 | 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
-| 12 | Fewer letter prompts | About one round in seven |
+| 12 | Fewer letter prompts | None since January 1, 2027: Avi wants no letters |
 | 13 | Remove "leave things where they are" | Removed from the hunt screen |
 | 14 | How to play should be much easier. Bigger type in places | Three steps, shown not told |
 | 15 | Show the winner and who made what, bigger | Winner fills the screen with name and photo |
@@ -54,7 +54,7 @@ Considered and left out: changing a vote (rejected in the playtest), Jackbox-sty
 
 ## One set of prompts
 
-Nobody is asked where they are. Avi, January 1, 2027: prompts can be hypothetical, because people play in stores and in strangers' houses. So anyone can answer by looking around ("Most likely to be haunted"), and there are no backstories ("Has outlived a relationship"). Separate sets for a house, Walmart, a mall and a school were drafted and dropped: the funny ones work anywhere. "Starts with B" comes up in about one round in seven. `public/stats.js` keeps a copy of the list, so change both.
+Nobody is asked where they are. Avi, January 1, 2027: prompts can be hypothetical, because people play in stores and in strangers' houses. So anyone can answer by looking around ("Most likely to be haunted"), and there are no backstories ("Has outlived a relationship"). Separate sets for a house, Walmart, a mall and a school were drafted and dropped: the funny ones work anywhere. There are no letter rounds. `public/stats.js` keeps a copy of the list, and a test fails when the two differ.
 
 A host who wants something else opens "Add your own prompts" on the create screen, closed by default, and types one per line. Theirs are used first, in random order, then the normal set takes over.
 
@@ -125,7 +125,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
 - `skip`, `lock {locked}`, `remove {target}`: host only
 - `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
-- `vote {target}`, `next {from: phase+round}`, `leave`
+- `vote {target}`, `next {from: phase+round}`, `leave`. From `end`, `next` goes to `lobby` with the same code and players and every score at 0, and the host sends `start` for another game
 
 `avatar` is a JPEG/PNG/WebP data URL up to 30,000 characters, or `creature:<0-11>`.
 
@@ -135,16 +135,18 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 - `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
-- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is
+- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is: 4 only for a real thing on the lists, at most 3 for a typo, 2 for an unknown name, 1 for nonsense
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
 - `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
 - `host`: id of the current host. `players[].away`: boolean
 - `players[].avatar`: `/p/<id>`, `creature:<n>` or null
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
 - `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
+- `entries[].rarer`: true for a winner picked by rarity, because the votes were level. Worth one point, like winning a revote
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
 - `champions`: player ids, in `end`
+- `remaining`: seconds left in `hunt` and `vote`, and in `results` until the next round starts by itself (5.5 for the reveal, then 7). Only the host may send `next` sooner. It waits while every phone is away
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
 
@@ -152,7 +154,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 ### Rules for presence
 
-A player is away after an `away` action older than 30 s, or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
+A player is away after an `away` action older than 30 s (120 s in the lobby, where a host often leaves the page to send the invite), or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
 
 ## Added before launch
 

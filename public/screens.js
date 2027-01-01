@@ -63,11 +63,11 @@ const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long
 // The square keeps its place until the code is drawn, so nothing below it jumps.
 const qr = (s, link) => (link.code === s.code && link.svg) || '<i></i>'
 // Everything that gets people in: scan it, type it, or send it.
-const invite = (s, link) => `<div class="invite">
-  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Tap to enlarge</span></button>
-  <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : 'Scan or enter this code'}</p>${number(s)}</div>
+const invite = (s, link, site) => `<div class="invite">
+  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Enlarge</span></button>
+  <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : `Scan or enter\u00a0at <span class="site">${escape(site)}</span>`}</p>${number(s)}</div>
   <div class="sends">${
-    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big main') : '') + button('copy', 'Copy link', s.canShare ? 'big' : 'big main')
+    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big') : '') + button('copy', 'Copy link', 'big')
   }</div></div>`
 
 /* Before a game */
@@ -91,7 +91,7 @@ const floors = [
 const how = `<div class="floors">${floors
   .map(([show, text]) => `<section><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div><h2 class="big">${text}</h2></section>`)
   .join('')}</div>
-  <div class="last"><p>Two people or more. Free, with no app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
+  <div class="last"><p>A free photo party game for two or more friends in the same room. No app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
 
 // The tapped button says it is working, and its screen stays until the room is there.
 const BUSY = 'aria-busy="true"'
@@ -102,8 +102,9 @@ export const home = ({ last, name = '', error, busy }) => `<div class="front"><s
   <div class="body">${logo}<form class="foot" data-type="home" novalidate>${pitch}${problem(error)}
     <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
     <div class="two">${busy === 'go' ? button('host', 'Opening', 'big host', BUSY) : button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
+    <p class="count">2–20 players</p>
     ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</form></div></section>
-  ${button('how', 'How it works', 'text how')}${how}</div>`
+  <nav class="how">${button('how', 'How it works')}<a class="text" href="/how-to-play">Rules</a></nav>${how}</div>`
 
 // One field on the floor of the same room.
 const question = (type, left, text, error, field, go, busy) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
@@ -153,26 +154,27 @@ export const emojiPanel = (s, { camera }) =>
 /* Lobby */
 
 // A crowd's first tile is how many are in, and then the latest to arrive.
-function faces(s, picked) {
+function faces(s) {
   const count = `<li data-k="count"><span class="face"><b class="big">${s.total}</b></span><span>people</span></li>`
   return `<ul class="faces grow">${s.crowd ? count : ''}${s.players
     .map((p) => `<li data-k="${p.id}">${
       p.id !== s.me
         ? face(p)
-        : button('selfie', picked ? face(p) : '<span class="face self">Take a selfie to be you</span>', 'mine', picked ? 'aria-label="Change your picture"' : '')
+        : button('selfie', face(p), 'mine', 'aria-label="Change your picture"')
     }<span class="name">${escape(p.name)}</span></li>`)
     .join('')}</ul>`
 }
 
-export function lobby(s, link, { picked, site }) {
+export function lobby(s, link, { site }) {
   if (!isHost(s))
-    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
+    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
-  // Get people in, see who is here, start. The rest is in the menu.
+  // Get people in, see who is here, start. The rest is in the menu. Start never
+  // leaves the screen: it is gray until there is somebody to play with.
   const alone = s.total < 2
-  return screen('lobby hosting' + (alone ? ' alone' : ''), head(`<span class="site">${escape(site)}</span>`, menu(s)),
-    `${invite(s, link)}<div class="crowd grow">${faces(s, picked)}${s.total === 2 ? '<p class="few">Two can play. Three can vote.</p>' : ''}</div>`,
-    alone ? '<footer class="wait">Waiting for friends</footer>' : slab('start', 'Start'))
+  return screen('lobby hosting', head('', menu(s)),
+    `${invite(s, link, site)}<div class="crowd grow">${faces(s)}</div>`,
+    `<footer class="launch">${button('start', alone ? 'Start <small>when a friend joins</small>' : 'Start', 'big', `aria-disabled="${alone}"`)}</footer>`)
 }
 
 // The code for a whole room to scan. White to the edges, so it reads from far away.
@@ -196,9 +198,9 @@ export const menuPanel = (s, { muted, stats }) => {
     <button type="button" class="text small" data-do="stats" role="switch" aria-checked="${stats}">Anonymous stats ${stats ? 'on' : 'off'}</button>`)
 }
 
-export const playersPanel = (s, link) =>
+export const playersPanel = (s, link, site) =>
   screen('players', top(s, { left: 'Players', right: close }),
-    `${invite(isHost(s) ? s : { ...s, locked: false }, link)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
+    `${invite(isHost(s) ? s : { ...s, locked: false }, link, site)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
       <ul class="people">${s.players
         .filter((p) => !p.left)
         .map((p) => `<li data-k="${p.id}"><span class="name">${escape(p.name)}${p.away ? ' <small>away</small>' : ''}</span>${
@@ -237,6 +239,15 @@ function waiting(s, done, count, total) {
   }</p>`
 }
 
+// One rule on each floor that IRL falls through, see scene.js. After that, rooms know them.
+const den = '<canvas class="den" aria-hidden="true"></canvas>'
+const rules = ['Find something that fits the prompt', 'Take its photo', 'Most niche wins']
+export const starting = (s) =>
+  `<section class="screen start">${den}<div class="strip">${(s.intro > 2
+    ? rules.map((text, i) => `<b class="big">${i + 1}</b><p class="big">${text}</p>`)
+    : [`<b class="big">${s.tiebreak ? 'Sudden death' : `Round ${s.round}`}</b>`]
+  ).map((words) => `<div>${words}</div>`).join('')}</div></section>`
+
 export function hunt(s, ui) {
   const photo = ui.photo || (s.mine && s.mine.src)
   if (s.canHunt === false)
@@ -253,9 +264,11 @@ export function hunt(s, ui) {
     return screen('sent', top(s),
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
         <div>${button('rename', 'Change it')}</div>${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div>`)
-  return screen('hunt', top(s, { big: true }),
-    `<div class="grow words">${s.tiebreak ? '<p class="note">Sudden death. Most niche wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule('Photograph a real thing that fits. Most niche wins.') : ''}</div>${clock(s, 'left')}`,
-    slab('camera', 'Open camera'))
+  // The button sits right under what it is for, where a thumb rests, and not on the
+  // edge of the phone.
+  return screen('seek', den + top(s, { big: true }),
+    `<p class="ask-for">Find something that fits:</p>${fit(s.prompt, 'prompt')}${button('camera', 'Open camera', 'big go')}
+    <div class="under">${clock(s, 'left')}<p>${s.tiebreak ? 'Sudden death. ' : ''}Most niche wins<small>${s.submits} of ${s.hunters || s.total} photos in</small></p></div>`)
 }
 
 /* Vote. The photos are the screen. */
@@ -281,11 +294,13 @@ export function vote(s, ui) {
         <div>${button('shut', 'Back')}${isHost(s) && !found.mine ? button('kick', 'Remove', 'text', `data-target="${found.id}" aria-label="Remove this photo and its player"`) : ''}</div></div></div>`,
       s.canVote === false || found.mine ? '' : button('vote', 'Vote for this', 'big slab red', `data-target="${found.id}"`))
   const n = entries.length
-  const note = s.canVote === false ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : entries.length < 2 ? 'Tap it. It’s this or nothing' : 'Tap the most niche'
+  const voting = s.canVote !== false
+  const note = !voting ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : n < 2 ? 'Vote for it. It’s this or nothing' : 'Vote for the most niche'
   return screen('voting', top(s),
     `<div class="ballot ${n === 3 ? 'three' : ''}">${fit(s.prompt)}<p>${note}</p></div>
     <div class="gallery grow n${n < 7 ? n : 'many'}">${entries
-      .map((e) => `<button type="button" data-do="open" data-k="${e.id}" data-target="${e.id}"><span class="frame"><img src="${escape(e.src)}" alt=""></span><b class="name">${objectOf(e)}</b></button>`)
+      .map((e) => `<div class="find" data-k="${e.id}"><button type="button" class="look" data-do="open" data-target="${e.id}"><span class="frame"><img src="${escape(e.src)}" alt=""></span><b class="name">${objectOf(e)}</b></button>${
+        voting && !e.mine ? button('vote', 'Vote', 'big pickme', `data-target="${e.id}" aria-label="Vote for ${objectOf(e)}"`) : ''}</div>`)
       .join('')}${n === 3 ? `<p class="big tip" aria-hidden="true">${note}</p>` : ''}</div>`)
 }
 
@@ -297,8 +312,11 @@ export const hasReveal = (s) => (s.phase === 'results' ? winnersOf(s).length > 0
 const reveal = (cls, step, setup, photo, band, s, scores, foot) => `<section class="screen reveal ${cls}" data-step="${step}">${top(s)}
   <div class="body wide"><div class="won grow">${photo}</div><div class="side"><div class="winner">${band}</div><div class="scores">${scores}</div></div>${step < 0 ? `<div class="setup">${fit(setup, 'prompt')}</div>` : ''}</div>${foot}</section>`
 
-const row = (pic, p, small, score) =>
-  `<li data-k="${p.id || p.name}"><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><b class="big">${score}</b></li>`
+// Equal scores share a place. In a crowd only the server knows mine.
+const placeOf = (s, p) => (p.id === s.me && s.place) || 1 + s.players.filter((q) => q.score > p.score).length
+const row = (s, pic, p, small, won = 0) =>
+  `<li data-k="${p.id || p.name}" class="${p.id === s.me ? 'you' : ''}"><i class="big">${placeOf(s, p)}</i><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><em>${won ? `+${won}` : ''}</em><b class="big">${p.score}</b></li>`
+const board = (when, rows) => `<div class="board"><h2>Leaderboard</h2><span>${when}</span></div><ol class="table">${rows}</ol>`
 // The top three, then you, then everyone else for whoever scrolls.
 function order(s, players) {
   const ranked = [...players].sort((a, b) => b.score - a.score)
@@ -313,20 +331,23 @@ const leaders = (s) => {
   const best = Math.max(...here.map((p) => p.score))
   return here.filter((p) => p.score === best)
 }
-// The host's button, and what everyone else reads about it.
+// What comes after the scores, for everyone, and the host's button to skip the wait.
 const nextUp = (s) =>
   s.round < s.rounds
-    ? [`Start round ${s.round + 1}`, `starts round ${s.round + 1}`]
+    ? [`Round ${s.round + 1} starts in`, `Start round ${s.round + 1}`]
     : (s.tied || []).length || leaders(s).length < 2
-    ? ['See who won', 'shows who won']
-    : ['Sudden death', 'starts sudden death']
-const onward = (s, label, wait) =>
-  s.canNext ? slab('next', label) : `<footer class="wait">${hostName(s)} ${wait}</footer>`
+    ? ['The winner in', 'See who won']
+    : ['Sudden death in', 'Start sudden death']
+const onward = (s) => {
+  const [what, label] = nextUp(s)
+  return `<footer class="wait next"><p>${what} ${clock(s)}</p>${s.canNext ? '' : `<small>${hostName(s)}, the host, can skip the wait</small>`}</footer>${s.canNext ? slab('next', label) : ''}`
+}
 
 // Why they won. Two players have nobody to vote, so the game compares the names.
 function reason(s, winners) {
   const [one] = winners
   const object = `<span class="name">${objectOf(one)}</span>`
+  if (one.rarer) return `${one.votes ? `Tied, ${plural(one.votes, 'vote')} each` : 'Nobody voted'}. ${object} is rarer`
   if (one.votes === 0) return 'Nobody voted'
   if (one.votes === null || one.votes === undefined)
     return winners.length > 1 ? 'The game can’t choose' : `${object}, ${s.submits < 2 ? 'the only photo' : 'picked by the game'}`
@@ -336,13 +357,13 @@ function reason(s, winners) {
 
 export function results(s, { step = 2 } = {}) {
   const winners = winnersOf(s)
-  const foot = onward(s, ...nextUp(s))
-  const table = `<ol class="table">${order(s, s.players)
+  const foot = onward(s)
+  const table = board(`Round ${Math.min(s.round, s.rounds)} of ${s.rounds}`, order(s, s.players)
     .map((p) => {
       const e = s.entries.find((e) => e.playerId === p.id)
-      return row(e ? `<img src="${escape(e.src)}" alt="">` : face(p), p, standing(s, p) || (e ? objectOf(e) : ''), p.score)
+      return row(s, e ? `<img src="${escape(e.src)}" alt="">` : face(p), p, standing(s, p) || (e ? objectOf(e) : ''), e && e.points)
     })
-    .join('')}</ol>`
+    .join(''))
   if (!winners.length)
     return screen('none', top(s), `<h1 class="big">${s.entries.length ? 'Nobody voted' : 'Nobody found one'}</h1>${table}`, foot)
   const names = winners.length > 3 ? 'Nobody agrees' : list(winners.map((e) => e.name))
@@ -360,9 +381,9 @@ function champions(s) {
 
 export function end(s, { step = 2 } = {}, keepsakes = []) {
   const won = champions(s)
-  const foot = onward(s, 'Play again', 'can play again')
+  const foot = s.canNext ? slab('next', 'Back to the room') : `<footer class="wait">${hostName(s)} takes you back to the room</footer>`
   const rest = s.players.filter((p) => !won.includes(p))
-  const table = `<ol class="table">${order(s, rest).map((p) => row(face(p), p, standing(s, p), p.score)).join('')}</ol>`
+  const table = `<ol class="table">${order(s, rest).map((p) => row(s, face(p), p, standing(s, p))).join('')}</ol>`
   if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
   const ids = won.map((p) => p.id)
   const photos = keepsakes.filter((k) => ids.includes(k.player)).slice(-3)

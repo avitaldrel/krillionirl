@@ -1,11 +1,20 @@
 /* KrillionIRL. A dark room and big pixels. Cream is the one thing to tap. Red is a
-   vote and the person it makes win. Yellow is the word or the clock that changes. */
+   vote and the person it makes win. Yellow is the word or the clock that changes,
+   and bright red is a clock that is almost out. */
 
 /* One weight. The range stops browsers from faking a bold. */
 @font-face {
   font-family: Departure;
   src: url(/departure/DepartureMono-Regular.woff2) format('woff2');
   font-weight: 100 900;
+  font-display: swap;
+}
+/* Everything people read. Departure is only for the logo and the drawn rooms: thin
+   pixel capitals were hard to read across a room. */
+@font-face {
+  font-family: Atkinson;
+  src: url(/atkinson/AtkinsonHyperlegibleNext.woff2) format('woff2');
+  font-weight: 200 800;
   font-display: swap;
 }
 
@@ -20,7 +29,8 @@
   --hot: #ffd23e;
   --red: #b23a46;
   --on-red: #fff6ea;
-  --font: Departure, ui-monospace, Menlo, Consolas, monospace;
+  --alarm: #ff4b3e;
+  --font: Atkinson, system-ui, sans-serif;
   --side: max(20px, env(safe-area-inset-left));
   --right: max(20px, env(safe-area-inset-right));
   --bar: 56px;
@@ -105,23 +115,27 @@ h1:focus {
   padding: 40vh 20px 0;
   text-align: center;
 }
-.boot a {
+@media (scripting: none) {
+  .boot { display: none }
+  main { overflow: auto }
+  noscript { padding: 10vh 20px; line-height: 1.5 }
+}
+.boot a, noscript a {
   color: inherit;
 }
 
 /* Lettering */
 .big {
-  font-weight: 400;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.015em;
   text-wrap: balance;
 }
 h1.big {
   font-size: 36px;
 }
 .caps {
-  text-transform: uppercase;
-  line-height: 0.95;
+  line-height: 1.02;
 }
 /* What players typed can be anything, so it may break anywhere. */
 .name {
@@ -327,11 +341,15 @@ header .text {
 }
 /* The way down stays in sight at the bottom of the first screen. */
 .how {
-  display: block;
-  width: 100%;
+  display: flex;
+  justify-content: center;
   min-height: 52px;
   padding-bottom: env(safe-area-inset-bottom);
-  text-align: center;
+}
+.how a {
+  display: grid;
+  place-items: center;
+  color: inherit;
 }
 .keys .how {
   display: none;
@@ -397,6 +415,10 @@ header .text {
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
+}
+.logo {
+  font-family: Departure, ui-monospace, monospace;
+  font-weight: 400;
 }
 .home .logo {
   flex: none;
@@ -494,7 +516,11 @@ header .text {
 .two [aria-busy] {
   font-size: min(32px, 7.4vw);
 }
-.two + .text {
+.count {
+  margin: 10px 0 -6px;
+  text-align: center;
+}
+.count + .text {
   display: block;
   margin: 8px auto -10px;
 }
@@ -574,19 +600,12 @@ input:focus-visible {
   font-size: 44px;
   font-size: min(90cqw, 90cqh);
 }
+/* How many people, up to three digits. */
+.faces [data-k='count'] .big {
+  font-size: min(50cqw, 50cqh);
+}
 .face.away > * {
   opacity: 0.35;
-}
-.face.self {
-  place-content: center start;
-  padding: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.15;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
 }
 .faces {
   display: grid;
@@ -604,13 +623,13 @@ input:focus-visible {
 .hosting .faces li > .face, .hosting .faces .mine {
   aspect-ratio: 1;
 }
+/* A name is up to 20 letters, so it wraps and is never cut off. */
 .faces li > span:last-child {
   display: block;
-  padding: 5px 2px 10px 8px;
-  overflow: hidden;
+  padding: 5px 2px 10px 6px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 /* Lobby */
@@ -626,6 +645,7 @@ h1.number {
   letter-spacing: 0.04em;
 }
 .site {
+  overflow-wrap: anywhere;
   text-transform: uppercase;
 }
 .qr {
@@ -653,7 +673,7 @@ h1.number {
   align-self: start;
   min-height: 136px;
   color: var(--on-go);
-  font-size: 13px;
+  font-size: 16px;
   text-align: center;
 }
 .invite .qr span {
@@ -676,17 +696,59 @@ h1.number {
   grid-column: 1 / -1;
   gap: 10px;
 }
+/* Solid, with an edge in the shade of the big letters, so nobody has to guess what
+   can be tapped. */
+.sends button, .launch button, .solid {
+  color: var(--on-go);
+  background: var(--go);
+  box-shadow: inset 0 -5px #a99c80;
+}
+.sends button:active, .launch button:active, .solid:active {
+  background: var(--hot);
+  box-shadow: inset 0 5px #b98f10;
+}
+.solid {
+  min-width: 96px;
+  min-height: 48px;
+  margin-right: var(--right);
+  padding-bottom: 4px;
+  font-size: 22px;
+  text-align: center;
+}
 .sends button {
   flex: 1;
-  min-height: 60px;
-  border: 3px solid var(--go);
+  min-height: 64px;
+  padding-bottom: 5px;
   font-size: min(20px, 5vw);
   text-align: center;
 }
-/* Until somebody is in, sending the invite is the one thing to do. */
-.alone .sends .main, .sends button:active {
-  color: var(--on-go);
-  background: var(--go);
+/* Start stays on the screen, apart from everything above it. */
+.launch {
+  padding: 12px var(--right) calc(16px + env(safe-area-inset-bottom)) var(--side);
+  background: var(--bg);
+}
+.launch button {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding-bottom: 6px;
+  background: var(--hot);
+  box-shadow: inset 0 -6px #b98f10;
+  font-size: 40px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.launch [aria-disabled='true'] {
+  color: var(--ink);
+  background: #3b4346;
+  box-shadow: inset 0 -6px #2a3032;
+}
+.launch small {
+  display: block;
+  margin-top: 6px;
+  font-size: 17px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* The same code for a whole room. */
@@ -708,10 +770,6 @@ h1.number {
 }
 .huge .long {
   font-size: min(28vw, 24vh);
-}
-.few {
-  padding: 0 var(--side) 4px;
-  font-size: 20px;
 }
 .crowd {
   display: flex;
@@ -768,10 +826,6 @@ h1.number {
   line-height: 0.8;
   text-align: center;
 }
-.hunt .slab {
-  min-height: calc(var(--slab) * 1.3);
-  font-size: 38px;
-}
 .watch .words p {
   margin-top: 16px;
   font-size: 22px;
@@ -781,12 +835,108 @@ h1.number {
 }
 /* The last ten seconds belong to the clock. */
 .urgent header .clock {
+  margin-left: 8px;
   color: var(--on-go);
-  background: var(--ink);
+  background: var(--alarm);
 }
 .urgent .left {
-  color: var(--ink);
+  color: var(--alarm);
   font-size: min(62vw, 36vh);
+}
+
+/* The start of a round, and the room it ends in, under the prompt. scene.js draws the
+   room in the share of the screen that --den leaves free. */
+.den {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.strip {
+  position: relative;
+  padding: 7vh var(--side);
+}
+.strip[data-on] {
+  padding: 0;
+}
+.strip[data-on] > div {
+  position: absolute;
+  right: var(--right);
+  left: var(--side);
+  padding-top: max(5vh, env(safe-area-inset-top));
+}
+.strip b {
+  display: block;
+  color: var(--hot);
+  font-size: min(23vw, 11.5vh);
+}
+.strip p {
+  max-width: 9em;
+  font-size: min(11.8vw, 5.9vh);
+}
+.seek {
+  --den: calc(var(--h, var(--full)) * 0.36);
+}
+.seek > :not(.den) {
+  position: relative;
+}
+.seek > header {
+  grid-row: 1;
+}
+.seek > .body {
+  grid-row: 2 / 4;
+  padding: 0 var(--side) var(--den);
+  overflow: hidden;
+}
+.ask-for {
+  flex: none;
+  padding-top: 4px;
+  font-size: 21px;
+}
+.seek .prompt {
+  flex: 1;
+  margin: 8px 0 12px;
+  text-align: left;
+}
+.go {
+  flex: none;
+  min-height: min(104px, 13.5vh);
+  color: var(--on-go);
+  background: var(--go);
+  box-shadow: 0 8px #8d8371;
+  font-size: 36px;
+  text-align: center;
+}
+.go:active {
+  background: var(--hot);
+  box-shadow: 0 1px #8d8371;
+  transform: translateY(7px);
+}
+.under {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: min(108px, 13.5vh);
+  padding-top: 8px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+}
+.under small {
+  display: block;
+  color: var(--quiet);
+  font-size: 17px;
+  font-weight: 500;
+}
+.seek .under .left {
+  padding: 0;
+  font-size: min(21vw, 10vh);
+}
+.urgent .seek .under .left {
+  font-size: min(25vw, 12vh);
 }
 
 /* Camera */
@@ -922,11 +1072,24 @@ h1.number {
   grid-auto-rows: minmax(0, 1fr);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.gallery button {
+.find, .look {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+.look {
+  flex: 1;
+}
+/* One under every photo, so nobody has to find out that photos can be tapped. */
+.pickme {
+  flex: none;
+  height: 52px;
+  margin: 0 8px 10px;
+  color: var(--on-red);
+  background: var(--red);
+  font-size: 26px;
+  text-align: center;
 }
 .gallery .frame {
   flex: 1;
@@ -960,14 +1123,14 @@ h1.number {
   grid-template-columns: minmax(0, 1fr);
 }
 .nmany {
-  grid-auto-rows: minmax(150px, 1fr);
+  grid-auto-rows: minmax(196px, 1fr);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow: hidden auto;
 }
 .nmany b {
   margin: 4px 0 6px;
   padding: 0 6px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.12;
 }
 .whole {
@@ -1063,7 +1226,7 @@ h1.number {
 .reveal[data-step='0'] .side,
 .reveal[data-step='1'] .scores,
 .reveal:not([data-step='2']) > header,
-.reveal:not([data-step='2']) > :last-child:not(.body) {
+.reveal:not([data-step='2']) > .body ~ * {
   display: none;
 }
 .reveal:not([data-step='2']) {
@@ -1084,7 +1247,10 @@ h1.number {
 }
 .reveal[data-step='2'] .won {
   flex: none;
-  height: 46vh;
+  height: 25vh;
+}
+.final[data-step='2'] .won {
+  height: 40vh;
 }
 .reveal[data-step='2'] .side {
   flex: 1;
@@ -1101,9 +1267,55 @@ h1.number {
 .final[data-step='2'] .won > :only-child {
   grid-column: 1 / 3;
 }
+.board {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px var(--right) 8px var(--side);
+}
+.board h2 {
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+.board span {
+  color: var(--quiet);
+  font-size: 16px;
+}
+.table i {
+  padding-left: var(--side);
+  font-size: 22px;
+  font-style: normal;
+}
+.table em {
+  color: var(--hot);
+  font-size: 18px;
+  font-style: normal;
+}
+.table .you {
+  background: var(--deep);
+}
+/* What comes next and when. Everybody reads the same line. */
+.next {
+  padding-bottom: 14px;
+}
+.next p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.next .clock {
+  font-size: 40px;
+}
+.next small {
+  color: var(--quiet);
+  font-size: 16px;
+}
 .table li {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-columns: auto 56px minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   height: 45px;
@@ -1126,7 +1338,7 @@ h1.number {
 }
 .table small {
   color: var(--quiet);
-  font-size: 13.5px;
+  font-size: 16px;
 }
 .table b {
   font-size: 30px;
@@ -1138,6 +1350,18 @@ h1.number {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .seek .prompt {
+    animation: strike 0.3s cubic-bezier(0.1, 0.9, 0.3, 1) both;
+  }
+  .seek .go {
+    animation: lift 0.34s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  }
+  @keyframes strike {
+    from { opacity: 0; transform: scale(1.4); }
+  }
+  @keyframes lift {
+    from { opacity: 0; transform: translateY(50px); }
+  }
   /* Into a room: one move, like going down a floor. app.js holds the old screen. */
   .leaving {
     pointer-events: none;
@@ -1191,7 +1415,13 @@ h1.number {
     animation-delay: 0.24s;
   }
   .urgent .left {
-    animation: beat 1s infinite;
+    animation: beat 1s infinite, blink 1s infinite;
+  }
+  .urgent header .clock {
+    animation: blink 1s infinite;
+  }
+  @keyframes blink {
+    50%, 80% { opacity: 0.6; }
   }
   @keyframes land {
     from { transform: translateY(100%); }
@@ -1270,6 +1500,10 @@ h1.number {
 .people .text {
   font-size: 18px;
 }
+.people li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .people small {
   color: var(--quiet);
   font-size: 16px;
@@ -1288,6 +1522,7 @@ h1.number {
 }
 .pick {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
 }
 .pick button {
@@ -1344,15 +1579,16 @@ textarea {
   .who input { height: 48px; font-size: 20px; }
   .floors h2 { padding-bottom: 28px; font-size: 22px; }
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
-  .invite .qr { min-height: 112px; font-size: 11px; }
-  .sends button { min-height: 50px; }
-  .faces .self { padding: 6px; font-size: 12.5px; }
+  .invite .qr { min-height: 112px; }
+  .sends button { min-height: 52px; }
+  .launch { padding-block: 8px 10px; }
+  .launch button { min-height: 68px; font-size: 32px; }
+  .launch small { margin-top: 3px; font-size: 15px; }
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; font-size: 16px; }
   .rule, .words .rule, .words .note { padding-top: 8px; font-size: 18px; }
   .wait { padding: 8px var(--side) 14px; font-size: 18px; }
   .lesson { padding-top: 8px; font-size: 19px; }
-  .hunt .slab { font-size: 32px; }
   .cam:not(.selfie) > header { height: 60px; }
   .cam header h1 { height: 46px; }
   .cam-view { max-height: calc(var(--h, var(--full)) - 60px - var(--slab)); }
@@ -1364,18 +1600,27 @@ textarea {
   .ballot { padding-bottom: 8px; }
   .ballot h1 { height: 40px; }
   .ballot p { font-size: 18px; }
-  .gallery b { margin: 4px 0 6px; font-size: 15px; }
-  .nmany { grid-auto-rows: minmax(128px, 1fr); }
-  .nmany b { font-size: 12px; }
-  .reveal[data-step='2'] .won { height: 45.5vh; }
+  .gallery b { margin: 4px 0 6px; font-size: 16px; }
+  .pickme { height: 44px; margin: 0 6px 6px; font-size: 22px; }
+  .n5, .n6 { grid-auto-rows: minmax(168px, 1fr); overflow: hidden auto; }
+  .nmany { grid-auto-rows: minmax(168px, 1fr); }
+  .nmany b { font-size: 16px; }
+  .reveal[data-step='2'] .won { height: 22vh; }
+  .final[data-step='2'] .won { height: 38vh; }
+  .board { padding-block: 8px 6px; }
+  .board h2 { font-size: 20px; }
+  .next p { font-size: 20px; }
+  .next .clock { font-size: 30px; }
+  .next small { display: block; font-size: 15px; }
   .winner { padding: 5px var(--side) 6px; }
   .winner p { margin-top: 0; font-size: 17px; }
   .winner h1, .final .winner h1 { height: 36px; }
   .reveal .slab { min-height: 68px; }
-  .table li { grid-template-columns: 48px minmax(0, 1fr) auto; height: 30px; font-size: 16px; }
+  .table li { grid-template-columns: auto 40px minmax(0, 1fr) auto auto; height: 30px; font-size: 16px; }
+  .table i, .table em { font-size: 16px; }
   .table .name, .table small { display: inline; }
-  .table small { margin-left: 8px; font-size: 14px; }
-  .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table small { margin-left: 8px; font-size: 16px; }
+  .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table b { font-size: 22px; }
   .items button { min-height: 52px; font-size: 28px; }
   .list .rule { padding-bottom: 10px; }
@@ -1387,6 +1632,13 @@ textarea {
   .cam-help h2 { font-size: 28px; }
 }
 
+@media (max-height: 639px) {
+  .seek { --den: calc(var(--h, var(--full)) * 0.3); }
+  .ask-for { font-size: 18px; }
+  .go { font-size: 30px; }
+  .under { font-size: 18px; }
+}
+
 /* Sideways and on a laptop the slab stands up under the right thumb. */
 @media (min-aspect-ratio: 1/1) and (min-width: 480px) {
   .screen, .cam {
@@ -1395,6 +1647,7 @@ textarea {
   .screen > header { grid-area: 1 / 1; }
   .screen > .body { grid-area: 2 / 1; }
   .screen > footer { grid-area: 3 / 1 / 4 / 3; }
+  .screen:has(> .slab) > footer { grid-area: 3 / 1; }
   .screen > .slab {
     grid-area: 1 / 2 / 4 / 3;
     align-items: flex-end;
@@ -1428,6 +1681,15 @@ textarea {
   .hunt .body { flex-direction: row; align-items: flex-end; gap: 24px; padding: 0 var(--side) 20px; }
   .hunt .words { align-self: stretch; padding-right: 0; padding-left: 0; }
   .left { font-size: min(20vw, 30vh); }
+  .seek > .body {
+    display: grid;
+    grid-area: 2 / 1 / 4 / 3;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(220px, 32vw, 460px);
+    column-gap: 32px;
+  }
+  .seek .ask-for { grid-column: 1 / 3; }
+  .seek .go { grid-area: 2 / 2 / 4 / 3; align-self: center; height: min(45%, 200px); }
+  .strip p { max-width: none; }
   .urgent .left { font-size: min(32vw, 62vh); }
   .watch h1 { font-size: min(7vw, 14vh); }
   .cam .body { display: grid; place-items: center; }
@@ -1441,7 +1703,7 @@ textarea {
   .ballot h1 > span { white-space: nowrap; }
   .gallery { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template: minmax(0, 1fr) / none; }
   .n5, .n6 { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template: none / repeat(3, minmax(0, 1fr)); }
-  .nmany { grid-auto-flow: row; grid-auto-rows: minmax(130px, 1fr); grid-template: none / repeat(4, minmax(0, 1fr)); }
+  .nmany { grid-auto-flow: row; grid-auto-rows: minmax(190px, 1fr); grid-template: none / repeat(4, minmax(0, 1fr)); }
   .reveal[data-step='2'] .won { flex: 1 1 0; height: auto; }
   .reveal[data-step='0'] .won, .reveal[data-step='1'] .won { flex: 1 1 0; }
   .reveal[data-step='1'] .body { flex-direction: column; }
@@ -1459,9 +1721,11 @@ textarea {
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; }
   .crowd .faces { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
-  .faces .self { padding: 6px; font-size: 12.5px; }
+  .launch { padding-block: 6px 8px; }
+  .launch button { min-height: 56px; font-size: 30px; }
+  .launch small { display: inline; font-size: 16px; }
   .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 8px; }
-  .invite .qr { min-height: 112px; font-size: 11px; }
+  .invite .qr { min-height: 112px; }
   .sends button { min-height: 50px; }
   /* Name and buttons side by side, or there is no height left for the picture. */
   .front .foot { display: flex; flex-wrap: wrap; gap: 6px 12px; }
@@ -1491,7 +1755,7 @@ textarea {
   .table li { height: 42px; }
   .table .name, .table small { display: inline; }
   .table small { margin-left: 8px; }
-  .table li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .people li { min-height: 48px; }
   .pick button { height: 56px; font-size: 32px; }
 }
@@ -1515,7 +1779,13 @@ textarea {
   .gallery b { font-size: clamp(18px, 1.8vw, 30px); }
   .nmany b { font-size: 16px; }
   .ballot p { font-size: 28px; }
-  .table li { grid-template-columns: 96px minmax(0, 1fr) auto; height: 72px; font-size: 24px; }
+  .table li { grid-template-columns: auto 96px minmax(0, 1fr) auto auto; height: 72px; font-size: 24px; }
+  .table i, .table em { font-size: 28px; }
+  .board h2 { font-size: 36px; }
+  .board span, .next small { font-size: 22px; }
+  .next p { font-size: 34px; }
+  .next .clock { font-size: 56px; }
+  .pickme { height: 68px; font-size: 34px; }
   .table b { font-size: 40px; }
   .table small { font-size: 18px; }
   .side > h1.name { font-size: 46px; }
@@ -1526,4 +1796,9 @@ textarea {
   .floors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .view { height: 25vw; }
   .floors h2 { font-size: 24px; }
+}
+/* A phone on its side has no height to spare for the room. */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+  .seek { --den: 14px; }
+  .seek .den { display: none; }
 }

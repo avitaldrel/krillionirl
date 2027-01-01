@@ -21,6 +21,10 @@ const podium = 4
 const grace = 4000
 // A crowd's photos take longer to reach every phone.
 const voteSeconds = (room) => room.revote ? 20 : isCrowd(room) ? 60 : 45
+// Nobody should wonder who has to do something: the next round starts by itself.
+// Phones show the winner first, and the scores are up for the seven seconds after.
+const reveal = 5500
+const pause = 7000
 const isCrowd = (room) => room.players.length > crowd
 
 // 409 and 5xx mean "try again", and phones do. So a final no is 403, and a move
@@ -200,7 +204,12 @@ function clearRound(room) {
   room.prompt = ''
 }
 
-function hunt(room, now) {
+// Every phone plays the start of a round together before the clock runs: the rules
+// the first time a room plays, and only the round after that.
+const rulesSeconds = 7
+const roundSeconds = 2
+
+function hunt(room, now, intro = room.used.length ? roundSeconds : rulesSeconds) {
   const own = room.own?.pop()
   const prompt = own ?? pickPrompt(room.used)
   clearRound(room)
@@ -209,7 +218,8 @@ function hunt(room, now) {
   room.personal = own !== undefined
   room.used.push(prompt)
   room.phase = 'hunt'
-  room.deadline = now + room.seconds * 1000
+  room.intro = intro
+  room.deadline = now + (intro + room.seconds) * 1000
 }
 
 const host = (room) => room.players.find((p) => !p.away) ?? room.players[0]
@@ -273,13 +283,33 @@ function finish(room, now, answers, winners) {
   }
   room.phase = 'results'
   room.revote = null
-  room.deadline = 0
+  room.deadline = now + pause + (winners.length ? reveal : 0)
   room.since = now
+}
+
+// From the results to another round, sudden death or the winner.
+function onward(room, now) {
+  const last = room.round >= room.rounds
+  if (room.finalists || room.players.length < 2 || (last && leaders(room).length === 1)) return end(room, now)
+  if (last) room.finalists = leaders(room)
+  hunt(room, now)
+  room.round++
 }
 
 function highest(entries, score) {
   const high = Math.max(...entries.map(score))
   return entries.filter((e) => score(e) === high)
+}
+
+// Votes that leave it level are settled the way two players are: the rarer object.
+// Only objects that are equally rare share a win.
+function settle(winners) {
+  if (winners.length < 2) return winners
+  const [rarest, ...others] = highest(winners, (e) => pointsFor(e.object))
+  if (others.length) return [rarest, ...others]
+  rarest.points++
+  rarest.rarer = true
+  return [rarest]
 }
 
 function countVotes(room, now, answers) {
@@ -293,7 +323,7 @@ function countVotes(room, now, answers) {
     const tied = entries.filter((e) => ids.has(e.playerId))
     const winners = votes.size ? highest(tied.slice(0, sample), count) : tied
     if (winners.length === 1 && votes.size) winners[0].points++
-    return finish(room, now, answers, winners)
+    return finish(room, now, answers, settle(winners))
   }
   for (const e of entries) {
     e.votes = count(e)
@@ -311,37 +341,40 @@ function countVotes(room, now, answers) {
       return
     }
   }
-  finish(room, now, answers, winners)
+  finish(room, now, answers, settle(winners))
 }
 
-function awayTime(p) {
-  return p.awayAt == null ? p.seen + 120_000 : p.awayAt + 30_000
+// Before the first round nobody waits for anybody, and a host who switches to their
+// messages to send the invite must still be the host when they come back.
+function awayTime(p, phase) {
+  return p.awayAt == null ? p.seen + 120_000 : p.awayAt + (phase === 'lobby' ? 120_000 : 30_000)
 }
 
 export function nextDeadline(room) {
   let next = Infinity
   if (room.phase === 'hunt') next = room.deadline + grace
   if (room.phase === 'vote') next = room.deadline
-  if (!room.ready && (room.phase === 'results' || (room.phase === 'end' && !isCrowd(room))))
-    next = room.since + 60_000
+  if (room.phase === 'results' && room.deadline) next = room.deadline
+  if (!room.ready && room.phase === 'end' && !isCrowd(room)) next = room.since + 60_000
   for (const p of room.players)
-    if (!p.away && p.seen != null) next = Math.min(next, awayTime(p))
+    if (!p.away && p.seen != null) next = Math.min(next, awayTime(p, room.phase))
   return Number.isFinite(next) ? next : null
 }
 
 // Called before and after moves so a late request can never beat the timer.
 export function advance(room, now, answers = []) {
-  const { phase, ready, revote, players } = room
+  const { phase, ready, revote, deadline, players } = room
   let changed = room.version == null
   room.version ??= 0
   for (const p of players) {
     p.seen ??= room.lastActive ?? now
-    const away = now >= awayTime(p)
+    const away = now >= awayTime(p, phase)
     if (away !== p.away) changed = true
     p.away = away
   }
   advancePhase(room, now, answers)
-  if (changed || phase !== room.phase || ready !== room.ready || revote !== room.revote)
+  if (changed || phase !== room.phase || ready !== room.ready || revote !== room.revote ||
+      deadline !== room.deadline)
     room.version++
 }
 
@@ -350,12 +383,19 @@ function advancePhase(room, now, answers) {
   // With every phone locked or offline, the round waits for its own clock.
   const deserted = players.every((p) => p.away)
   if (room.phase === 'results' || room.phase === 'end') {
-    room.ready = now >= room.since + 60_000 && (room.phase === 'results' || !isCrowd(room))
-    if (room.phase === 'end') room.champions ??= leaders(room)
-    else if (entries.length && entries[0].winner == null) {
+    room.ready = room.phase === 'end' && now >= room.since + 60_000 && !isCrowd(room)
+    if (room.phase === 'end') {
+      room.champions ??= leaders(room)
+      return
+    }
+    if (entries.length && entries[0].winner == null) {
       const top = highest(entries, (e) => e.points)
       for (const e of entries) e.winner = top.includes(e)
     }
+    // No round starts in an empty room. Whoever comes back gets the seven seconds.
+    if (deserted) room.deadline = 0
+    else if (!room.deadline) room.deadline = now + pause
+    else if (now >= room.deadline) onward(room, now)
     return
   }
   if (room.phase === 'hunt') {
@@ -441,7 +481,9 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     tied: players.filter((p) => room.finalists?.includes(p.id)).map((p) => p.id),
     tiebreak: Boolean(room.revote || (phase === 'hunt' && room.finalists)),
     huntId: room.huntId ?? null,
+    // During a hunt this starts with the seconds of `intro`.
     remaining: Math.max(0, Math.ceil((room.deadline - now) / 1000)),
+    intro: (phase === 'hunt' && room.intro) || 0,
     total: players.length,
     submits: entries.length,
     votes: players.filter((p) => p.vote).length,
@@ -482,6 +524,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
           votes: e.votes,
           points: e.points,
           winner: e.winner,
+          ...(e.rarer && { rarer: true }),
         }),
       })),
     }
@@ -566,7 +609,7 @@ export function act(rooms, data, options = {}) {
           'Cannot skip after a submission.',
           403
         )
-        hunt(room, now)
+        hunt(room, now, 0)
         break
       case 'submit': {
         check(
@@ -608,25 +651,13 @@ export function act(rooms, data, options = {}) {
         )
           break
         if (phase === 'end') {
+          // Back to the lobby, so friends can still come in before the host starts.
+          clearRound(room)
           room.champions = null
           for (const player of players) player.score = 0
-          if (players.length > 1) {
-            hunt(room, now)
-            room.round = 1
-          } else {
-            clearRound(room)
-            room.phase = 'lobby'
-            room.round = 0
-          }
-        } else if (room.finalists || players.length < 2) {
-          end(room, now)
-        } else if (room.round >= room.rounds && leaders(room).length === 1) {
-          end(room, now)
-        } else {
-          if (room.round >= room.rounds) room.finalists = leaders(room)
-          hunt(room, now)
-          room.round++
-        }
+          room.phase = 'lobby'
+          room.round = 0
+        } else onward(room, now)
         break
       // Between games the host may change what the next one is like.
       case 'options': {

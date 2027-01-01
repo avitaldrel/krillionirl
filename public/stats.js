@@ -4,7 +4,6 @@ import { device } from './crash.js'
 //
 // track(name, details)   counts something. Only what is listed in `events` gets out
 // allow(on)              follows the switch in the menu
-// blocked                true when the browser asks not to be tracked
 //
 // It never sends names, object names, custom prompts, room codes, seat keys, photos
 // or addresses. Every value has to match its entry below, so a mistake elsewhere in
@@ -68,51 +67,58 @@ const events = {
 // Copied from prompts.mjs, which only the server has. A prompt that is missing here
 // is simply not sent.
 const known = new Set([
-  'Most likely to be haunted',
-  'Belongs in a museum',
-  'Suspicious next to a shovel',
-  'Wouldn’t pass airport security',
-  'You’d steal it if nobody was looking',
-  'Nobody would steal it',
-  'Too good to use',
-  'Worst possible tattoo',
   'Worst pillow',
-  'Worst first date gift',
-  'Worst anniversary gift',
-  'Worst thing to find in your bed',
-  'Worst thing to be buried with',
-  'Worst thing to hand a toddler',
-  'Worst weapon in a bar fight',
-  'Best thing to throw in a food fight',
+  'Worst blanket',
+  'Worst hat',
+  'Worst toilet paper',
+  'Worst tattoo',
+  'Worst toy',
+  'Worst weapon',
+  'Worst hammer',
+  'Worst spoon',
+  'Worst cup',
+  'Worst snack',
+  'Worst belt',
+  'Worst wallet',
+  'Worst umbrella',
+  'Worst bookmark',
+  'Worst frisbee',
+  'Worst phone case',
+  'Worst wedding ring',
+  'Worst babysitter',
+  'Worst birthday gift',
+  'Worst Halloween costume',
+  'Worst thing at a wedding',
+  'Best sled',
+  'Best trophy',
+  'Best disguise',
+  'Best fake phone',
+  'Best steering wheel',
+  'Best food fight weapon',
   'Best thing to hide behind',
+  'Most likely to be haunted',
+  'Most likely to explode',
+  'Hardest to gift wrap',
+  'Belongs in a museum',
   'Technically edible',
-  'Hard to explain to the police',
-  'Wrong thing to bring to a funeral',
-  'Would confuse a caveman',
+  'Too good to use',
+  'Looks guilty',
+  'Looks illegal',
+  'Makes the worst noise',
+  'Would win a fight',
   'Would survive the apocalypse',
-  'Would scare off a date',
-  'Would worry a cashier',
+  'Could start an argument',
   'A raccoon would want this',
   'A villain would own this',
   'A magician would use this',
-  'Your uncle owns three',
-  'Somebody’s mom bought this',
-  'Most Florida thing here',
-  'Only bought at 3 a.m.',
-  'Looks guilty',
-  'Looks illegal but isn’t',
-  'Has watched generations suffer',
-  'Should have retired years ago',
-  'Smells like middle school',
-  'You’d want gloves to touch it',
-  'You’d break it within a week',
-  'Nobody here has ever cleaned it',
-  'Nobody knows what it’s for',
-  'Required but pointless',
-  'Makes the worst noise',
-  'Someone owes us an explanation',
-  'Should have been thrown out',
-  ...Array.from('ABCDFGHKLMNPRSTW', (letter) => 'Starts with ' + letter),
+  'Grandma would love this',
+  'Someone will trip on this',
+  'Nobody would steal this',
+  'Nobody knows what this does',
+  'You’d steal this',
+  'You’d lick this for $20',
+  'Never buy this used',
+  'Bought at 3 a.m.',
 ])
 
 function clean(name, details) {
@@ -127,10 +133,7 @@ function clean(name, details) {
 /* ---- Sending */
 
 const nav = globalThis.navigator || {}
-export const blocked =
-  nav.globalPrivacyControl === true || [nav.doNotTrack, globalThis.doNotTrack].some((v) => v === '1' || v === 'yes')
-
-const able = Boolean(KEY) && !blocked && globalThis.location?.hostname === SITE
+const able = Boolean(KEY) && globalThis.location?.hostname === SITE
 let on = false
 let phone = 'other-other'
 let id = ''

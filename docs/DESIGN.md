@@ -20,12 +20,15 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 
 - **One way to win: most niche.** Funny, weird and mix are gone, with every tag and explanation they needed.
 - **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind "Options" in the menu, for the host only.
-- **Your picture is a selfie.** It comes right after your name: "Take a selfie to be you". Or "Use an emoji", from a few odd ones, never a row of smileys. Nobody waits for it: the seat is taken first, and doing nothing gives you one of those emoji. The cartoon creatures are gone.
+- **Your picture is a selfie.** It opens by itself right after your name: "Take a selfie to be you". Or Skip, or "Use an emoji", from a few odd ones, never a row of smileys. Nobody waits for it: the seat is taken first, and doing nothing gives you one of those emoji. The cartoon creatures are gone.
 - **No solo.** Two players or more. To try a game alone, host on test.krillionirl.com, which fills the room with pretend players. `/?test` does the same elsewhere.
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
-- **Results and standings are one screen**, and the host moves on.
+- **Results and standings are one screen**, and the next round starts by itself after seven seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
+- **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
+- **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
+- **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made
@@ -98,11 +101,23 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 - **Nine places,** seven seconds each, except the first (4.75) and second (6), because people leave before a slow second drop: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
 - **Host and Join** are equal on purpose, the one exception to one main action per screen. Both need a name, so the home screen asks for it first. Host then opens the room at once, and Join asks for the code. One "Play" button was considered: a guest who forgot the code would open an empty room without noticing.
 - **Going into a room is one move.** The home screen stays, its button says Opening, and then it slides up with the room right below it, like the next floor of the house. There is no page in between unless the signal is slow. Avi found the cut to a black page jarring, January 1, 2027.
-- **The host's screen** does three things: get people in, show who is here, start. Getting in is a small QR code (a tap fills the screen with it), a big room code, Share invite and Copy link. Options moved to the menu. Avi's own sketch, January 1, 2027.
+- **The host's screen** does three things: get people in, show who is here, start. Getting in is a small QR code (a tap fills the screen with it), a big room code, Share invite and Copy link. Options moved to the menu. Avi's own sketch, January 1, 2027. Later that day he asked for less on it and for solid buttons: the address joined the line above the code, and the hints about selfies and two players went. Start is yellow and always on the screen, gray until a friend joins.
+- **The selfie opens by itself** once a name is sent, for the host too, once for each room. Skip is a solid button. The seat is taken before it opens, and a camera that is blocked, missing or silent leaves people in the lobby with their emoji. `checks/selfie.mjs` proves it.
 - **Below the first screen** four loops show one round: the prompt, the photo, the votes, the winner. The thing photographed on the second one wins on the last, and each loop moves to the next place. To add a place, add its odd thing to `finds` in `public/scene.js` too.
+- **Search:** the page title and the line above the last Play button say it is a photo party game for friends in the same room. "Rules" beside "How it works" opens `/how-to-play` for everyone.
 - **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
-- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
-- **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
+- **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes and for Start, bright red only for a clock that is almost out.
+- **Lettering:** Departure Mono for the logo. Everything else changed later, see [the start of a round](#the-start-of-a-round-january-1-2027).
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
+- **Sound effects:** Avi said the old synthesized ones were bad, and named Jackbox and Krillion as the reference. So the game has a small funk band, in E like the music: horns, drums, marimba and hand percussion, all real recordings. From Krillion: one hit with weight, one whoosh, and a hook of two to four notes. From Jackbox: real instruments, one style for the whole game, a joke now and then, and never kiddish. Everyday taps are short, dry and quiet, so only the big moments are big. Each player who joins lands a step higher, the last three seconds get a heartbeat, and the final winner gets a longer fanfare with applause. To change one, edit and run `docs/sound/build.py`, then listen in [listen.html](sound/listen.html). Most of each sound has to sit above 300 Hz, or a phone can't play it.
 - With reduced motion on, the letters have already landed and nothing moves.
+
+## The start of a round (January 1, 2027)
+
+Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, it isn't clear what to do, and every phone should show that the game is starting and then the rules. He found the first version more natural. Three options are in [hunt.html](design/hunt.html): the first copy brought back, the fall, and a camera that is already on. The fall is the one built.
+
+- **The fall:** IRL smashes through a store, an office and a museum, and each floor is one rule: find something that fits the prompt, take its photo, most niche wins. It lands in the room under the prompt. Seven seconds the first time a room plays, two seconds with only the round after that, none after a swapped prompt. `intro` in `rules.mjs` holds the clock until it lands, so nobody loses time and every phone plays it together.
+- **The button** is right under the prompt, where a thumb rests. Above the prompt it says "Find something that fits:", because a prompt alone doesn't say what to do.
+- **Lettering:** Atkinson Hyperlegible Next for everything people read, in normal capitals. Departure Mono is only for the logo and inside the drawn rooms.
+- With reduced motion on, each floor simply replaces the one before.

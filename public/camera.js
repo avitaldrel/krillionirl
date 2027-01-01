@@ -1,6 +1,6 @@
 // Full-screen live camera, with the phone's own camera or picker as the way out.
 //
-// openCamera({ title, room, selfie, size, quality, limit, endsAt, onPhoto, onShutter, onStage, onBlocked, onOther, onClose })
+// openCamera({ title, selfie, size, quality, limit, endsAt, onPhoto, onShutter, onStage, onBlocked, onOther, onClose })
 //   Each open ends in exactly one call: onPhoto(dataUrl) with a photo, onBlocked()
 //   when a selfie has no live camera, onOther() for "Use an emoji", or onClose().
 // closeCamera()          closes without a photo
@@ -24,7 +24,7 @@ const findScreen = `<div class="screen cam">
   <header><button type="button" class="text" data-cam="close">Back</button><h1 class="big caps" id="krl-camera-title" data-fit><span></span></h1><span class="big clock" role="timer"></span></header>
   <div class="body">${view}<div class="cam-help" hidden><h2 class="big"></h2><p></p><button type="button" class="text" data-cam="again">Try again</button></div></div>${shutter}</div>`
 const selfieScreen = `<div class="screen cam selfie">
-  <header><span class="big code"></span><button type="button" class="text" data-cam="other">Use an emoji</button></header>
+  <header><button type="button" class="text" data-cam="other">Use an emoji</button><button type="button" class="solid" data-cam="close">Skip</button></header>
   <div class="body">${view}<h1 class="big" id="krl-camera-title"><span></span></h1></div>${shutter}</div>`
 
 // ---- Pictures
@@ -304,7 +304,6 @@ function finish(s, photo, instead = s.onClose) {
 
 export function openCamera({
   title = '',
-  room = '',
   selfie = false,
   size = 800,
   quality = 0.78,
@@ -329,7 +328,6 @@ export function openCamera({
     openedAt: performance.now(),
   })
   $('h1 span').textContent = title
-  if (selfie) $('.code').textContent = room
   // Safari reads the property, not the attribute, on a video made from markup.
   s.video.muted = true
 

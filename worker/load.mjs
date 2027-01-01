@@ -4,6 +4,7 @@
 //   node load.mjs 200 --base <url>     uses a wrangler dev that is already running
 // Phones, server and network share one laptop here, so these times show what the
 // code costs and where it breaks, not what people will feel on Cloudflare.
+import { takeSlot } from '../checks/slot.mjs'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { newKey } from '../public/net.js'
@@ -16,6 +17,8 @@ const { values: flags, positionals } = parseArgs({
 })
 if (flags.base && !['localhost', '127.0.0.1'].includes(new URL(flags.base).hostname))
   throw Error('Only servers on this computer. This would flood a live game.')
+
+await takeSlot()
 const n = Number(positionals[0] ?? 200)
 // As big as a crowd's photo from the camera screen, and different for everyone.
 const photoOf = () => {

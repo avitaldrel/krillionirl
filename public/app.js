@@ -56,7 +56,8 @@ function dismiss(code) {
   if (recall().code === code) remember({ code: null, token: null })
 }
 
-// Anonymous stats are on until somebody turns them off in the menu.
+// Anonymous stats are on until somebody turns them off in the menu. Avi chose that a
+// browser asking not to be tracked doesn’t turn them off.
 const counted = () => (saved.settings || {}).stats !== false
 // Only the link people send each other says so. The QR code has no room to spare.
 const openedBy = !invited ? 'direct' : (saved.seats || {})[invited] ? 'return' : query.has('link') ? 'link' : 'qr'
@@ -73,7 +74,11 @@ import('/sound.js').then((m) => {
 // The home screen's picture.
 let scene = () => {}
 const drawScenes = () => scene(document.querySelectorAll('.scene'))
-import('/scene.js').then((m) => ((scene = m.scene), drawScenes()), console.warn)
+// And the room under the prompt, with the fall that starts a round.
+let descend = () => {}
+const drawDen = () =>
+  descend($('.den'), () => ({ at: state.intro + state.seconds - (endsAt - Date.now()) / 1000, length: state.intro, round: state.round || 1, rules: state.intro > 2 ? 3 : 1 }))
+import('/scene.js').then((m) => (({ scene, descend } = m), drawScenes(), drawDen()), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
@@ -99,6 +104,31 @@ function track(name, details) {
   if (stats) stats.track(name, details)
   else if (early.length < 20) early.push([name, details, Date.now()])
 }
+// People walk around without touching the phone, and one that locks misses the vote
+// and hands the room to somebody else. So it stays lit while they are in a room, but
+// not all night: after 15 minutes without a tap, an arrival or a new screen it may sleep.
+const lit = { lock: null, busy: false, askedAt: 0, usedAt: 0 }
+async function stayLit() {
+  const now = Date.now()
+  const want = view === 'game' && !document.hidden && now - Math.max(lit.usedAt, pressedAt) < 900000
+  if (!want) {
+    if (lit.lock) lit.lock.release().catch(() => {})
+    lit.lock = null
+    return
+  }
+  // A phone on low battery says no. Ask again now and then.
+  if (lit.lock || lit.busy || !navigator.wakeLock || now - lit.askedAt < 10000) return
+  lit.busy = true
+  lit.askedAt = now
+  try {
+    const lock = (lit.lock = await navigator.wakeLock.request('screen'))
+    // The browser takes it back whenever the page is hidden.
+    lock.addEventListener('release', () => {
+      if (lit.lock === lock) lit.lock = null
+    })
+  } catch {}
+  lit.busy = false
+}
 function buzz(pattern) {
   try {
     if (navigator.vibrate) navigator.vibrate(pattern)
@@ -119,6 +149,7 @@ let credentials = null
 let socket = null
 let link = {}
 let build
+let replay // the room whose last game this phone saw end
 let endsAt = 0
 let order = 0
 let polling = false
@@ -140,20 +171,20 @@ const counts = counter({ off: testing || robot })
 
 // `panel` is the menu or something behind it, `open` a photo tapped while voting,
 // and `step` how much of the results is showing.
-const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, lesson: false, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
+const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, starting: false, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
 const say = (text) => ($('#live').textContent = text)
 const me = () => state.players.find((p) => p.id === state.me)
-const play = (name) => {
+const play = (name, left) => {
   try {
     // One phone plays the music. A room full of them would only be noise.
     if (name === 'scene') {
       const scene = state && { end: 'results' }[state.phase] || (state && state.phase)
       sound.musicOn = Boolean(state) && state.me === state.host
-      sound.music(scene || null)
-    } else sound.play(name)
+      sound.music(scene || null, state && state.total > 1)
+    } else sound.play(name, left)
   } catch (err) {
     console.warn(err)
   }
@@ -200,14 +231,16 @@ function morph(from, to) {
 const gameKey = (s) => [s.phase, s.round, s.huntId, Boolean(s.tiebreak)].join()
 function gameHtml() {
   const s = { ...state, muted: sound.muted, canShare }
-  if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() && !(stats && stats.blocked) })
-  if (ui.panel === 'players') return screens.playersPanel(s, link)
+  if (s.phase === 'hunt') s.remaining = Math.min(s.remaining, s.seconds)
+  if (ui.starting) return screens.starting(s)
+  if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() })
+  if (ui.panel === 'players') return screens.playersPanel(s, link, location.host)
   if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
   if (ui.panel === 'options') return screens.optionsPanel(ui)
   if (ui.panel === 'emoji') return screens.emojiPanel(s, { camera: !ui.blocked })
   if (ui.panel === 'leave') return screens.leavePanel(s)
   if (ui.panel === 'kick') return screens.kickPanel(s, ui.target)
-  if (s.phase === 'lobby') return screens.lobby(s, link, { picked: saved.picked, site: location.host })
+  if (s.phase === 'lobby') return screens.lobby(s, link, { site: location.host })
   if (s.phase === 'hunt') return screens.hunt(s, ui)
   if (s.phase === 'vote') return screens.vote(s, ui)
   if (s.phase === 'end') return screens.end(s, ui, keepsakes.photos)
@@ -215,6 +248,7 @@ function gameHtml() {
 }
 function screenKey() {
   if (view !== 'game') return view + (view === 'home' || view === 'join' ? '' : form.code || '')
+  if (ui.starting) return gameKey(state) + 'starting'
   if (ui.panel) return 'panel' + ui.panel
   // One step, so a photo that lands while its name is typed never closes the keyboard.
   const step = ui.photo || ui.renaming ? 'edit' : state.mine ? 'sent' : ''
@@ -277,6 +311,7 @@ function paint() {
   paintedView = view
   fitAll()
   drawScenes()
+  drawDen()
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
@@ -306,7 +341,7 @@ function fitAll() {
 }
 addEventListener('resize', fitAll)
 if (document.fonts)
-  document.fonts.load('20px Departure').then(() => {
+  Promise.all([document.fonts.load('20px Departure'), document.fonts.load('800 20px Atkinson')]).then(() => {
     lettering = true
     fitAll()
   }, console.warn)
@@ -371,6 +406,8 @@ function joinFailed(reason, quit = false) {
 async function enter(body, { fallback, via }) {
   const mine = ++entry
   const { code } = body
+  // Whoever just sent a name. A scan with a remembered one goes straight in.
+  const typed = !code || view !== 'home'
   counts.start(code)
   const pass = () => {
     const mine = counts.pass()
@@ -415,13 +452,11 @@ async function enter(body, { fallback, via }) {
       joining = null
       accept(data)
       play('join')
-      if (!saved.picked) {
-        standOut()
-        // The seat is taken. Now they can become somebody. Asked once for each room.
-        if (code && state.phase === 'lobby' && saved.asked !== code) {
-          remember({ asked: code })
-          takeSelfie()
-        }
+      if (!saved.picked) standOut()
+      // The seat is taken. Now they can become somebody. Asked once for each room.
+      if ((typed || !saved.picked) && state.phase === 'lobby' && saved.asked !== state.code) {
+        remember({ asked: state.code })
+        takeSelfie(true)
       }
       return data
     }
@@ -515,7 +550,9 @@ function accept(s) {
   const over = Math.abs(endsAt - Date.now()) < 900
   if (moved && over && before && ui.ticking) burst()
   const ends = Date.now() + s.remaining * 1000
-  endsAt = moved ? ends : Math.min(endsAt, ends)
+  // The wait after a round starts over for whoever comes back to an empty room.
+  const again = s.phase === 'results' && ends - endsAt > 3000
+  endsAt = moved || again ? ends : Math.min(endsAt, ends)
   if (!before || before.code !== s.code) {
     credentials = { code: s.code, token: s.token }
     remember({
@@ -538,19 +575,28 @@ function accept(s) {
     if (before && before.huntId !== s.huntId && s.phase === 'hunt' && s.round === before.round && !s.tiebreak && before.phase === 'hunt')
       toast('New prompt. The clock restarted.')
     restoreDraft(s)
+    // The clock waits for the start, and the start ends on time even between ticks.
+    const start = s.phase === 'hunt' ? s.remaining - s.seconds : 0
+    ui.starting = start > 0
+    if (ui.starting) setTimeout(tick, start * 1000 + 5)
     // Someone who reloads has seen it already, so they get the scores at once.
     if (before && screens.hasReveal(s)) ui.step = -1
-    if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked) track('picture_chosen', { how: 'skipped' })
+    if (before && before.phase === 'end' && s.phase === 'lobby') replay = s.code
+    if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked && replay !== s.code) track('picture_chosen', { how: 'skipped' })
   }
-  teach(s)
   const first = view !== 'game'
   view = 'game'
   state = s
   if (s.phase === 'hunt' && s.round === 1 && moved && !s.tiebreak) saveKeepsakes([])
   if (s.phase === 'results' && moved) keepWinners(s)
+  if (moved || s.total !== before.total) lit.usedAt = Date.now()
   paint()
+  inherit(before)
   if (moved || first) arrive(before)
-  else if (s.phase === 'lobby' && s.total > before.total) play('join')
+  else if (s.phase === 'lobby' && s.total > before.total) {
+    play('scene')
+    play('join')
+  }
   if (s.live && !socket) connectLive()
   if (!s.live && socket) {
     socket.close()
@@ -560,17 +606,16 @@ function accept(s) {
   // Pick up a new version between rounds. The seat survives a reload.
   if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && ui.step === 2 && !ui.panel && !$('#krl-camera')) location.reload()
 }
-// A guest's lobby shows the rule. Whoever never saw it gets it once, for the whole
-// of their first hunt.
-function teach(s) {
-  const here = s.code + ':' + s.round
-  if (s.phase === 'hunt') {
-    if (!saved.lesson && s.canHunt !== false && !s.tiebreak) remember({ lesson: here })
-  } else if (saved.lesson ? saved.lesson !== 'done' : s.phase === 'lobby' && s.me !== s.host) remember({ lesson: 'done' })
-  ui.lesson = s.phase === 'hunt' && saved.lesson === here
+// Whoever is handed the room is told, or a Start button appears out of nowhere.
+// During a round there is nothing for a host to do, and the next button says enough.
+function inherit(before) {
+  if (!before || before.code !== state.code || before.host === state.host || !hosting() || ['hunt', 'vote'].includes(state.phase)) return
+  const old = before.players.find((p) => p.id === before.host)
+  const gone = !state.players.some((p) => p.id === before.host && !p.left)
+  toast(`${old ? old.name : 'The host'} ${gone ? 'left' : 'stepped away'}. You’re the host now.`)
 }
 // The prompt, the photo alone, the name, and then the scores, on every phone at once.
-// Nothing after that moves by itself.
+// The next round follows by itself, when the clock under the scores runs out.
 async function unveil() {
   const mine = ui
   const final = state.phase === 'end'
@@ -594,7 +639,7 @@ async function unveil() {
   await rest(final ? 2000 : 1700)
   if (!on()) return
   show(1)
-  play(!final && state.entries.filter((e) => e.winner).length > 1 ? 'tie' : 'win')
+  play(final ? 'champ' : state.entries.filter((e) => e.winner).length > 1 ? 'tie' : 'win')
   buzz([60, 50, 160])
   announce()
   await rest(final ? 2400 : 1700)
@@ -616,8 +661,9 @@ function arrive(before) {
   countScene(s, before)
   if (s.phase === 'hunt') {
     if (before) play(s.tiebreak ? 'tie' : 'start')
-    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${s.remaining} seconds.`)
+    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${Math.min(s.remaining, s.seconds)} seconds.`)
   } else if (s.phase === 'vote') {
+    ui.steppedAt = Date.now()
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
     say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
   } else if (s.phase === 'results' || s.phase === 'end') {
@@ -628,7 +674,7 @@ function arrive(before) {
 }
 const hosting = () => state.me === state.host
 // How far into the hunt or the vote it is, in seconds.
-const spent = () => (state.phase === 'vote' ? state.voteSeconds : state.seconds) - (endsAt - Date.now()) / 1000
+const spent = () => Math.max(0, (state.phase === 'vote' ? state.voteSeconds : state.seconds) - (endsAt - Date.now()) / 1000)
 function countScene(s, before) {
   const { round, rounds, seconds, prompt, total: players, tiebreak: sudden } = s
   // Coming back after a refresh is not a new hunt.
@@ -1035,10 +1081,13 @@ async function takePhoto() {
     },
   })
 }
-// A picture of you. Without a live camera it drops to the emoji without a word.
-async function takeSelfie() {
-  const instead = (blocked) => () => state && panel('emoji', { blocked })
-  const { phase } = state
+// A picture of you. `offered` when it opens by itself: without a live camera nothing
+// happens then, because they are in already and have an emoji. Whoever asked for it
+// gets to pick one instead.
+async function takeSelfie(offered) {
+  const instead = (blocked) => () => state && !(offered && blocked) && panel('emoji', { blocked })
+  const { phase, code } = state
+  const asked = Date.now()
   try {
     await loadCamera(1)
   } catch {
@@ -1047,10 +1096,11 @@ async function takeSelfie() {
     return instead(true)()
   }
   // The game may have started while the camera was loading.
-  if (!state || state.phase !== phase) return
+  if (!state || state.phase !== phase || state.code !== code) return
+  // Too late to interrupt: they are looking at the lobby, or at something they opened.
+  if (offered && (ui.panel || Date.now() - asked > 3000)) return
   openCamera({
     title: 'Take a selfie to be you',
-    room: 'Room ' + state.code,
     selfie: true,
     size: 320,
     quality: 0.8,
@@ -1216,7 +1266,6 @@ const actions = {
     track('settings_changed', { setting: 'sound', on: !sound.muted })
   },
   stats() {
-    if (stats && stats.blocked) return toast('Your browser asks sites not to count, so this stays off.')
     const on = !counted()
     remember({ settings: { stats: on } })
     if (stats) stats.allow(on, phoneType())
@@ -1237,7 +1286,11 @@ const actions = {
   },
   async skip() {
     panel('')
+    const { huntId } = state
     const swapped = { prompt: state.prompt, seconds: spent() }
+    // One move at a time, and a tap must never be lost to one still on its way.
+    await idle()
+    if (!state || state.huntId !== huntId) return
     if (await move('skip')) track('prompt_swapped', swapped)
   },
   leave: () => (state.phase === 'end' ? leave() : panel('leave')),
@@ -1251,6 +1304,8 @@ const actions = {
     paint()
   },
   async vote(b) {
+    // A vote is final, so a tap meant for the screen before must not be one.
+    if (Date.now() - ui.steppedAt < 700) return
     const { target } = b.dataset
     const voted = { seconds: spent(), sudden: state.tiebreak }
     const s = await act(b, 'Voting', 'vote', { target })
@@ -1261,23 +1316,29 @@ const actions = {
     if (state.phase === 'vote') ui.votedFor = target
     paint()
   },
-  start: (b) => act(b, 'Starting', 'start'),
+  async start(b) {
+    if (state.total < 2) return toast('One more person has to join first.')
+    const s = await act(b, 'Starting', 'start')
+    if (s && replay === s.code) track('play_again', { players: s.total })
+  },
   async next(b) {
     // A tap meant for the photo must not start the next round.
     if (Date.now() - ui.steppedAt < 700) return
-    const { phase, round, total } = state
-    const s = await act(b, 'Loading', 'next', { from: phase + round })
-    if (s && phase === 'end') track('play_again', { players: total })
+    const { phase, round } = state
+    await act(b, 'Loading', 'next', { from: phase + round })
   },
   kick(b) {
     const { target } = b.dataset
     const player = state.players.find((p) => p.id === target)
     panel('kick', { target: { id: target, name: player && player.name } })
   },
-  remove(b) {
+  async remove(b) {
+    const { target } = b.dataset
+    const seat = credentials
     Object.assign(ui, { panel: '', open: null })
     paint()
-    move('remove', { target: b.dataset.target })
+    await idle()
+    if (seat === credentials) move('remove', { target })
   },
   lock: (b) => act(b, 'Saving', 'lock', { locked: !state.locked }),
   async share() {
@@ -1424,7 +1485,7 @@ function burst() {
   if ( !box.height || box.bottom < 0 || box.top > innerHeight) return
   const x = box.left + box.width / 2
   const y = box.top + box.height / 2
-  const gaps = Array.from(main.querySelectorAll('.slab, .gallery button, input'), (el) => {
+  const gaps = Array.from(main.querySelectorAll('.slab, .go, .gallery button, input'), (el) => {
     const r = el.getBoundingClientRect()
     return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
   })
@@ -1451,14 +1512,24 @@ function tick() {
     wasUrgent = urgent
     fitAll()
   }
-  if (!timed) return
+  const resting = view === 'game' && state.phase === 'results'
+  if (!timed && !resting) return
+  if (ui.starting) {
+    if (endsAt - Date.now() > state.seconds * 1000) return
+    // It lands, and there is the prompt.
+    ui.starting = false
+    play('burst')
+    buzz(60)
+    return paint()
+  }
   const total = hunting ? state.seconds : state.voteSeconds
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
   for (const el of document.querySelectorAll('.clock')) if (el.textContent !== text) el.textContent = text
+  if (resting) return
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {
     warn('10 seconds left', 10)
-    if (left !== lastSecond) play('tick')
+    if (left !== lastSecond) play('tick', left)
   }
   if (left) ui.ticking = true
   if (left === 1 && lastSecond !== 1) {
@@ -1483,7 +1554,7 @@ function tick() {
   if (ui.ticking && !ui.burst && Date.now() - endsAt < 1500) burst()
 }
 function pollDelay() {
-  const timed = state && ['hunt', 'vote'].includes(state.phase)
+  const timed = state && ['hunt', 'vote', 'results'].includes(state.phase)
   const late = Date.now() - endsAt
   if (limited) return 30000
   // The socket brings every change and checks itself. Ask only when a deadline
@@ -1497,10 +1568,12 @@ function pollDelay() {
 }
 setInterval(() => {
   tick()
+  stayLit()
   if (credentials && !document.hidden && Date.now() - polledAt > pollDelay()) refresh()
 }, 250)
 const back = () => {
   wake()
+  lit.askedAt = 0
   ui.sentOff = null
   counts.wake()
   if (!document.hidden) refresh()
