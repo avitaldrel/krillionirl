@@ -95,7 +95,7 @@ export function home(saved) {
         ? button('return', `Return to game ${escape(saved.code)}`, 'primary') +
           button('create', 'Host a game')
         : button('create', 'Host a game', 'primary')
-    }${button('join', 'Join a game')}<div class="row">${button('solo', 'Play solo', 'plain')}${button('settings', 'Settings', 'plain')}</div></div>
+    }${button('join', 'Join a game')}${button('settings', 'Settings', 'plain')}</div>
   </section>`
 }
 
