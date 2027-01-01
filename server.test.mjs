@@ -202,15 +202,15 @@ test('deadlines advance without all players and leaving transfers control', asyn
   await move(c, 'state', {}, 404)
 })
 
-test('latecomers join a running game by three-number code', async (t) => {
+test('latecomers join a running game by room code, in capitals or not', async (t) => {
   const {
     players: [a, b],
     move,
   } = await game(t, 2)
-  assert.match(a.code, /^[1-9]\d\d$/)
+  assert.match(a.code, /^[A-Z]{2}[2-9]$/)
   await move(a, 'start')
   await move(a, 'submit', { photo })
-  const c = await move({ code: a.code }, 'join', { name: 'Late' })
+  const c = await move({ code: a.code.toLowerCase() }, 'join', { name: 'Late' })
   assert.equal(c.phase, 'hunt')
   await move(b, 'submit', { photo })
   const vote = await move(c, 'submit', { photo })
@@ -791,7 +791,7 @@ test('the host changes the game from the lobby, and between games', async (t) =>
 
 test('nobody plays alone, even from an old page that asks to', async (t) => {
   const { players: [a], move } = await game(t, 1, { solo: true })
-  assert.match(a.code, /^\d+$/)
+  assert.match(a.code, /^[A-Z]{2}[2-9]+$/)
   await move(a, 'start', {}, 403)
   await move({ code: a.code }, 'join', { name: 'Friend' })
   assert.equal((await move(a, 'start')).phase, 'hunt')

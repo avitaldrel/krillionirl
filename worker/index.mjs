@@ -1,4 +1,4 @@
-import { check, maxPhoto } from '../rules.mjs'
+import { check, isCode, maxPhoto } from '../rules.mjs'
 import { countIn, health, outcomes, save } from './count.mjs'
 import { create } from './create.mjs'
 import { fault, log, overLimit } from './shared.mjs'
@@ -33,7 +33,7 @@ function parse(bytes) {
 
 function codeOf(value) {
   const code = typeof value === 'string' ? value.trim().toUpperCase() : ''
-  check(/^(?:\d{3,4}|[A-Z]{5})$/.test(code), 'Check your room code and try again.')
+  check(isCode(code), 'Check your room code and try again.')
   return code
 }
 
@@ -83,7 +83,7 @@ const image = ({ type, bytes }, age) => new Response(bytes, {
 // A crowd opens the same photos in the same minute, so this location keeps each
 // one after the first phone asks.
 async function photo(env, ctx, url) {
-  const match = /^\/p\/(\d{3,4}|[A-Z]{5})-([a-f0-9-]{36})$/.exec(url.pathname)
+  const match = /^\/p\/([A-Z\d]{3,5})-([a-f0-9-]{36})$/.exec(url.pathname)
   check(match, 'Not found.', 404)
   const key = url.origin + url.pathname
   const cached = await caches.default.match(key)

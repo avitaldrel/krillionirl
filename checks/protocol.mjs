@@ -1,6 +1,7 @@
 // Part 1: simulated phones that follow docs/PLAN.md, on a network that does not.
 import { createHash } from 'node:crypto'
 import { proxy, random, wait } from './chaos.mjs'
+import { roomCode } from '../rules.mjs'
 
 const photo =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -195,12 +196,15 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
     async wrongCodes() {
       const room = await host()
       const empty = []
-      for (let c = 100; empty.length < 40 && c < 1000; c += 7) {
-        const r = await post('probe', { action: 'join', code: String(c), name: 'Probe', key: uuid('probe') }, null)
-        if (r.status === 404) empty.push(String(c))
+      const pick = random(seed + 'wrongCodes')
+      for (let tries = 0; empty.length < 40 && tries < 200; tries++) {
+        const c = roomCode(3, (max) => Math.floor(pick() * max))
+        if (c === room.code || empty.includes(c)) continue
+        const r = await post('probe', { action: 'join', code: c, name: 'Probe', key: uuid('probe') }, null)
+        if (r.status === 404) empty.push(c)
         else if (r.status === 200) await direct({ code: r.data.code, token: r.data.token }, 'leave')
       }
-      const odd = ['', '12', '1234', 'abc', '<b>', null, 7, {}, '٣٤٥', '000']
+      const odd = ['', '12', '1234', 'abc', '<b>', null, 7, {}, '٣٤٥', '000', 'ZZ9']
       let refusedGuesses = 0
       const guess = async (i) => {
         const code = i % 20 ? empty[i % empty.length] : odd[(i / 20) % odd.length]

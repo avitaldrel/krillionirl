@@ -1247,8 +1247,14 @@ document.addEventListener('input', ({ target }) => {
       paint()
     }
   }
-  if (target.name === 'code') target.value = target.value.replace(/\D/g, '').slice(0, 4)
-  if (target.name === 'name' || target.name === 'code') form[target.name] = target.value
+  if (target.name === 'name') form.name = target.value
+  // The field shows capitals by style. Writing them back while an Android
+  // keyboard is still composing a word can double the letters.
+  if (target.name === 'code') {
+    const typed = target.value.replace(/[^a-z\d]/gi, '')
+    if (typed !== target.value) target.value = typed
+    form.code = typed.toUpperCase()
+  }
   if (target.name === 'prompts') ui.prompts = target.value
   // The button always says what it will do: start a game, or join that room.
   if (target.name === 'code') paint()
@@ -1306,8 +1312,9 @@ main.addEventListener('submit', (event) => {
     pointAt(field)
   }
   if (type === 'join') {
-    if (!/^\d{3,4}$/.test(value)) return again('Room numbers have three or four digits.')
-    return saved.name ? enterRoom(value, saved.name, 'code') : show('name', { code: value })
+    const code = value.toUpperCase()
+    if (!screens.isCode(code)) return again('Type the code on the host’s screen, like KF3.')
+    return saved.name ? enterRoom(code, saved.name, 'code') : show('name', { code })
   }
   if (!value) return again('Any name works.')
   return form.code ? enterRoom(form.code, value, form.code === invited ? openedBy : 'code') : createRoom(value)

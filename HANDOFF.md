@@ -10,7 +10,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 - **Test copy:** Worker `krillionirl-test` with the database `krillionirl-test`. Run large simulated crowds there, never on the live site.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 
-- **On `next`, not live yet:** the new look (The drop), Host and Join, and recorded music. See "The theme" in [the design standard](docs/DESIGN.md). Waiting on Avi: "most niche" or "strangest" in the home line (`pitch` in `public/screens.js`), and his yes to release.
+- **On `next`, not live yet:** the new look (The drop), Host and Join, recorded music, and room codes like KF3 (number-only codes of rooms already open keep working). See "The theme" in [the design standard](docs/DESIGN.md). Waiting on Avi: "most niche" or "strangest" in the home line (`pitch` in `public/screens.js`), and his yes to release.
 
 ## To release
 

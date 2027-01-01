@@ -396,6 +396,7 @@ input:focus-visible {
 }
 .ask input.big {
   letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 /* A keyboard leaves room for the question and little else. */
 .keys .ask .logo {

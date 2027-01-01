@@ -50,13 +50,13 @@ const menu = button('menu', 'Menu')
 const close = button('close', 'Close')
 const head = (left, right = '', middle = '') =>
   `<header><span class="big code">${left}</span>${middle}${right}</header>`
-// The room number stays in sight all game, so late friends can still get in.
+// The room code stays in sight all game, so late friends can still get in.
 const top = (s, { left = `Room ${s.code}`, right = menu, big } = {}) =>
   head(left, right, timed(s) && !big ? clock(s) : '')
 const screen = (cls, header, body, foot = '') =>
   `<section class="screen ${cls}">${header}<div class="body">${body}</div>${foot}</section>`
 const rule = (text) => `<p class="rule">${text}</p>`
-// A busy server hands out four digits.
+// A busy server hands out a longer one.
 const number = (s) => `<h1 class="big number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
 const qr = (s, link) =>
   `<div class="qr" role="img" aria-label="QR code to join room ${s.code}">${link.code === s.code ? link.svg : ''}</div>`
@@ -79,10 +79,11 @@ const question = (type, left, text, error, field, go) => `<form class="screen ho
   <div class="body">${logo}<div class="foot">${text}${problem(error)}${field}</div></div>
   <button class="big slab">${go}</button></form>`
 
+export const isCode = (value) => /^[A-Z\d]{3,5}$/.test(value)
 export const join = ({ code = '', error }) =>
   question('join', 'Join', '', error,
-    `<label>Room number<input class="big" name="code" maxlength="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="000" value="${escape(code)}"></label>`,
-    /^\d{3,4}$/.test(code) ? `Join ${code}` : 'Join')
+    `<label>Room code<input class="big" name="code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KF3" value="${escape(code)}"></label>`,
+    isCode(code) ? `Join ${code}` : 'Join')
 
 // A guest lands here straight from the QR code, so this is where they learn what
 // the game is. A host has just read it.

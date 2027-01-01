@@ -96,7 +96,8 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 
 - **The line:** "Photograph the most niche thing in this house." Only the place changes, because two changing words were hard to read. "Most niche" and not "strangest", because most niche is what wins. Avi also likes "strangest" and wants to compare the two: the final word is his.
 - **Nine places,** seven seconds each: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
-- **Host and Join** are equal on purpose, the one exception to one main action per screen. Join asks for the room number, then a name.
+- **Host and Join** are equal on purpose, the one exception to one main action per screen. Join asks for the room code, then a name.
+- **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
 - **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
 - **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
