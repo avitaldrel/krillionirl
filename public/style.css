@@ -853,7 +853,8 @@ body[data-scene='hunt'] {
 .seek > header .clock {
   grid-column: 2;
   margin: 0;
-  padding: 2px 12px;
+  /* Its digits stand high on their line. */
+  padding: 8px 12px 0;
   font-size: 52px;
   line-height: 1;
 }
