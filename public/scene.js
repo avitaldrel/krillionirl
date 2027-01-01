@@ -935,7 +935,7 @@ function drawDen() {
     })))
 }
 // Called after every paint, with the canvas behind the start or the prompt, if any.
-export function fall(canvas, moment) {
+export function descend(canvas, moment) {
   denAt = moment
   if (den && den.canvas === canvas) return
   if (den) clearTimeout(den.timer)

@@ -74,10 +74,10 @@ import('/sound.js').then((m) => {
 let scene = () => {}
 const drawScenes = () => scene(document.querySelectorAll('.scene'))
 // And the room under the prompt, with the fall that starts a round.
-let fall = () => {}
+let descend = () => {}
 const drawDen = () =>
-  fall($('.den'), () => ({ at: state.intro + state.seconds - (endsAt - Date.now()) / 1000, length: state.intro, round: state.round || 1, rules: state.intro > 2 ? 3 : 1 }))
-import('/scene.js').then((m) => (({ scene, fall } = m), drawScenes(), drawDen()), console.warn)
+  descend($('.den'), () => ({ at: state.intro + state.seconds - (endsAt - Date.now()) / 1000, length: state.intro, round: state.round || 1, rules: state.intro > 2 ? 3 : 1 }))
+import('/scene.js').then((m) => (({ scene, descend } = m), drawScenes(), drawDen()), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
