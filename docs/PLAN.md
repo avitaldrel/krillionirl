@@ -146,7 +146,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
 - `champions`: player ids, in `end`
-- `remaining`: seconds left in `hunt` and `vote`, and in `results` until the next round starts by itself (5.5 for the reveal, then 7). Only the host may send `next` sooner. It waits while every phone is away
+- `remaining`: seconds left in `hunt` and `vote`, and in `results` until the next round starts by itself (5.5 for the reveal, then 12). Only the host may send `next` sooner. It waits while every phone is away
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
 

@@ -663,7 +663,7 @@ test('when the only voter leaves a tie, three rivals vote and two share the win'
 test('sudden death starts by itself, and a guest can play again after a minute', async (t) => {
   const { players, move, elapse } = await level(t, 3)
   const [a, b] = players
-  elapse(13)
+  elapse(18)
   const sudden = await move(b, 'state')
   assert.equal(sudden.tiebreak, true)
   await playRound(move, players)
@@ -711,7 +711,7 @@ test('nobody wins a round that nobody voted in', async (t) => {
   assert.ok(s.players.every((p) => p.score === 0))
 })
 
-test('one set of short plain prompts, no letters, and none repeats before all are used', () => {
+test('the normal set of short non-letter prompts does not repeat before exhausted', () => {
   assert.ok(prompts.length >= 40)
   assert.equal(new Set(prompts.map((p) => p.toLowerCase())).size, prompts.length)
   for (const p of prompts) {
@@ -769,10 +769,10 @@ test('rounds follow each other by themselves, and the host can go sooner', async
   await move(a, 'start')
   const first = await play()
   assert.equal(first.phase, 'results')
-  // The winner's photo and name, and then seven seconds of scores.
-  assert.equal(first.remaining, 13)
+  // The winner's photo and name, and then twelve seconds of scores.
+  assert.equal(first.remaining, 18)
   assert.equal((await move(b, 'next', { from: 'results1' })).phase, 'results')
-  elapse(12)
+  elapse(17)
   assert.equal((await move(b, 'state')).phase, 'results')
   elapse(1)
   const second = await move(b, 'state')
@@ -782,7 +782,7 @@ test('rounds follow each other by themselves, and the host can go sooner', async
   await play()
   assert.equal((await move(a, 'next', { from: 'results2' })).round, 3)
   await play()
-  elapse(13)
+  elapse(18)
   assert.deepEqual((await move(b, 'state')).champions, [b.me])
 })
 
@@ -795,8 +795,8 @@ test('no round starts in an empty room, and whoever comes back gets the whole wa
   // Nobody asks for anything while the phones are in pockets, so the clock has run out.
   elapse(600)
   const back = await move(a, 'state')
-  assert.deepEqual([back.phase, back.round, back.remaining], ['results', 1, 7])
-  elapse(7)
+  assert.deepEqual([back.phase, back.round, back.remaining], ['results', 1, 12])
+  elapse(12)
   assert.equal((await move(a, 'state')).round, 2)
 })
 
@@ -1070,4 +1070,18 @@ test('host photo cannot finish the hunt while three original guests have locked 
   assert.equal(state.submits, 1)
   for (const p of guests.slice(0,2)) await move(p, 'submit', { photo })
   assert.equal((await move(guests[2], 'submit', { photo })).phase, 'vote')
+})
+
+test('first prompt is always a letter and later letter prompts have a ten-percent threshold', async (t) => {
+  for (const [random, letter] of [[0.099, true], [0.1, false]]) {
+    await t.test('random = ' + random, async (t) => {
+      const { players, move } = await game(t, 3, { rounds: 3, random })
+      const first = await move(players[0], 'start')
+      assert.match(first.prompt, /^Find something that starts with [A-Z]$/)
+      await playRound(move, players)
+      const second = await move(players[0], 'next')
+      assert.equal(/^Find something that starts with [A-Z]$/.test(second.prompt), letter)
+      assert.notEqual(second.prompt, first.prompt)
+    })
+  }
 })

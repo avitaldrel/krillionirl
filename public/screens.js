@@ -256,9 +256,9 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
 export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
-const lesson = (late) => `<section class="screen start tutorial" data-late="${late.toFixed(2)}" style="--late:${-late.toFixed(2)}s">${floors.map(([show, text], i) => `<section class="tutorial-step" style="--i:${i}"><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" data-tutorial="${i}" aria-hidden="true"></canvas></div></section>`).join('')}</section>`
+const lesson = (s, late) => `<section class="screen start tutorial" data-late="${late.toFixed(2)}" style="--late:${-late.toFixed(2)}s"><header class="tutorial-prompt"><span>First prompt</span>${fit(s.prompt, 'prompt')}</header>${floors.map(([show, text], i) => `<section class="tutorial-step" style="--i:${i}"><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" data-tutorial="${i}" aria-hidden="true"></canvas></div></section>`).join('')}</section>`
 export const starting = (s, late = 0) =>
-  s.intro > 2 ? lesson(late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
+  s.intro > 2 ? lesson(s, late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 
 export function hunt(s, ui) {
   const photo = ui.photo || (s.mine && s.mine.src)
@@ -267,7 +267,7 @@ export function hunt(s, ui) {
       `<div class="grow words"><h1 class="big">${list(rivals(s).map((p) => escape(p.name)))} tied</h1><p>One last photo each. Then you\u00a0vote.</p></div>${clock(s, 'left')}`)
   if (ui.photo || (ui.renaming && s.mine))
     // The prompt, not the room: it's what the name has to fit.
-    return `<form class="screen compose" data-type="find" novalidate><header>${fit(s.prompt)}${clock(s)}${menu(s)}</header>
+    return `<form class="screen compose" data-type="find" novalidate><header class="compose-head">${fit(s.prompt, 'prompt')}<div class="compose-controls">${clock(s)}${menu(s)}</div></header>
       <div class="body wide"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div>
         <div class="named"><div><label for="object">Type in the name of it</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
           <input id="object" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="go" value="${escape(ui.objectName)}"></div></div>
@@ -306,10 +306,10 @@ export function vote(s, ui) {
   const note = !voting ? 'You tied, so the others decide' : s.tiebreak ? 'Tied. Vote again' : n < 2 ? 'Vote for it. It’s this or nothing' : 'Vote for the most niche'
   return screen('voting', top(s),
     `<div class="ballot ${n === 3 ? 'three' : ''}">${fit(s.prompt)}<p>${note}</p></div>
-    <div class="gallery grow n${n < 7 ? n : 'many'}">${entries
+    <div class="gallery grow n${n < 7 ? n : 'many'}" aria-label="Photos to vote on" tabindex="0">${entries
       .map((e) => `<div class="find" data-k="${e.id}"><button type="button" class="look" data-do="open" data-target="${e.id}"><span class="frame"><img src="${escape(e.src)}" alt=""></span><b class="name">${objectOf(e)}</b></button>${
         voting && !e.mine ? button('vote', 'Vote', 'big pickme', `data-target="${e.id}" aria-label="Vote for ${objectOf(e)}"`) : ''}</div>`)
-      .join('')}${n === 3 ? `<p class="big tip" aria-hidden="true">${note}</p>` : ''}</div>`)
+      .join('')}</div>`)
 }
 
 /* Results are told like a joke: the prompt, the photo alone, whose it was, and then
@@ -324,7 +324,7 @@ const reveal = (cls, step, setup, photo, band, s, scores, foot) => `<section cla
 const placeOf = (s, p) => (p.id === s.me && s.place) || 1 + s.players.filter((q) => q.score > p.score).length
 const row = (s, pic, p, small, won = 0) =>
   `<li data-k="${p.id || p.name}" class="${p.id === s.me ? 'you' : ''}"><i class="big">${placeOf(s, p)}</i><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><em>${won ? `+${won}` : ''}</em><b class="big">${p.score}</b></li>`
-const board = (when, rows) => `<div class="board"><h2>Leaderboard</h2><span>${when}</span></div><ol class="table">${rows}</ol>`
+const board = (when, rows) => `<div class="board"><h2>Leaderboard</h2><span>${when}</span></div><ol class="table" tabindex="0" aria-label="Leaderboard scores">${rows}</ol>`
 // The top three, then you, then everyone else for whoever scrolls.
 function order(s, players) {
   const ranked = [...players].sort((a, b) => b.score - a.score)
@@ -392,7 +392,7 @@ export function end(s, { step = 2 } = {}, keepsakes = []) {
   const won = champions(s)
   const foot = s.canNext ? slab('next', 'Back to the room') : `<footer class="wait">${hostName(s)} takes you back to the room</footer>`
   const rest = s.players.filter((p) => !won.includes(p))
-  const table = `<ol class="table">${order(s, rest).map((p) => row(s, face(p), p, standing(s, p))).join('')}</ol>`
+  const table = board('Final scores', order(s, s.players).map((p) => row(s, face(p), p, standing(s, p))).join(''))
   if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
   const ids = won.map((p) => p.id)
   const photos = keepsakes.filter((k) => ids.includes(k.player)).slice(-3)

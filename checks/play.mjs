@@ -170,7 +170,10 @@ try {
   check(!(await dan.locator('body[data-scene=lobby]').count()), 'a removed player stays out after scanning again')
 
   await ann.click('[data-do=start]')
-  await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
+  await Promise.all(rest.map((p) => p.waitForSelector('.tutorial .tutorial-prompt .prompt')))
+  const introPrompts = await Promise.all(rest.map((p) => p.innerText('.tutorial .tutorial-prompt .prompt')))
+  check(new Set(introPrompts).size === 1 && introPrompts[0].length > 0, 'every phone has the actual prompt visible during the tutorial')
+  await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]', { timeout: 20000 })))
   await shot(ben, '2-hunt')
   const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase()
   const prompts = new Set((await Promise.all(rest.map((p) => p.innerText('.prompt')))).map(plain))
@@ -203,6 +206,8 @@ try {
   check(/Doorst/i.test(seen), 'a half-typed name that was never sent counts at zero')
   check(!/Stapler/i.test(seen), 'nobody is offered their own photo')
   check(await ann.locator('.gallery [data-do=vote]').count() === 2, 'every photo has its own Vote button')
+  check(await ann.locator('.gallery img').evaluateAll(imgs => imgs.every(img => getComputedStyle(img).objectFit === 'contain')), 'voting photos are shown uncropped')
+  check(await ann.locator('.gallery [data-do=vote]').first().evaluate(b => getComputedStyle(b).backgroundColor === getComputedStyle(document.documentElement).getPropertyValue('--go').trim() || getComputedStyle(b).backgroundColor === 'rgb(241, 231, 211)'), 'vote action uses cream, not red')
   // A tap this soon was meant for the screen before.
   await ann.waitForTimeout(700)
   const vote = async (p, object) => {
@@ -221,7 +226,7 @@ try {
   await shot(cat, '6-results')
   await ben.setViewportSize(upright)
   check([sideways, results].every((r) => prompts.has(plain(r[-1].text)) && !r[-1].slab), 'the result starts with the prompt and nothing else')
-  check([0, 1, 2].every((step) => sideways[step].photo >= 0.45), 'held sideways, the photo never drops under 45% of the screen')
+  check([0, 1].every((step) => sideways[step].photo >= 0.45) && sideways[2].photo === 0, 'held sideways, the winner reveal keeps the photo large, then the leaderboard gets the screen')
   check(!results[0].text && !results[0].slab && results[0].photo > 0.98, 'the winning photo fills the screen alone first')
   check(/cat/i.test(results[1].text) && !results[1].slab, 'then the name of the photo with the most votes')
   check(/Ann/.test(results[2].text) && /Leaderboard/.test(results[2].text), 'then the leaderboard')
@@ -229,7 +234,7 @@ try {
   const waits = await ben.innerText('.next')
   check(/winner in\s+\d/i.test(waits) && /Ann, the host/.test(waits), 'a guest reads what comes next, when, and who the host is')
   const final = Promise.all(rest.map(reveal))
-  await ann.waitForSelector('.final', { timeout: 15000 })
+  await ann.waitForSelector('.final', { timeout: 25000 })
   check(true, 'the next screen comes by itself')
   const [, , last] = await final
   await shot(cat, '7-champion')

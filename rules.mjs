@@ -23,7 +23,7 @@ const voteSeconds = (room) => room.revote ? 20 : isCrowd(room) ? 60 : 45
 // Nobody should wonder who has to do something: the next round starts by itself.
 // Phones show the winner first, and the scores are up for the seven seconds after.
 const reveal = 5500
-const pause = 7000
+const pause = 12000
 const isCrowd = (room) => room.players.length > crowd
 
 // 409 and 5xx mean "try again", and phones do. So a final no is 403, and a move

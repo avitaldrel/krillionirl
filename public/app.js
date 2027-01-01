@@ -1525,7 +1525,8 @@ function tick() {
   }
   const total = hunting ? state.seconds : state.voteSeconds
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
-  for (const el of document.querySelectorAll('.clock')) if (el.textContent !== text) el.textContent = text
+  for (const el of document.querySelectorAll('.clock'))
+    if (el.textContent !== text || el.childNodes.length !== 1) el.replaceChildren(document.createTextNode(text))
   if (resting) return
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {
