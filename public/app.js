@@ -99,6 +99,31 @@ function track(name, details) {
   if (stats) stats.track(name, details)
   else if (early.length < 20) early.push([name, details, Date.now()])
 }
+// People walk around without touching the phone, and one that locks misses the vote
+// and hands the room to somebody else. So it stays lit while they are in a room, but
+// not all night: after 15 minutes without a tap, an arrival or a new screen it may sleep.
+const lit = { lock: null, busy: false, askedAt: 0, usedAt: 0 }
+async function stayLit() {
+  const now = Date.now()
+  const want = view === 'game' && !document.hidden && now - Math.max(lit.usedAt, pressedAt) < 900000
+  if (!want) {
+    if (lit.lock) lit.lock.release().catch(() => {})
+    lit.lock = null
+    return
+  }
+  // A phone on low battery says no. Ask again now and then.
+  if (lit.lock || lit.busy || !navigator.wakeLock || now - lit.askedAt < 10000) return
+  lit.busy = true
+  lit.askedAt = now
+  try {
+    const lock = (lit.lock = await navigator.wakeLock.request('screen'))
+    // The browser takes it back whenever the page is hidden.
+    lock.addEventListener('release', () => {
+      if (lit.lock === lock) lit.lock = null
+    })
+  } catch {}
+  lit.busy = false
+}
 function buzz(pattern) {
   try {
     if (navigator.vibrate) navigator.vibrate(pattern)
@@ -418,8 +443,9 @@ async function enter(body, { fallback, via }) {
       play('join')
       if (!saved.picked) {
         standOut()
-        // The seat is taken. Now they can become somebody. Asked once for each room.
-        if (code && state.phase === 'lobby' && saved.asked !== code) {
+        // The seat is taken. Now they can become somebody. Asked once for each room,
+        // and never a host who refreshed: that would cover the code people are scanning.
+        if (code && state.me !== state.host && state.phase === 'lobby' && saved.asked !== code) {
           remember({ asked: code })
           takeSelfie()
         }
@@ -552,7 +578,9 @@ function accept(s) {
   state = s
   if (s.phase === 'hunt' && s.round === 1 && moved && !s.tiebreak) saveKeepsakes([])
   if (s.phase === 'results' && moved) keepWinners(s)
+  if (moved || s.total !== before.total) lit.usedAt = Date.now()
   paint()
+  inherit(before)
   if (moved || first) arrive(before)
   else if (s.phase === 'lobby' && s.total > before.total) play('join')
   if (s.live && !socket) connectLive()
@@ -563,6 +591,14 @@ function accept(s) {
   if (build === undefined) build = s.build
   // Pick up a new version between rounds. The seat survives a reload.
   if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && ui.step === 2 && !ui.panel && !$('#krl-camera')) location.reload()
+}
+// Whoever is handed the room is told, or a Start button appears out of nowhere.
+// During a round there is nothing for a host to do, and the next button says enough.
+function inherit(before) {
+  if (!before || before.code !== state.code || before.host === state.host || !hosting() || ['hunt', 'vote'].includes(state.phase)) return
+  const old = before.players.find((p) => p.id === before.host)
+  const gone = !state.players.some((p) => p.id === before.host && !p.left)
+  toast(`${old ? old.name : 'The host'} ${gone ? 'left' : 'stepped away'}. You’re the host now.`)
 }
 // A guest's lobby shows the rule. Whoever never saw it gets it once, for the whole
 // of their first hunt.
@@ -1242,7 +1278,11 @@ const actions = {
   },
   async skip() {
     panel('')
+    const { huntId } = state
     const swapped = { prompt: state.prompt, seconds: spent() }
+    // One move at a time, and a tap must never be lost to one still on its way.
+    await idle()
+    if (!state || state.huntId !== huntId) return
     if (await move('skip')) track('prompt_swapped', swapped)
   },
   leave: () => (state.phase === 'end' ? leave() : panel('leave')),
@@ -1283,10 +1323,13 @@ const actions = {
     const player = state.players.find((p) => p.id === target)
     panel('kick', { target: { id: target, name: player && player.name } })
   },
-  remove(b) {
+  async remove(b) {
+    const { target } = b.dataset
+    const seat = credentials
     Object.assign(ui, { panel: '', open: null })
     paint()
-    move('remove', { target: b.dataset.target })
+    await idle()
+    if (seat === credentials) move('remove', { target })
   },
   lock: (b) => act(b, 'Saving', 'lock', { locked: !state.locked }),
   async share() {
@@ -1508,10 +1551,12 @@ function pollDelay() {
 }
 setInterval(() => {
   tick()
+  stayLit()
   if (credentials && !document.hidden && Date.now() - polledAt > pollDelay()) refresh()
 }, 250)
 const back = () => {
   wake()
+  lit.askedAt = 0
   ui.sentOff = null
   counts.wake()
   if (!document.hidden) refresh()

@@ -427,7 +427,8 @@ test('rooms last a day, photos one hour. Bad image encodings are rejected', asyn
 test('beacons have a grace period, presence transfers the host and releases voting', async (t) => {
   const { players: [a, b, c], move, elapse } = await game(t, 3)
   await move(a, 'away')
-  elapse(29)
+  // Two minutes in the lobby, where the host is often away sending the invite.
+  elapse(119)
   assert.equal((await move(b, 'state')).host, a.me)
   elapse(2)
   const away = await move(b, 'state')
@@ -725,6 +726,17 @@ test('no round starts in an empty room, and whoever comes back gets the whole wa
   assert.deepEqual([back.phase, back.round, back.remaining], ['results', 1, 7])
   elapse(7)
   assert.equal((await move(a, 'state')).round, 2)
+})
+
+test('a game that starts without someone who left the lobby does not wait for them', async (t) => {
+  const { players: [a, b, c], move, elapse } = await game(t, 3)
+  await move(c, 'away')
+  elapse(40)
+  assert.equal((await move(a, 'state')).players[2].away, false)
+  await move(b, 'state')
+  assert.equal((await move(a, 'start')).hunters, 2)
+  await move(a, 'submit', { photo })
+  assert.equal((await move(b, 'submit', { photo })).phase, 'vote')
 })
 
 test('a round waits for its clock when every phone is locked', async (t) => {

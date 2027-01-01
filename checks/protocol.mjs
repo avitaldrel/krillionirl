@@ -370,11 +370,12 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
       const s = await direct(last, 'state')
       if (!s.players.some((p) => p.id === s.host)) fail('hostLeaves', 'nobody visible is the host', '')
     },
-    // The host closes the page. Half a minute later somebody else is host, people
+    // The host closes the page mid-game. Half a minute later somebody else is host, people
     // join throughout, and the old host comes back to the same seat.
     async hostAway() {
       const room = await host()
       const first = await join('patient', room.code, 'Patient', { bad: null, count: false })
+      await post('host-start', { action: 'start', code: room.code, token: room.token }, null)
       const r = await post('host-away', { action: 'away', code: room.code, token: room.token }, null)
       if (r.status !== 200) return note('hostAway: this server does not know `away`, so an absent host keeps the room')
       const closed = Date.now()
