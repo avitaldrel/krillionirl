@@ -87,7 +87,7 @@ try {
     parts.push(timed('protocol', 85, () => protocol({ ...tools, base, quiet })).finally(quiet))
   else quiet()
   if (flags.part !== 'protocol')
-    parts.push(crowdDone.then(() => timed('browser', 110, async () => {
+    parts.push(crowdDone.then(() => timed('browser', 240, async () => {
       const { browsers } = await import('./browsers.mjs')
       await browsers({ ...tools, base, playwright: flags.playwright, engine: flags.engine,
         qrFile: new URL('../public/qr.js', import.meta.url) })

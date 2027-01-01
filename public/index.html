@@ -24,9 +24,10 @@
     <link rel="preload" href="/departure/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/atkinson/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <!-- This gets the page out when a file below hangs, so it must run before them all.
+         With defer it waits for the stylesheet, and with async Safari waits for the modules. -->
+    <script src="/boot.js"></script>
     <link rel="stylesheet" href="/style.css" />
-    <!-- async: a deferred script would wait for a stylesheet that hangs, and this is what gets the page out of that. -->
-    <script src="/boot.js" async></script>
     <!-- Named here so they load side by side. modulepreload would keep a failed file in Safari. -->
     <script type="module" src="/net.js"></script>
     <script type="module" src="/screens.js"></script>
