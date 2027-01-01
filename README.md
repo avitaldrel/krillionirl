@@ -9,6 +9,7 @@ Play at https://krillionirl.com
 - **Join** by scanning the room's QR code or typing its code, like KF3, at any point in the game. Refreshing or losing signal keeps your place.
 - **Most niche wins.** Every vote is a point. With two players, the rarity of the object decides instead (`objects.mjs`).
 - **Ties** go to a quick revote, and a tied final to one sudden-death round.
+- **After the last round** the host takes everyone back to the same room, where more friends can join before the next Start.
 - **Hosts** choose the rounds and time, can add their own prompts, and can lock the room or remove someone.
 - **Big rooms:** past eight players, each phone votes on six photos, dealt so every photo is seen about equally often.
 
