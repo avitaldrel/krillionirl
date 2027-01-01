@@ -27,26 +27,28 @@ const ios = () =>
 const icon = (paths) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
 const template = `
-  <div class="cam-view">
-    <video playsinline muted autoplay disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
-    <canvas hidden role="img" aria-label="The photo you just took"></canvas>
-  </div>
   <div class="cam-top">
     <button type="button" class="cam-icon" data-cam="close" aria-label="Close camera">${icon(
       '<path d="M5 5l14 14M19 5L5 19"/>'
     )}</button>
+    <div class="cam-prompt">
+      <h2 id="krl-camera-title"></h2>
+      <p class="cam-note" hidden></p>
+    </div>
     <span class="cam-clock" role="timer" hidden></span>
   </div>
-  <div class="cam-prompt">
-    <h2 id="krl-camera-title"></h2>
-    <p class="cam-note" hidden></p>
+  <div class="cam-area">
+    <div class="cam-view">
+      <video playsinline muted autoplay disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+      <canvas hidden role="img" aria-label="The photo you just took"></canvas>
+    </div>
+    <div class="cam-help" hidden>
+      <strong></strong>
+      <p></p>
+      <button type="button" data-cam="again">Try the live camera again</button>
+    </div>
+    <p class="cam-status" role="status"></p>
   </div>
-  <div class="cam-help" hidden>
-    <strong></strong>
-    <p></p>
-    <button type="button" data-cam="again">Try the live camera again</button>
-  </div>
-  <p class="cam-status" role="status"></p>
   <div class="cam-deck">
     <div class="cam-shoot">
       <button type="button" class="cam-side" data-cam="upload">${icon(
@@ -220,9 +222,8 @@ function shoot(s) {
   if (s.stage === 'fallback') return pick(s, true)
   const { video } = s
   if (s.stage !== 'live' || !video.videoWidth) return
-  const view = s.$('.cam-view').getBoundingClientRect()
-  const aspect = s.square ? 1 : view.width / view.height
-  const shot = crop(video, video.videoWidth, video.videoHeight, aspect, s.size)
+  // The viewfinder has this exact shape, so what it shows is what gets saved.
+  const shot = crop(video, video.videoWidth, video.videoHeight, shape(s), s.size)
   const still = s.$('canvas')
   still.width = shot.width
   still.height = shot.height
@@ -345,6 +346,28 @@ for (const type of ['pointerdown', 'keydown'])
 
 // ---- The screen
 
+// Phones take 3:4 photos, so an upright frame shows all the lens sees.
+const shape = (s) => (s.square ? 1 : 3 / 4)
+
+// Gives the picture its full width first, then the prompt the largest lettering
+// that fits in the room above it.
+function layout(s) {
+  const title = s.$('h2')
+  const area = s.$('.cam-area')
+  const top = s.$('.cam-top')
+  const beside = getComputedStyle(s.dialog).getPropertyValue('--cam-beside').trim() === '1'
+  const spare = top.offsetHeight + area.clientHeight - area.clientWidth / shape(s)
+  const room = beside ? innerHeight * 0.6 : Math.max(72, innerHeight * 0.12, spare)
+  for (let size = beside ? 34 : 44; size >= 16; size -= 2) {
+    title.style.fontSize = size + 'px'
+    if (title.scrollWidth <= title.clientWidth && s.$('.cam-prompt').offsetHeight <= room - 16) break
+  }
+  const width = Math.floor(Math.min(area.clientWidth, area.clientHeight * shape(s)))
+  const view = s.$('.cam-view')
+  view.style.width = width + 'px'
+  view.style.height = Math.round(width / shape(s)) + 'px'
+}
+
 function say(s, text, problem) {
   const status = s.$('.cam-status')
   status.textContent = text
@@ -380,7 +403,10 @@ function tick(s) {
   const clock = s.$('.cam-clock')
   const text = urgent ? `${left}` : `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`
   if (clock.textContent !== text) {
-    clock.hidden = false
+    if (clock.hidden) {
+      clock.hidden = false
+      layout(s)
+    }
     clock.textContent = text
     s.$('.cam-shutter span').textContent = urgent ? left : ''
   }
@@ -501,6 +527,9 @@ export function openCamera({
 
   document.body.append(dialog)
   dialog.showModal()
+  layout(s)
+  addEventListener('resize', () => layout(s), { signal })
+  document.fonts?.ready.then(() => s === session && layout(s))
   if (!window.isSecureContext) fallback(s, 'insecure')
   else if (!navigator.mediaDevices?.getUserMedia) fallback(s, 'unsupported')
   else start(s)

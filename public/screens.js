@@ -248,6 +248,7 @@ export function lobby(s, link, canShare) {
 
 const clock = (s) => `<strong id="clock" class="display" role="timer">${s.remaining}</strong>`
 const rivals = (s) => {
+  if (s.tied && s.tied.length) return s.players.filter((p) => s.tied.includes(p.id))
   const best = Math.max(...s.players.map((p) => p.score))
   return s.players.filter((p) => p.score === best)
 }
@@ -286,7 +287,7 @@ export function hunt(s, ui) {
       <p class="wait">You vote next.</p>`
   } else if (sent) {
     body = `<div class="in"><h3 class="display">${icons.check}You’re in</h3>
-        <figure class="find"><img src="${escape(s.mine.src)}" alt="Your find"><figcaption>${escape(s.mine.object)}</figcaption></figure>
+        <figure class="find">${button('zoom', `<img src="${escape(s.mine.src)}" alt="Enlarge your photo">`, 'zoom', 'data-target="mine"')}<figcaption>${escape(s.mine.object)}</figcaption></figure>
         <div class="row">${button('camera', 'Edit photo')}${button('rename', 'Edit name')}</div></div>`
   } else if (small) {
     body = `<form class="compose" data-type="find">
@@ -304,7 +305,7 @@ export function hunt(s, ui) {
   return `<section class="panel hunt ${small ? '' : 'hero'} ${s.tiebreak ? 'sudden' : ''}">${top}
     ${s.tiebreak && s.canHunt !== false && !small ? `<p class="versus">You tied for first. Best find takes the game.</p>` : ''}
     ${prompt}${body}
-    ${s.solo ? '' : composing || renaming ? '' : progress(s, 'submitted', s.submits, 'in', s.tiebreak ? rivals(s).length : s.total)}
+    ${s.solo ? '' : composing || renaming ? '' : progress(s, 'submitted', s.submits, 'in', s.tiebreak ? (s.tied && s.tied.length) || rivals(s).length : s.total)}
     ${isHost(s) && !s.tiebreak && !s.submits && !composing ? button('swap', 'Swap prompt', 'plain swap') : ''}</section>`
 }
 
@@ -326,8 +327,9 @@ export function vote(s, ui) {
     s.tiebreak ? `<span class="round">${wins[s.judge]} wins</span>` : ''
   }</div>${clock(s)}</div>
     ${fit('h2', 'prompt ballot', s.prompt, 20)}
+    <div class="pin" aria-hidden="true"><b class="display ${s.prompt.length > 24 ? 'long' : ''}">${escape(s.prompt)}</b><i class="display clock">${s.remaining}</i></div>
     ${note ? `<p class="versus">${note}</p>` : ''}
-    <div class="gallery ${entries.length > 4 ? 'many' : ''}">${entries
+    <div class="gallery ballots ${entries.length > 1 ? 'many' : ''} ${entries.length > 5 ? 'packed' : ''}">${entries
       .map((e) => {
         const object = escape(e.object),
           mine = ui.votedFor === e.id
@@ -347,7 +349,7 @@ export function vote(s, ui) {
         }</div></article>`
       })
       .join('')}</div>
-    ${progress(s, 'voted', s.votes, 'voted', s.tiebreak ? s.total - s.entries.length : s.total)}</section>`
+    ${progress(s, 'voted', s.votes, 'voted', s.tiebreak ? s.total - ((s.tied && s.tied.length) || s.entries.length) : s.total)}</section>`
 }
 
 /* Results */
@@ -355,7 +357,7 @@ export function vote(s, ui) {
 const score = (s, e) =>
   e.votes === null || e.votes === undefined
     ? `${tiers[e.points] ?? ''} · ${e.points} m`
-    : `${plural(e.votes, 'vote')} · ${e.points} m`
+    : `${plural(e.votes, 'vote')} · ${e.points} m`
 
 const save = (src, object) =>
   button('save', 'Save photo', '', `data-src="${escape(src)}" data-name="${escape(object)}"`)
@@ -383,13 +385,20 @@ export function results(s) {
     : list(winners.map((e) => e.name))
   const what = s.solo || s.total < 3 ? 'Rarest' : wins[s.judge]
   const faceOf = (e) => face(byId(s, e.playerId) ?? { name: e.name })
-  const top = winners.length
-    ? `<div class="winner ${winners.length > 1 ? 'tied' : ''}"><div class="photos">${winners
-        .map((e) => button('zoom', `<img src="${escape(e.src)}" alt="Enlarge photo of ${escape(e.object)}">`, 'zoom', `data-target="${e.id}"`))
-        .join('')}</div>
-      <div class="slab"><p>${s.solo ? escape(s.prompt) : winners.length > 1 ? 'Dead heat' : `${what}: ${escape(s.prompt)}`}</p>
-        <div class="name">${s.solo ? '' : winners.map(faceOf).join('')}${fit('h2', '', title, 18)}</div>
-        <p class="object">${list(winners.map((e) => escape(e.object)))}</p><div class="between"><p>${score(s, winners[0])}</p>${winners.length === 1 ? save(winners[0].src, winners[0].object) : ''}</div></div></div>`
+  const shot = (e) =>
+    button('zoom', `<img src="${escape(e.src)}" alt="Enlarge photo of ${escape(e.object)}">`, 'zoom', `data-target="${e.id}"`)
+  const top = winners.length > 1
+    ? `<div class="winner tied ${winners.length > 3 ? 'crowded' : ''}">${fit('h2', '', 'Dead heat', 11)}<p>${what}: ${escape(s.prompt)}</p>
+      <div class="photos">${winners
+        .map(
+          (e) => `<div class="half">${shot(e)}<div class="tag"><div class="name">${faceOf(e)}<b>${escape(e.name)}</b></div><p class="object">${escape(e.object)}</p></div></div>`
+        )
+        .join('')}</div><p>${score(s, winners[0])} each</p></div>`
+    : winners.length
+    ? `<div class="winner"><div class="photos">${shot(winners[0])}</div>
+      <div class="slab"><p>${s.solo ? '' : `${what}: `}${escape(s.prompt)}</p>
+        <div class="name">${s.solo ? '' : faceOf(winners[0])}${fit('h2', '', title, 18)}</div>
+        <p class="object">${escape(winners[0].object)}</p><div class="between"><p>${score(s, winners[0])}</p>${save(winners[0].src, winners[0].object)}</div></div></div>`
     : `<div class="nobody">${fit('h2', '', title, 30)}<p>${escape(s.prompt)}</p></div>`
   return `<section class="panel results">${top}
     ${
@@ -409,19 +418,49 @@ export function results(s) {
     ${dock(board ? button('board', 'Leaderboard', 'primary') : onward(s))}</section>`
 }
 
+// Short names for the narrow chart. Two people never share one: when the start of
+// their names matches, the label keeps the end too, and then their place.
+export function shortNames(names, max) {
+  const key = (text) => text.toLowerCase()
+  const cut = (name, n) => Array.from(name).slice(0, n).join('').trim()
+  const ways = [
+    (name) => name,
+    (name) => name.split(/[\s-]+/)[0],
+    (name) => cut(name, max - 1) + '…',
+    (name) => cut(name, max - 3) + '…' + Array.from(name).slice(-2).join(''),
+  ]
+  const used = new Set()
+  return names.map((name, i) => {
+    const way = ways.find((make) => {
+      const label = key(make(name))
+      return (
+        Array.from(label).length <= max &&
+        !used.has(label) &&
+        !names.some((other, j) => j !== i && (key(make(other)) === label || key(other) === label))
+      )
+    })
+    let label = way ? way(name) : ''
+    for (let n = i + 1; !label || used.has(key(label)); n++) label = cut(name, max - 3) + '…' + n
+    used.add(key(label))
+    return label
+  })
+}
+
 // Players hang at the depth they have reached. `before` is where they were.
 function soundings(s, before = () => 0) {
   const ranked = byScore(s)
-  let shown = ranked.slice(0, 7)
+  let shown = ranked.slice(0, 8)
   const me = byId(s, s.me)
-  if (!shown.includes(me)) shown = [...shown.slice(0, 6), me]
+  if (!shown.includes(me)) shown = [...shown.slice(0, 7), me]
   const deepest = Math.max(1, ranked[0].score)
+  const labels = shortNames(shown.map((p) => p.name), shown.length > 6 ? 6 : shown.length > 4 ? 7 : 11)
+  const share = (score) => (Math.max(0, score) / deepest).toFixed(3)
   return `<div class="soundings" aria-hidden="true">${shown
     .map(
-      (p) =>
-        `<div class="${p.score && p.score === ranked[0].score ? 'deepest' : ''}" style="--to:${(p.score / deepest).toFixed(3)};--from:${(
-          Math.max(0, before(p)) / deepest
-        ).toFixed(3)}"><i></i>${face(p)}<b>${escape(p.name)}</b></div>`
+      (p, i) =>
+        `<div class="${p.score && p.score === ranked[0].score ? 'deepest' : ''}" style="--to:${share(p.score)};--from:${share(before(p))}"><i></i>${face(
+          p
+        )}<b>${escape(labels[i])}</b></div>`
     )
     .join('')}</div>`
 }
@@ -452,13 +491,15 @@ export function end(s, keepsakes) {
   const champions = s.players.filter((p) => ids.includes(p.id))
   const best = Math.max(0, ...s.players.map((p) => p.score))
   const again = s.canNext ? button('next', 'Play again', 'primary') : waitFor(s, 'play again')
+  const names = champions.length > 3 ? `${champions.length}-way tie` : list(champions.map((p) => p.name))
   const top = s.solo
-    ? `<div class="champion"><p>You reached</p><h2 class="display metres" data-fit="26">${best} m</h2><p>out of ${s.rounds * 100} m</p></div>`
-    : champions.length
-    ? `<div class="champion"><div class="heads">${champions.map((p) => face(p, 'huge')).join('')}</div>
-        <p>${champions.length > 1 ? 'Champions, tied at' : 'Champion at'} ${best} m</p>
-        ${fit('h2', '', list(champions.map((p) => p.name)), 30)}</div>`
-    : `<div class="nobody"><h2 class="display" data-fit="30">Nobody left the surface</h2></div>`
+    ? `<div class="champion alone"><p>You reached</p><h2 class="display metres" data-fit="26">${best} m</h2><p>out of ${s.rounds * 100} m</p></div>`
+    : `<div class="finish">${
+        champions.length
+          ? `<div class="champion"><div class="who"><div class="heads">${champions.slice(0, 3).map((p) => face(p, 'big')).join('')}</div>
+              <p>${champions.length > 1 ? 'Champions, tied' : 'Champion'} at <b>${best} m</b></p></div>${fit('h2', '', names, 17)}</div>`
+          : `<div class="champion none"><h2 class="display" data-fit="20">Nobody left the surface</h2></div>`
+      }${soundings(s)}</div>`
   const photos = keepsakes.length
     ? `<h3>${s.solo ? 'Your finds' : 'Winning photos'}</h3><div class="gallery many">${keepsakes
         .map(
@@ -467,7 +508,7 @@ export function end(s, keepsakes) {
         )
         .join('')}</div>`
     : ''
-  return `<section class="panel final">${top}${s.solo ? '' : `<div class="depths">${soundings(s)}${ranking(s)}</div>`}${photos}
+  return `<section class="panel final">${top}${s.solo ? '' : ranking(s)}${photos}
     ${button('exit', 'Leave game', 'plain')}${dock(again)}</section>`
 }
 

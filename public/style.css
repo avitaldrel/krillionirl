@@ -68,6 +68,7 @@ body {
 }
 main {
   position: relative;
+  overflow-x: clip;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -935,11 +936,22 @@ button.swap {
   background: var(--bg);
   border-radius: var(--radius);
 }
+/* 3:4, like the camera, so a photo taken here always shows whole */
 .find img,
 .compose img {
-  width: 100%;
-  max-height: 40vh;
+  height: 40vh;
+  aspect-ratio: 3/4;
+  margin: 0 auto;
   object-fit: cover;
+}
+.find .zoom {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: zoom-in;
 }
 .find figcaption {
   padding: 12px 16px;
@@ -948,7 +960,7 @@ button.swap {
   overflow-wrap: anywhere;
 }
 .compose img {
-  max-height: 32vh;
+  height: 32vh;
   border-radius: var(--radius);
 }
 .compose .plain {
@@ -996,11 +1008,54 @@ button.swap {
 }
 .entry .zoom img {
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 3/4;
   object-fit: cover;
 }
-.many .entry .zoom img {
-  aspect-ratio: 4/5;
+.ballots {
+  margin: 0 -6px;
+}
+.gallery.ballots {
+  gap: 16px 10px;
+}
+.pin {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: max(8px, env(safe-area-inset-top)) var(--gutter) 8px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--rule);
+  font-size: 29px;
+  visibility: hidden;
+  transform: translateY(-100%);
+  transition: transform 0.2s, visibility 0.2s;
+}
+.pinned .pin {
+  visibility: visible;
+  transform: none;
+}
+.pin b {
+  min-width: 0;
+}
+.pin .long {
+  font-size: 21px;
+}
+.pin .clock {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 38px;
+}
+.urgent .pin .clock {
+  color: var(--danger);
+}
+.pinned #warning p {
+  top: calc(76px + env(safe-area-inset-top));
 }
 .plate {
   display: flex;
@@ -1047,6 +1102,27 @@ button.swap {
   width: 100%;
   margin-top: auto;
 }
+/* Six or more: the name and the button share a line, so more photos fit a screen */
+@media (min-width: 351px) and (max-width: 899px) {
+  .packed .plate {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+  }
+  .packed .plate b {
+    font-size: 17px;
+    line-height: 1.12;
+  }
+  .packed .plate .pink {
+    width: auto;
+    min-width: 72px;
+    min-height: 52px;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 19px;
+    font-stretch: 76%;
+  }
+}
 .chosen .zoom {
   outline: 5px solid var(--pink);
 }
@@ -1076,8 +1152,8 @@ button.swap {
 .winner {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 152px);
-  min-height: calc(100svh - 152px);
+  min-height: calc(100vh - 162px - env(safe-area-inset-bottom));
+  min-height: calc(100svh - 162px - env(safe-area-inset-bottom));
   margin: 0 calc(-1 * var(--gutter));
   color: var(--on-pink);
   background: var(--pink);
@@ -1088,7 +1164,7 @@ button.swap {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  min-height: 36vh;
+  min-height: 22vh;
 }
 .winner .zoom {
   position: relative;
@@ -1116,9 +1192,12 @@ button.swap {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 16px var(--gutter) 20px;
+  padding: 14px var(--gutter) 16px;
   font-size: 19px;
   font-weight: 700;
+}
+.slab p {
+  line-height: 1.2;
 }
 .slab .name {
   display: flex;
@@ -1140,11 +1219,150 @@ button.swap {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
-.tied .slab .name {
-  flex-wrap: wrap;
+/* A tie shares the same screen: one column each, sized to end above the button */
+.winner.tied {
+  gap: 10px;
+  height: calc(100vh - 162px - env(safe-area-inset-bottom));
+  height: calc(100svh - 162px - env(safe-area-inset-bottom));
+  min-height: 400px;
+  padding: 14px var(--gutter);
+  font-size: 18px;
+  font-weight: 700;
 }
-.tied .slab .name h2 {
-  flex: 1 0 100%;
+.tied p {
+  line-height: 1.25;
+}
+.tied .photos {
+  gap: 12px;
+  grid-auto-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.tied .half {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+/* Same height for every name, so the photos above line up */
+.tied .tag {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-height: 98px;
+}
+.tied .zoom {
+  flex: 0 1 auto;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  max-height: 133.33cqw;
+  aspect-ratio: 3/4;
+  min-height: 0;
+  border-radius: var(--radius);
+}
+.tied .name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tied .name b {
+  min-width: 0;
+  font: 900 21px/1 var(--display);
+  font-stretch: 66%;
+  overflow-wrap: anywhere;
+}
+.tied .face {
+  width: 38px;
+  height: 38px;
+  color: var(--pink);
+  background: var(--on-pink);
+}
+.tied .object {
+  display: -webkit-box;
+  flex-shrink: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* Held upright: one row per winner, the photo whole and the name beside it */
+@media (max-width: 899px) and (orientation: portrait) {
+  .tied:not(.crowded) .photos {
+    grid-auto-flow: row;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .tied:not(.crowded) .half {
+    flex-direction: row;
+    gap: 14px;
+    container-type: normal;
+  }
+  .tied:not(.crowded) .zoom {
+    flex: none;
+    max-width: 60%;
+    max-height: none;
+  }
+  .tied:not(.crowded) .tag {
+    flex: 1;
+    align-content: center;
+    min-height: 0;
+  }
+  .tied:not(.crowded) .name {
+    flex-wrap: wrap;
+  }
+  .tied:not(.crowded) .name b {
+    flex: 1 0 100%;
+    font-size: 26px;
+  }
+  .tied:not(.crowded) .object {
+    -webkit-line-clamp: 4;
+  }
+}
+/* Short phones: the picture sits beside the name, and a long find is cut at a whole line */
+@media (max-width: 899px) and (max-height: 799px) and (orientation: portrait) {
+  .tied:not(.crowded) .tag {
+    gap: 5px;
+  }
+  .tied:not(.crowded) .name {
+    flex-wrap: nowrap;
+  }
+  .tied:not(.crowded) .name b {
+    flex: 1;
+    font-size: 21px;
+  }
+  .tied:not(.crowded) .object {
+    -webkit-line-clamp: 2;
+  }
+  .tied .half:nth-child(3) .object,
+  .tied .half:has(~ .half:nth-child(3)) .object {
+    -webkit-line-clamp: 1;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .winner:not(.tied) .photos {
+    min-height: 15vh;
+  }
+  .slab .object {
+    font-size: 21px;
+  }
+  .tied .face {
+    width: 30px;
+    height: 30px;
+  }
+}
+.tied.crowded {
+  height: auto;
+}
+.crowded .photos {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.crowded .zoom {
+  width: 100%;
+  height: auto;
 }
 .nobody {
   display: grid;
@@ -1164,36 +1382,48 @@ button.swap {
   gap: 24px;
 }
 .soundings {
-  --room: 230px;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  height: calc(var(--room) + 96px);
+  height: 326px;
   border-top: 3px solid var(--accent);
 }
+/* The line above and the space below share the height, so the deepest player always
+   lands on the floor, whatever room the screen has. */
 .soundings > div {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 0;
+  padding-bottom: 6px;
   color: var(--muted);
 }
+.soundings > div::after {
+  content: '';
+  flex: calc(1 - var(--to)) 1 0;
+  animation: lift 1.3s 0.25s cubic-bezier(0.3, 0, 0.1, 1) backwards;
+}
 .soundings i {
-  flex-shrink: 0;
+  flex: var(--to) 1 0;
   width: 3px;
-  height: calc(10px + var(--to) * var(--room));
+  min-height: 10px;
   background: currentColor;
   animation: sink 1.3s 0.25s cubic-bezier(0.3, 0, 0.1, 1) backwards;
 }
+.soundings .face {
+  width: min(44px, 100% - 4px);
+  height: auto;
+  aspect-ratio: 1;
+}
 .soundings b {
-  width: 100%;
+  flex-shrink: 0;
+  width: calc(100% - 4px);
   margin-top: 5px;
   overflow: hidden;
   color: var(--ink);
   font: 800 17px/1.1 var(--display);
   font-stretch: 60%;
   text-align: center;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .soundings .deepest,
@@ -1250,20 +1480,61 @@ button.swap {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 12px;
-  min-height: 56vh;
+  gap: 8px;
   margin: 0 calc(-1 * var(--gutter));
-  padding: 24px var(--gutter);
+  padding: 14px var(--gutter) 16px;
   color: var(--on-pink);
   background: var(--pink);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
-  text-align: center;
   animation: surface 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
+.champion.alone {
+  gap: 12px;
+  min-height: 56vh;
+  font-size: 22px;
+  text-align: center;
+}
+.champion .who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.champion .who p {
+  line-height: 1.15;
+}
+.champion .who b {
+  display: block;
+  font: 900 30px/1 var(--display);
+  font-stretch: 72%;
+}
+.champion .heads {
+  flex-wrap: nowrap;
+}
 .champion .face {
-  background: var(--on-pink);
+  width: clamp(56px, 10.5vh, 84px);
+  height: clamp(56px, 10.5vh, 84px);
   color: var(--pink);
+  background: var(--on-pink);
+}
+.champion .face + .face {
+  margin-left: -24px;
+  box-shadow: 0 0 0 4px var(--pink);
+}
+/* The finish is one screen: the champion on top, everyone hanging below, and the
+   champion's own marker on the sea floor just above the button. */
+.finish {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 178px - env(safe-area-inset-bottom));
+  height: calc(100svh - 178px - env(safe-area-inset-bottom));
+  min-height: 380px;
+}
+.finish .soundings {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border: 0;
 }
 
 /* Messages over the game */
@@ -1386,7 +1657,7 @@ dialog form {
 }
 @keyframes squeeze {
   from {
-    transform: scale(1.5, 0.6);
+    transform: scale(1, 0.4);
     opacity: 0;
   }
 }
@@ -1398,7 +1669,12 @@ dialog form {
 }
 @keyframes sink {
   from {
-    height: calc(10px + var(--from) * var(--room));
+    flex-grow: var(--from);
+  }
+}
+@keyframes lift {
+  from {
+    flex-grow: calc(1 - var(--from));
   }
 }
 @keyframes drop {
@@ -1556,11 +1832,11 @@ dialog form {
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 28px 24px;
   }
-  .gallery:not(.many) {
-    grid-template-columns: repeat(auto-fit, minmax(240px, 400px));
+  .gallery.ballots {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 270px));
     justify-content: center;
   }
-  .gallery:not(.many) .plate {
+  .ballots .plate {
     flex: 1;
     flex-direction: column;
     align-items: stretch;
@@ -1575,6 +1851,31 @@ dialog form {
   }
   .winner .photos {
     flex: 1.25;
+  }
+  .winner.tied {
+    flex-direction: column;
+    height: calc(100vh - 220px);
+    padding: 28px 40px;
+    font-size: 24px;
+  }
+  .tied .photos {
+    flex: 1;
+  }
+  .tied .half {
+    align-items: center;
+  }
+  .tied .tag {
+    width: 100%;
+    min-height: 110px;
+  }
+  .tied .name {
+    justify-content: center;
+  }
+  .tied .name b {
+    font-size: 34px;
+  }
+  .tied .half p {
+    text-align: center;
   }
   .slab {
     flex: 1;
@@ -1600,22 +1901,108 @@ dialog form {
     gap: 64px;
   }
   .soundings {
-    --room: 380px;
+    height: 480px;
   }
   .soundings .face {
-    width: 68px;
-    height: 68px;
+    width: min(68px, 100% - 4px);
   }
   .soundings b {
     font-size: 20px;
   }
-  .soundings,
-  .depths > :only-child {
-    grid-column: auto;
+  .finish {
+    flex-direction: row;
+    gap: 48px;
+    height: calc(100vh - 220px);
+  }
+  .finish > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .finish .soundings {
+    border-top: 3px solid var(--accent);
   }
   .champion {
     margin: 0;
+    padding: 40px;
     border-radius: 24px;
+    font-size: 26px;
+  }
+  .champion .face {
+    width: 120px;
+    height: 120px;
+  }
+  .champion .who b {
+    font-size: 48px;
+  }
+}
+
+/* A phone on its side: picture or champion on the left, the rest on the right */
+@media (max-width: 899px) and (max-height: 540px) and (orientation: landscape) {
+  .panel.results,
+  .panel.final {
+    max-width: none;
+  }
+  .winner:not(.tied) {
+    flex-direction: row;
+  }
+  .winner:not(.tied) .photos {
+    flex: 0 0 38%;
+  }
+  .slab {
+    flex: 1;
+    align-content: center;
+    gap: 4px;
+    padding: 6px var(--gutter);
+    font-size: 17px;
+  }
+  .slab .face {
+    width: 44px;
+    height: 44px;
+  }
+  .slab .object {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 21px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .winner.tied {
+    gap: 6px;
+    min-height: 0;
+    padding: 8px var(--gutter);
+  }
+  .tied:not(.crowded) .half {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    container-type: normal;
+  }
+  .tied:not(.crowded) .zoom {
+    flex: none;
+    max-height: none;
+  }
+  .tied:not(.crowded) .tag {
+    flex: 1;
+    gap: 2px;
+    min-height: 0;
+  }
+  .tied .face {
+    display: none;
+  }
+  .finish {
+    flex-direction: row;
+    min-height: 0;
+    margin-right: calc(-1 * var(--gutter));
+  }
+  .finish > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .finish .champion {
+    margin-right: 0;
+  }
+  .finish .soundings .face {
+    width: min(36px, 100% - 4px);
   }
 }
 
@@ -1642,5 +2029,9 @@ dialog form {
   }
   button.shutter {
     font-size: 27px;
+  }
+  .soundings b {
+    width: 100%;
+    font-stretch: 50%;
   }
 }

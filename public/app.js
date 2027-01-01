@@ -223,8 +223,21 @@ function fitAll() {
     if (low === 24) el.style.overflowWrap = ''
     el.fitted = print
   }
+  // A short name can still be wide, and labels must never touch.
+  for (const el of document.querySelectorAll('.soundings b')) {
+    el.style.fontSize = ''
+    if (el.scrollWidth > el.clientWidth)
+      el.style.fontSize = Math.floor((parseFloat(getComputedStyle(el).fontSize) * el.clientWidth) / el.scrollWidth) + 'px'
+  }
+  pin()
 }
 addEventListener('resize', fitAll)
+// While voting, a slim copy of the prompt takes over once the big one scrolls away.
+function pin() {
+  const big = $('.prompt.ballot')
+  document.body.classList.toggle('pinned', Boolean(big) && big.getBoundingClientRect().bottom < 40)
+}
+addEventListener('scroll', pin, { passive: true })
 if (document.fonts)
   document.fonts.load('900 20px Anybody').then(() => {
     lettering = true
@@ -719,7 +732,8 @@ const actions = {
     paint()
   },
   zoom(b) {
-    const found = state.entries.find((e) => e.id === b.dataset.target)
+    const { target } = b.dataset
+    const found = target === 'mine' ? state.mine && { ...state.mine, mine: true } : state.entries.find((e) => e.id === target)
     if (found) modal(screens.zoomed(state, found))
   },
   async vote(b) {
@@ -847,7 +861,7 @@ function tick() {
   const total = hunting ? state.seconds : state.voteSeconds
   document.body.style.setProperty('--sunk', Math.min(1, Math.max(0, 1 - (endsAt - Date.now()) / 1000 / total)).toFixed(4))
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
-  if (clock.textContent !== text) clock.textContent = text
+  for (const el of document.querySelectorAll('#clock, .clock')) if (el.textContent !== text) el.textContent = text
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {
     warn('10 seconds left', 10)

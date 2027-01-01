@@ -4,7 +4,7 @@ Source: a live playtest with about seven people on December 31, 2026, plus Avi's
 
 ## Long-term goal
 
-**A thousand people in one room, laughing within a minute of scanning the code, with nothing lost and for under $10 a month.**
+**A thousand people in one room, laughing within a minute of scanning the code, with nothing lost, for free.**
 
 We probably miss it at first. Each loop must move at least one number below and make none worse.
 
@@ -76,6 +76,17 @@ The room protocol is copied from [Elliot Drel's games](https://github.com/Elliot
 
 Why not Supabase as Elliot's games use: the free plan allows [200 connections and 100 messages a second](https://supabase.com/docs/guides/realtime/limits). One change in a 200-player room is 200 messages. His design moves to Durable Objects unchanged.
 
+## Counting failures
+
+Required for launch. Avi must be able to see how many people could not get in, and why, without asking them.
+
+- **One person trying to get in is one attempt.** It ends as `in`, `refused` (wrong code, locked, full) or `failed` (no connection, timed out, server error, free limit reached, or they gave up while it said "Reconnecting"). Getting in after retries counts as `in`, and also as `bumpy`.
+- **Also counted:** rooms that could not be created, photos that never sent, a camera that would not open, and live updates that never connected.
+- **A failure is counted even when nothing can be reached.** The phone keeps it and sends it when it next connects, each with its own id so a resend never counts twice.
+- **Stored as daily totals** by kind, reason and phone type (iPhone, Android, other; Safari, Chrome, in-app, other). Never a name, code, address, photo or typed text.
+- **Shown at `/health`**, readable on a phone: today and the last 7 days, the share of people who got in, and failures by reason. Nothing there is personal. It is not linked from the game.
+- Counting never slows, blocks or breaks the game, and never uses more than about one request a player.
+
 ## Architecture
 
 `server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
@@ -85,7 +96,7 @@ Why not Supabase as Elliot's games use: the free plan allows [200 connections an
   - Supabase: works, but costs more and does less here. The $25 plan allows [2,500 messages a second](https://supabase.com/docs/guides/realtime/limits), enough for big rooms, yet it only announces that something changed, so every phone must then ask a separate server. The free plan stops at 200 connections and 100 messages a second, and [pauses after a quiet week](https://supabase.com/pricing). It becomes the better choice if the game ever needs accounts, friends or long-term stats, and can be added beside the rooms then.
   - Firebase: 100 connections free, then $1 per GB. Ably: 500 monthly users free and no place for photos or rules. Convex: 1 GB of traffic free, then $0.132 per GB. Cloudflare charges nothing for traffic.
   - The weak spot: rooms live in one region, and Cloudflare's Durable Objects had several regional error spells of 20 minutes to 5 hours in autumn 2026, mostly in eastern North America. So when a new room can't start nearby, start it in another region. A room already in play can't move.
-- **Free or paid.** A 200-player, three-round game is about 9,000 requests (estimate: 45 a player). Free covers about ten such games a day, then every room fails until midnight UTC. Turn on the $5 plan before any big event; it includes 10 million a month.
+- **Free only.** Avi's decision, December 31, 2026: nothing here may cost money. A 200-player, three-round game is about 9,000 of the 100,000 free requests a day (estimate: 45 a player), so about ten such games a day. Spend requests carefully. The page itself is a static file, which is free and unlimited, so it still opens when the limit is hit and can say so. The free plan also allows only 10 ms of processing per request, so a photo upload must stay well under that.
 - **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
 - **Local:** `npm start` runs the same rules in memory for development.
 
@@ -139,7 +150,7 @@ Ideas from Avi, to build after the new version is live. Not part of the current 
 
 - [ ] Deep analytics with PostHog: where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
 - [ ] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
-- [ ] Requests that time out: show the player what is happening and count how often it happens. The retry rules under "Joining never fails" ship now; this is the reporting on top.
+- [ ] Requests that time out: show the player what is happening and count how often it happens. The retry rules and the failure counter ship now; this is a closer look at slow ones.
 
 ## How we work
 
