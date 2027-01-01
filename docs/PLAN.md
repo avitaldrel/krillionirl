@@ -48,8 +48,15 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 20 | Save things locally | Save a photo or the round's winner to the phone |
 | 21 | Code stays in the corner of everyone's screen | Code back in the header, tap for the QR |
 | 22 | Must handle hundreds of players | Live rooms on Cloudflare Durable Objects, see below |
+| 23 | Drop the store, home and school choice | One set of prompts that works nearly anywhere. The host can add their own, see below |
 
 Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). "Letter must match" stays only for solo and pairs, because voters can judge it themselves.
+
+## One set of prompts
+
+Nobody is asked where they are. The single set keeps only prompts a person can answer in most places: a home, a store, a school, a bar. Prompts that need a price shelf, a classroom or your own belongings are reworded until they work elsewhere, or dropped. Aim for 80 to 100 strong ones rather than every old one.
+
+A host who wants something else opens "Add your own prompts" on the create screen, closed by default, and types one per line. Theirs are used first, in random order, then the normal set takes over.
 
 ## Joining never fails
 
@@ -85,7 +92,8 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 ### Actions
 
-- `create {name, avatar?, location, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
+- `create {name, avatar?, prompts?, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
+- `prompts` is an optional list of up to 30 host-written prompts, 3 to 60 characters each, trimmed, blanks and repeats dropped. `location` is gone: ignore it if an old page sends it, and leave it out of snapshots
 - `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked
 - Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
@@ -118,6 +126,14 @@ All of today's fields except `entries[].photo`, plus or changed:
 ### Rules for presence
 
 A player is away after an `away` action older than 30 s, or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
+
+## Later
+
+Ideas from Avi, to build after the new version is live. Not part of the current loop.
+
+- [ ] Deep analytics with PostHog: where people drop off between scan and first photo, join failures by phone and browser, time per round, which prompts get skipped or win big, how many rooms play again. Send no photos, names, object text or room codes, turn off session recording and autocapture, and update the privacy note first.
+- [ ] Exploding timer: the clock visibly blows up at zero, with sound and a buzz.
+- [ ] Requests that time out: show the player what is happening and count how often it happens. The retry rules under "Joining never fails" ship now; this is the reporting on top.
 
 ## How we work
 
