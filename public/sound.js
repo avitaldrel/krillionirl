@@ -15,7 +15,7 @@ const MUSIC = 0.5
 // ---- Cues
 
 // Where each one is in the file, [start, seconds] after the click that marks zero.
-// docs/sound/build.py prints this table.
+// docs/sound/build.py writes this table.
 const places = {
   tap0: [0.1, 0.171],
   tap1: [0.351, 0.152],

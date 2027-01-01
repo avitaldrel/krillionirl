@@ -3,7 +3,7 @@
     python docs/sound/build.py <folder for the samples>
 
 Needs numpy, soundfile and imageio-ffmpeg. The first run downloads the samples, which
-are recordings of real instruments, all CC0. Prints the table for public/sound.js.
+are recordings of real instruments, all CC0. Also updates the table of places in public/sound.js and listen.html.
 """
 import os, re, subprocess, sys, urllib.parse, urllib.request, json
 from concurrent.futures import ThreadPoolExecutor
@@ -442,7 +442,19 @@ whole = np.concatenate(parts)
 ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 subprocess.run([ffmpeg, '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-map_metadata', '-1',
                 '-c:a', 'libmp3lame', '-b:a', '64k', OUT], input=whole.astype('<f4').tobytes(), check=True)
-print('\n'.join(f"  {k}: [{a}, {d}]," for k, (a, d) in table.items()))
+
+
+def rewrite(path, before, after, text):
+    page = open(path, encoding='utf8', newline='').read()
+    nl = '\r\n' if '\r\n' in page else '\n'
+    i = page.index(before) + len(before)
+    page = page[:i] + nl + text.replace('\n', nl) + nl + page[page.index(after, i):]
+    open(path, 'w', encoding='utf8', newline='').write(page)
+
+
+rows = '\n'.join(f"  {k}: [{a}, {d}]," for k, (a, d) in table.items())
+rewrite(os.path.join(HERE, '..', '..', 'public', 'sound.js'), 'const places = {', '}', rows)
+rewrite(os.path.join(HERE, 'listen.html'), 'const places = {', '}', rows)
 print(f'{len(whole) / SR:.1f} s, {os.path.getsize(OUT) / 1000:.0f} KB', file=sys.stderr)
 if len(sys.argv) > 2:  # a folder for listening to each cue alone
     os.makedirs(sys.argv[2], exist_ok=True)

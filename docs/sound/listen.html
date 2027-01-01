@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>KrillionIRL sounds</title>
+<style>
+  body { background: #111; color: #f3ead7; font: 16px/1.5 system-ui; max-width: 640px; margin: 32px auto; padding: 0 16px }
+  div { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px }
+  button { background: #f3ead7; color: #111; border: 0; border-radius: 6px; padding: 14px; font: inherit; text-align: left; cursor: pointer }
+  button:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px }
+</style>
+<h1>KrillionIRL sounds</h1>
+<p>Click one to hear it. Try it on a phone speaker too.</p>
+<div></div>
+<script>
+const places = {
+  tap0: [0.1, 0.171],
+  tap1: [0.351, 0.152],
+  tap2: [0.583, 0.184],
+  join0: [0.847, 0.7],
+  join1: [1.627, 0.7],
+  join2: [2.407, 0.651],
+  join3: [3.138, 0.684],
+  join4: [3.902, 0.7],
+  join5: [4.682, 0.7],
+  start: [5.462, 0.939],
+  tick: [6.481, 0.199],
+  tock: [6.76, 0.2],
+  last: [7.04, 0.421],
+  hurry: [7.541, 1.042],
+  burst: [8.663, 0.685],
+  shutter: [9.428, 0.371],
+  sent: [9.879, 0.98],
+  vote: [10.939, 0.5],
+  reveal: [11.519, 0.941],
+  drums: [12.54, 3.7],
+  flash: [16.32, 1.562],
+  win: [17.962, 2.106],
+  champ: [20.148, 3.836],
+  tie: [24.063, 1.647],
+  error: [25.79, 0.622],
+}
+const means = {
+  tap: 'Any button', join: 'Someone joins', start: 'Round starts', tick: 'Last 10 seconds', tock: 'Last 10 seconds, other half',
+  last: 'Last 3 seconds', hurry: '30 or 10 seconds left', burst: 'Time’s up', shutter: 'Photo taken', sent: 'Photo sent', vote: 'Vote cast',
+  reveal: 'Voting opens', drums: 'Drum roll', flash: 'Winning photo appears', win: 'Round winner', champ: 'Game winner', tie: 'Tie', error: 'Something’s wrong',
+}
+const audio = new Audio('../../public/sounds.mp3')
+let stop
+for (const [name, [at, seconds]] of Object.entries(places)) {
+  const b = document.createElement('button')
+  const take = name.match(/\d$/)
+  b.textContent = means[name.replace(/\d$/, '')] + (take ? ' ' + (Number(take[0]) + 1) : '')
+  b.onclick = () => {
+    clearTimeout(stop)
+    audio.currentTime = at + 0.1
+    audio.play()
+    stop = setTimeout(() => audio.pause(), seconds * 1000 + 60)
+  }
+  document.querySelector('div').append(b)
+}
+</script>
+</html>
