@@ -73,8 +73,9 @@ Why not Supabase as Elliot's games use: the free plan allows [200 connections an
 
 `server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
 
-- **Now:** Vercel function plus Neon. Phones poll. Fine for small games.
-- **Next:** one Cloudflare Durable Object per room, WebSockets that push each change, photos in the object's own storage. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Home: Cloudflare, at https://krillionirl.avitaldrel.com.** Avi's decision, December 31, 2026. Everything moves there: pages, rooms, photos and recorded answers. One Durable Object per room, WebSockets that push each change, photos in the object's own storage, answers in D1. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Vercel and Neon: retiring.** They run the current game until the new one passes every joining check. Then the old addresses redirect to the new one, keeping `?join=` codes, and the Vercel host code leaves this repo.
+- **Local:** `npm start` runs the same rules in memory for development.
 
 The client works with both: it polls, and stops polling when a live socket is open.
 
