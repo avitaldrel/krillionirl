@@ -68,9 +68,9 @@ The room protocol is copied from [Elliot Drel's games](https://github.com/Elliot
 2. **Requests are safe to repeat.** `create`, `join`, `submit`, `vote`, `next` and `leave` retry up to three times on no connection, 409 and 5xx. Each move carries `order`, a number that only grows on that phone. The server answers an already-handled `order` with the current snapshot, never an error.
 3. **Only a clear answer ends the wait.** A 404 for this code ends it. A dropped connection, a 5xx or a 429 shows "Reconnecting" and keeps trying, and never throws away the seat.
 4. **Snapshots carry `version`.** It grows with every change. Phones ignore anything older than what they show.
-5. **Live updates are a bonus.** If the socket is blocked, polling every 3 s plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
+5. **Live updates are a bonus.** If the socket is blocked, polling every 5 s, and every second once a clock runs out, plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
 6. **A taken name is not an error.** The second Sam becomes "Sam 2".
-7. **A shared Wi-Fi is normal.** Limits never count people joining a real room. Only wrong codes count, and a correct code always gets in.
+7. **A shared Wi-Fi is normal.** One address may take 500 new seats a minute in one room, twice any venue's crowd. Past that, phones get a 429 and try again by themselves. Coming back to a seat never counts. Wrong codes are not limited yet.
 8. **Old and odd browsers work.** No hard dependency on `crypto.randomUUID`, `AbortSignal.timeout`, storage, WebSockets, or a secure page. In-app browsers that open from a QR scan count as normal phones.
 9. **Rooms last 24 hours** after the last move, so a code still works after dinner. Photos still go after one hour.
 
@@ -123,7 +123,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 - Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
-- `skip`, `lock {locked}`, `remove {target}`: host only
+- `skip`, `lock {locked}`, `remove {target}`: host only. Nobody can remove the player who opened the room, marked `creator` in `players[]`
 - `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
 - `vote {target}`, `next {from: phase+round}`, `leave`. From `end`, `next` goes to `lobby` with the same code and players and every score at 0, and the host sends `start` for another game
 
@@ -150,7 +150,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
 
-`GET /p/<id>` returns image bytes with a `Cache-Control` of at most ten minutes. Ids are random UUIDs. A replaced photo gets a new id.
+`GET /p/<id>` returns image bytes with a `Cache-Control` of at most ten minutes for that phone. Cloudflare keeps a copy for one minute, so a removed photo's address stops working within that. Ids are random UUIDs. A replaced photo gets a new id.
 
 ### Rules for presence
 

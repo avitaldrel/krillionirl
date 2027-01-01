@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { local } from './local.mjs'
+import { meter } from './shared.mjs'
 
 const photo = (n = 0) => 'data:image/jpeg;base64,' +
   Buffer.from([0xff, 0xd8, 0xff, ...Array(3000).fill(n), 0xff, 0xd9]).toString('base64')
@@ -105,6 +106,17 @@ test('the host changes the options, and nobody can send a made-up move', async (
   for (const made of ['dance', 'constructor', 7]) await move(a, made, {}, 400)
 })
 
+test('the host goes on from the results, and a second tap changes nothing', async (t) => {
+  const { move, game } = await open(t)
+  const [a, b] = await game(2, { rounds: 3 })
+  await move(a, 'start')
+  for (const p of [a, b]) await move(p, 'submit', { object: 'mug', photo: photo(1) })
+  for (let i = 0; i < 2; i++) {
+    const { phase, round } = await move(a, 'next', { from: 'results1' })
+    assert.deepEqual([phase, round], ['hunt', 2])
+  }
+})
+
 test('one broken move in a burst costs nobody else theirs', async (t) => {
   const { move, game, logs } = await open(t)
   const [a] = await game(1)
@@ -116,6 +128,31 @@ test('one broken move in a burst costs nobody else theirs', async (t) => {
   assert.equal((await move(a, 'state')).total, 30)
   assert.ok(logs.some((l) => l.includes('"refused"')))
   assert.ok(!logs.join().includes(a.code) && !logs.join().includes(a.token) && !logs.join().includes('Sam'))
+})
+
+test('one address can only flood a room so fast, and nobody seated notices', async (t) => {
+  const { host, game, move } = await open(t)
+  const [a, b] = await game(2)
+  const ns = await host.getDurableObjectNamespace('ROOMS')
+  const room = ns.get(ns.idFromName(a.code))
+  const join = async (address, key = crypto.randomUUID()) =>
+    (await room.receive(a.code, new TextEncoder().encode(JSON.stringify({ action: 'join', key, name: 'P' })).buffer, address)).status
+  // A whole venue on one Wi-Fi, twice over.
+  const many = await Promise.all(Array.from({ length: 500 }, () => join('venue')))
+  assert.ok(many.every((status) => status === 200))
+  assert.equal(await join('venue'), 429)
+  assert.equal(await join('venue', b.token), 200)
+  assert.equal(await join('home'), 200)
+  assert.equal((await move(a, 'state')).total, 503)
+})
+
+test('a meter starts over every minute', () => {
+  const m = meter(2)
+  const began = Date.now()
+  m.add('a', began)
+  m.add('a', began + 1000)
+  assert.deepEqual([m.full('a', began + 2000), m.full('b', began + 2000), m.full('a', began + 59_999), m.full('a', began + 60_000)],
+    [true, false, true, false])
 })
 
 test('two hosts can never hold one code, and a repeated create finds its room', async (t) => {
@@ -132,7 +169,7 @@ test('two hosts can never hold one code, and a repeated create finds its room', 
 })
 
 test('photos go when replaced, removed or over, and pictures can change', async (t) => {
-  const { base, move, game, live } = await open(t)
+  const { host, base, move, game, live } = await open(t)
   const [a, b, c] = await game(3)
   const get = async (src) => (await fetch(base + src + '?' + Math.random())).status
   const first = await move(b, 'join', { key: b.token, avatar: photo(1), order: 1 })
@@ -148,6 +185,17 @@ test('photos go when replaced, removed or over, and pictures can change', async 
   // Ask the room itself: nobody may have opened the old one, so no cache has it.
   assert.equal(await get(one.mine.src), 404)
   assert.equal(await get(two.mine.src), 200)
+  // The first answer comes from the room, the next from this location's copy.
+  const { default: cache } = await host.getCaches()
+  const kept = () => cache.match(base + two.mine.src)
+  for (let i = 0; i < 2; i++) {
+    const res = await fetch(base + two.mine.src)
+    assert.equal(Buffer.from(await res.arrayBuffer()).toString('base64'), photo(4).split(',')[1])
+    assert.equal(res.headers.get('content-type'), 'image/jpeg')
+    assert.match(res.headers.get('cache-control'), /^private, max-age=(600|59\d)$/)
+    await until(kept)
+  }
+  assert.equal((await kept()).headers.get('cache-control'), 'public, max-age=60')
   const phone = await live(b)
   await move(a, 'remove', { target: b.me })
   await until(() => phone.seen.includes('bye'), 1500)
@@ -185,6 +233,23 @@ test('live phones: updates, dead sockets, the end', async (t) => {
   await move(b, 'leave')
   await until(() => left.closed === 4004, 15000)
   await move(a, 'leave')
+})
+
+test('a connection that floods the room is closed, and the others stay', async (t) => {
+  const { move, game, live } = await open(t)
+  const [a, b] = await game(2)
+  const [flood, calm] = [await live(a), await live(b)]
+  for (let i = 0; i < 300; i++) flood.ws.send('ping')
+  await until(() => flood.closed === 4000, 15000)
+  assert.equal(flood.seen.filter((s) => s === 'pong').length, 12)
+  // The seat is untouched: the same phone may connect again.
+  const back = await live(a)
+  for (const phone of [back, calm]) {
+    phone.ws.send('ping')
+    await until(() => phone.seen.includes('pong'))
+    assert.equal(phone.closed, null)
+  }
+  assert.equal((await move(a, 'state')).total, 2)
 })
 
 test('answers reach D1 once, and a game never notices D1 is gone', async (t) => {

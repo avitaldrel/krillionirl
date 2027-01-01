@@ -465,6 +465,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
   const listed = isCrowd(room) ? all.filter((p) => p === owner || top.includes(p)) : all
   const row = (p) => ({
     id: p.id, name: p.name, score: p.score, away: p.away ?? true, ...(!p.token && { left: true }),
+    ...(p.token && p.token === room.creator && { creator: true }),
     avatar: p.avatar?.startsWith('/p/') ? src(p.avatar.slice(3)) : p.avatar ?? null,
     voted: Boolean(p.vote), submitted: finds.has(p.id),
   })
@@ -570,7 +571,7 @@ export function act(rooms, data, options = {}) {
   const seated = Boolean(me)
   if (!me) {
     me = addPlayer(room, data, key, photos, options.maxPlayers)
-    if (action === 'create') room.creator = key
+    if (action === 'create') room.creator = me.token
     rooms.set(room.code, room)
   }
   const ordered = Number.isSafeInteger(data.order) && data.order >= 0 &&
@@ -678,6 +679,9 @@ export function act(rooms, data, options = {}) {
         const id = entries.find((e) => e.id === target)?.playerId ?? target
         const player = players.find((p) => p.id === id)
         check(player !== me, 'You can’t remove yourself.')
+        // While they are away somebody else is host, and must not be able to keep
+        // them out of their own room.
+        check(!player || player.token !== room.creator, 'Whoever opened this room can’t be removed.', 403)
         if (player) {
           // Their link still works, so remember the seat it would bring back.
           room.removed = [...(room.removed ?? []), player.token].slice(-1000)

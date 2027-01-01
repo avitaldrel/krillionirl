@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, known, placeOf } from '../public/crash.js'
-import { counter, limitEnds, phoneType, reasonFor, send } from '../public/net.js'
+import { askAfter, counter, limitEnds, phoneType, reasonFor, send } from '../public/net.js'
 import { create } from './create.mjs'
 import { local } from './local.mjs'
 
@@ -46,7 +46,9 @@ async function open(t, { database = true } = {}) {
   const totals = async () => Object.fromEntries((await db.prepare(
     'SELECT kind, reason, sum(n) n FROM totals GROUP BY 1, 2 HAVING sum(n) > 0 ORDER BY 1, 2'
   ).all()).results.map(({ kind, reason, n }) => [`${kind} ${reason}`, n]))
-  const post = (body) => real(new URL('/count', base), { method: 'POST', body: JSON.stringify(body) })
+  // `from`: another address, because each has its own limit.
+  const post = (body, from) => real(new URL('/count', base), { method: 'POST', body: JSON.stringify(body),
+    headers: from ? { 'CF-Connecting-IP': from } : {} })
   const make = () => send({ action: 'create', key: crypto.randomUUID(), name: 'Host' })
   const counts = (store = memory()) => counter({ phone, storage: () => store, pace: 1 })
   const join = (counts, code, key = crypto.randomUUID()) =>
@@ -144,16 +146,22 @@ test('one person is one attempt, whatever happens on the way in', async (t) => {
 test('unknown kinds, reasons, phones and floods are refused', async (t) => {
   const { post, totals, db } = await open(t)
   const good = item('failed', 'server')
+  let n = 0
   for (const body of [
     { phone, list: [item('hacked', 'server')] }, { phone, list: [item('constructor', 'name')] },
     { phone, list: [item('failed', 'Sam could not join 123')] }, { phone, list: [good, item('in', 'code')] },
     { phone: 'nokia-opera', list: [good] }, { phone, list: [{ ...good, id: 'Sam' }] },
     { phone, list: [{ ...good, ago: -5 }] }, { phone, list: [null] }, { phone, list: [] }, { phone },
     { phone, list: Array(21).fill(good) }, null, 'hi',
-  ]) assert.equal((await post(body)).status, 400, JSON.stringify(body))
+  ]) assert.equal((await post(body, '192.0.2.' + ++n)).status, 400, JSON.stringify(body))
   assert.deepEqual(await totals(), {})
-  const answers = await Promise.all(Array.from({ length: 70 }, () => post({ phone, list: [item('live', 'blocked')] })))
+  const answers = await Promise.all(Array.from({ length: 30 }, () => post({ phone, list: [item('live', 'blocked')] })))
   assert.ok(answers.some((r) => r.status === 429))
+  assert.equal((await totals())['live blocked'], answers.filter((r) => r.status === 200).length)
+  // The live site, the test copy and these tests all have the same limits.
+  const limits = (file) => /"ratelimits": (\[[^\]]+\])/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))[1].replace(/\s/g, '')
+  assert.match(limits('wrangler.jsonc'), /"COUNTS".*"limit":10,"period":60/)
+  assert.equal(limits('wrangler.jsonc'), limits('wrangler.test.jsonc'))
   await db.prepare('UPDATE totals SET n = 20000').run()
   const { results: [{ day }] } = await db.prepare('SELECT day FROM totals').all()
   assert.match(day, /^\d{4}-\d\d-\d\d$/)
@@ -224,6 +232,30 @@ test('the day’s free limit is recognised, and an ordinary 429 is not', async (
   assert.equal(asked, 1)
 })
 
+test('a phone without a live connection asks less often, and never misses a deadline', () => {
+  const ask = (state, left, more) => askAfter(state, { left, limited: false, live: false, failures: 0, ...more })
+  // The page looks four times a second whether it is time to ask.
+  const play = (state, seconds) => {
+    const asked = []
+    for (let now = 0, last = 0; now <= (seconds + 2) * 1000; now += 250)
+      if (now - last > ask(state, seconds * 1000 - now)) asked.push(last = now)
+    return asked
+  }
+  for (const [phase, seconds] of [['hunt', 60], ['hunt', 180], ['vote', 45], ['vote', 20], ['results', 12.5], ['results', 7]])
+    for (const crowd of [false, true]) {
+      const asked = play({ phase, crowd }, seconds)
+      const first = asked.find((at) => at >= seconds * 1000)
+      assert.ok(first - seconds * 1000 <= 1000, `${phase} of ${seconds} s: asked ${first - seconds * 1000} ms late`)
+      assert.ok(asked.filter((at) => at < seconds * 1000).length <= seconds / 5, `${phase} of ${seconds} s: ${asked}`)
+    }
+  const hunt = { phase: 'hunt' }
+  assert.equal(ask({ phase: 'lobby' }, 0), 5000)
+  assert.equal(ask(hunt, 30000, { live: true }), Infinity)
+  assert.equal(ask(hunt, -6000, { live: true }), 3000)
+  assert.equal(ask(hunt, 30000, { failures: 1 }), 2500)
+  assert.equal(ask(hunt, -6000, { limited: true }), 30000)
+})
+
 test('phone types', () => {
   const type = (userAgent, more) => phoneType({ userAgent, ...more })
   const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)'
@@ -269,10 +301,11 @@ test('crashes are compared with the people who played, by phone', async (t) => {
 
 test('nothing anybody writes themselves reaches the crash page', async (t) => {
   const { base, post, db } = await open(t)
+  let n = 0
   for (const item of [
     broke('error', 'TypeError: Sam is not defined'), broke('error', 'TypeError evil.js:1'), broke('crashed', '<b>hi</b>'),
     broke('crashed', 'home'), broke('played', ''), broke('constructor', 'x'), broke('error', null), { ...broke('early', 'home'), id: 'Sam' }, null,
-  ]) assert.equal((await post({ phone, device: pixel, crashes: [item] })).status, 400, JSON.stringify(item))
+  ]) assert.equal((await post({ phone, device: pixel, crashes: [item] }, '192.0.2.' + ++n)).status, 400, JSON.stringify(item))
   assert.equal((await post({ phone, device: pixel, crashes: [] })).status, 400)
   assert.equal((await post({ phone, device: { model: '<script>', os: 'Sam', browser: 7 }, crashes: [broke('early', 'home')] })).status, 200)
   assert.deepEqual((await db.prepare('SELECT model, os, browser FROM devices').all()).results, [{ model: 'Other', os: 'Other', browser: 'Other' }])

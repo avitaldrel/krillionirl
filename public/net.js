@@ -275,6 +275,21 @@ export function counter({
   return counts
 }
 
+// How long a phone waits before it asks the room again. `left` is the time until the
+// clock runs out. Each question is one of the day's free requests, and a phone
+// without a live connection asks all game long.
+export function askAfter(state, { left, limited, live, failures }) {
+  const timed = state && ['hunt', 'vote', 'results'].includes(state.phase)
+  if (limited) return 30000
+  // The socket brings every change and checks itself. Ask only when a deadline
+  // passes quietly, because requests are limited and messages hardly are.
+  if (live) return timed && left < -5500 ? 3000 : Infinity
+  if (!state || failures) return 2500
+  // Whatever the wait was, it ends with the clock. So no deadline is ever missed.
+  if (timed && left <= 0) return 900
+  return !state.crowd ? 5000 : state.phase === 'hunt' ? 8000 : state.phase === 'vote' ? 6000 : 5000
+}
+
 export function listen({ code, token }, { onState, onStatus }) {
   const url = new URL('/live', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'

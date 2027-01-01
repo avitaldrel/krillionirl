@@ -207,7 +207,7 @@ export const playersPanel = (s, link, site) =>
       <ul class="people">${s.players
         .filter((p) => !p.left)
         .map((p) => `<li data-k="${p.id}"><span class="name">${escape(p.name)}${p.away ? ' <small>away</small>' : ''}</span>${
-          isHost(s) && p.id !== s.me ? button('kick', 'Remove', 'text', `data-target="${p.id}" aria-label="Remove ${escape(p.name)}"`) : ''
+          isHost(s) && p.id !== s.me && !p.creator ? button('kick', 'Remove', 'text', `data-target="${p.id}" aria-label="Remove ${escape(p.name)}"`) : ''
         }</li>`)
         .join('')}${s.total > s.players.length ? `<li><span>and ${s.total - s.players.length} more</span></li>` : ''}</ul></div>`)
 

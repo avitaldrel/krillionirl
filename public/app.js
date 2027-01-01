@@ -1,4 +1,4 @@
-import { beacon, counter, limitEnds, linkedRoom, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
+import { askAfter, beacon, counter, limitEnds, linkedRoom, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
 import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
@@ -1542,17 +1542,7 @@ function tick() {
   if (ui.ticking && !ui.burst && Date.now() - endsAt < 1500) burst()
 }
 function pollDelay() {
-  const timed = state && ['hunt', 'vote', 'results'].includes(state.phase)
-  const late = Date.now() - endsAt
-  if (limited) return 30000
-  // The socket brings every change and checks itself. Ask only when a deadline
-  // passes quietly, because requests are limited and messages hardly are.
-  if (socket && socket.open) return timed && late > 5500 ? 3000 : Infinity
-  if (!state || failures) return 2500
-  if (timed && late >= 0) return 900
-  if (state.phase === 'hunt') return state.crowd ? 8000 : state.mine ? 1500 : 3000
-  if (state.phase === 'vote') return state.crowd ? 6000 : 1500
-  return state.crowd ? 3000 : 2200
+  return askAfter(state, { left: endsAt - Date.now(), limited, live: Boolean(socket && socket.open), failures })
 }
 setInterval(() => {
   tick()

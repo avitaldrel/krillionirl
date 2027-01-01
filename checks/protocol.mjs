@@ -30,7 +30,9 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
     try {
       const res = await fetch((bad === null ? base : net.url) + '/api', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-phone': encodeURIComponent(phone), 'x-rate': String(bad ?? 0) },
+        headers: { 'content-type': 'application/json', 'x-phone': encodeURIComponent(phone), 'x-rate': String(bad ?? 0),
+          // A thousand people are never on one Wi-Fi, and one address is slowed down after 500.
+          ...(phone.startsWith('fill-') && { 'cf-connecting-ip': '192.0.2.' + (phone.slice(5) % 4) }) },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeout),
       })
