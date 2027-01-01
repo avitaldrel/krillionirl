@@ -1,5 +1,5 @@
-// One whole game in real browsers. Use the test copy: these players and their
-// answers are counted like anybody's. For the live site there is site.mjs.
+// One whole game in real browsers. On the live site it is a test room, so nothing
+// is counted. On the test copy its players are counted like anybody's.
 //   node checks/play.mjs https://krillionirl-test.avitaldrel.workers.dev [screenshot folder]
 // Four phones join. One is removed, one loses signal while sending, and two are
 // still typing when the clock runs out. Takes about 90 seconds.

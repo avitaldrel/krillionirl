@@ -1,6 +1,12 @@
 // One file lost on a bad connection would leave the page on "Loading" for good, or
 // without its styles.
 
+// What breaks before crash.js is ready waits for it here.
+const faults = (window.krlFaults = [])
+addEventListener('error', (event) => faults.push(event))
+addEventListener('unhandledrejection', (event) => faults.push(event))
+import('/crash.js').catch(() => {})
+
 // Lost styles are fetched again on their own, so a half-typed name stays put.
 function restyle(tries = 1) {
   if (getComputedStyle(document.documentElement).getPropertyValue('--bg') || tries > 8) return

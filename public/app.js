@@ -1,4 +1,4 @@
-import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, send } from '/net.js'
+import { beacon, counter, limitEnds, listen, newKey, phoneType, reasonFor, robot, send } from '/net.js'
 import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
@@ -13,6 +13,9 @@ const main = $('main')
 const query = new URLSearchParams(location.search)
 // krillionirl.com/?test fills your room with pretend players, see test.js.
 const testing = query.has('test')
+// A test is never counted: not a room with pretend players, not anybody who joins
+// one, and not a browser run by a program.
+const uncounted = () => testing || robot || Boolean(state && state.test)
 const invited = (query.get('join') || '').trim().toUpperCase()
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
@@ -76,6 +79,11 @@ async function loadCamera(attempt = 0) {
   return camera
 }
 loadCamera().catch(console.warn)
+// Which phone this is, and what breaks on it. boot.js has loaded it already.
+let crash
+import('/crash.js').then((m) => (crash = m), console.warn)
+addEventListener('krl-trouble', ({ detail: { kind, place } }) =>
+  kind === 'error' ? track('code_failed', { place }) : track('page_crashed', { place, playing: kind === 'crashed' }))
 // Anonymous counts, see stats.js. The game never waits for them.
 let stats
 const early = []
@@ -85,7 +93,7 @@ import('/stats.js').then((m) => {
   stats = m
 }, console.warn)
 function track(name, details) {
-  if (testing) return
+  if (uncounted()) return
   if (stats) stats.track(name, details)
   else if (early.length < 20) early.push([name, details, Date.now()])
 }
@@ -126,7 +134,7 @@ let held // a snapshot waiting for a finger to lift
 let ui = {}
 let keepsakes = read('sessionStorage', 'krillionirl-photos', { photos: [] })
 
-const counts = counter()
+const counts = counter({ off: testing || robot })
 
 // `panel` is the menu or something behind it, `open` a photo tapped while voting,
 // and `step` how much of the results is showing.
@@ -220,6 +228,7 @@ function paint() {
       : screens[view]({ name: saved.name || '', ...form })
   // Only a room that answered can put a phone in one of its phases.
   document.body.dataset.scene = view === 'game' ? state.phase : view
+  document.documentElement.toggleAttribute('data-test', uncounted())
   if (key === painted) {
     // A template is inert. Anywhere else, every repaint would fetch the photos again.
     const next = document.createElement('template')
@@ -335,6 +344,10 @@ async function enter(body, { fallback, via }) {
   const mine = ++entry
   const { code } = body
   counts.start(code)
+  const pass = () => {
+    const mine = counts.pass()
+    return mine && Object.assign(mine, crash && { device: crash.device })
+  }
   const attempt = (joining = { goal: code ? 'join' : 'room', via, at: Date.now(), tries: 0, reason: 'none' })
   track('join_started', attempt)
   show('entering', { code })
@@ -352,7 +365,7 @@ async function enter(body, { fallback, via }) {
     let reply
     attempt.tries = tries
     try {
-      reply = await send({ ...body, attempt: testing ? undefined : counts.pass() }, { timeout: 10000 })
+      reply = await send({ ...body, attempt: pass() }, { timeout: 10000 })
     } catch (error) {
       reply = { status: 0, data: {}, error }
     }
@@ -361,7 +374,7 @@ async function enter(body, { fallback, via }) {
     limited = Boolean(reply.limit)
     if (status === 200 && data.phase) {
       clearInterval(slow)
-      counts.done(data.code)
+      counts.done(data.code, data.test)
       const seconds = (Date.now() - attempt.at) / 1000
       track('join_finished', { ...attempt, seconds })
       if (seconds >= 4) track('request_slow', { kind: 'join', seconds, result: 'ok' })
@@ -447,7 +460,7 @@ async function createRoom(name) {
   const key = last && Date.now() - last.at < 120000 ? last.key : newKey()
   remember({ creating: { key, at: Date.now() } })
   const s = await enter(
-    { action: 'create', name, avatar: saved.avatar, key, ...(testing && { test: true }) },
+    { action: 'create', name, avatar: saved.avatar, key, ...((testing || robot) && { test: true }) },
     { via: 'direct', fallback: (error) => show('name', { error }) }
   )
   if (!s) return
