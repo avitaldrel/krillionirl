@@ -55,7 +55,7 @@ const top = (s, { left = `Room ${s.code}`, right = menu, big } = {}) =>
   head(left, right, timed(s) && !big ? clock(s) : '')
 const screen = (cls, header, body, foot = '') =>
   `<section class="screen ${cls}">${header}<div class="body">${body}</div>${foot}</section>`
-const rule = '<p class="rule">Photograph a real object that fits the prompt. Most niche wins.</p>'
+const rule = (text) => `<p class="rule">${text}</p>`
 // A busy server hands out four digits.
 const number = (s) => `<h1 class="big number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
 const qr = (s, link) =>
@@ -63,20 +63,27 @@ const qr = (s, link) =>
 
 /* Before a game */
 
+const picture = '<div class="grow"><img src="/home.jpg" alt="A stuffed rabbit head with antlers, hung on a wall" decoding="async"></div>'
+const pitch = `<h1 class="big">${bound('Photograph the thing most likely to be haunted.')} <span>Most niche wins.</span></h1>`
+
 export function home({ code = '', error, last }) {
   return `<form class="screen home" data-type="home" novalidate>
     ${head('KrillionIRL', last ? button('return', `Back to room ${escape(last)}`) : '')}
-    <div class="body wide"><div class="grow"><img src="/home.jpg" alt="A stuffed rabbit head with antlers, hung on a wall" decoding="async"></div>
-      <div class="side"><h1 class="big">${bound('Photograph the thing most likely to be haunted.')} <span>Most niche wins.</span></h1>
+    <div class="body wide">${picture}
+      <div class="side">${pitch}
         ${problem(error)}
         <label class="joiner">Got a room number?<input class="big" name="code" maxlength="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="000" value="${escape(code)}"></label></div></div>
     <button class="big slab">${/^\d{3,4}$/.test(code) ? `Join ${code}` : 'Start a game'}</button></form>`
 }
 
+// A guest lands here straight from the QR code, so this is where they learn what
+// the game is. A host has just read it.
 export function name({ code, name = '', error }) {
-  return `<form class="screen ask" data-type="name" novalidate>
+  return `<form class="screen home ask" data-type="name" novalidate>
     ${head(code ? `Room ${escape(code)}` : 'New game', button('home', 'Back'))}
-    <div class="body">${problem(error)}<label class="big">Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label></div>
+    <div class="body wide">${picture}
+      <div class="side">${code ? pitch : ''}${problem(error)}
+        <label class="big">Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label></div></div>
     <button class="big slab">${code ? 'Join' : 'Open the room'}</button></form>`
 }
 
@@ -124,7 +131,7 @@ function faces(s, picked) {
 
 export function lobby(s, link, { picked, site }) {
   if (!isHost(s))
-    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}${rule}</div>`,
+    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
   const header = head(escape(site), menu)
   const links = `${s.locked ? button('lock', 'Unlock the room') : button('share', 'Send the link')}${button('options', 'Options')}`
@@ -143,7 +150,7 @@ export function lobby(s, link, { picked, site }) {
 export const menuPanel = (s, { muted, stats }) => {
   const swap = isHost(s) && s.phase === 'hunt' && !s.tiebreak && !s.submits
   return screen('list', top(s, { left: 'Menu', right: close }),
-    `<h1 class="unseen">Menu</h1>${rule}<div class="items">${[
+    `<h1 class="unseen">Menu</h1>${rule('Photograph a real thing that fits the prompt. Most niche wins.')}<div class="items">${[
       swap && button('skip', 'Swap prompt', 'big'),
       isHost(s) && s.phase === 'end' && button('options', 'Options', 'big'),
       button('players', 'Players', 'big'),
@@ -212,7 +219,7 @@ export function hunt(s, ui) {
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
         <div>${button('rename', 'Change it')}</div>${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div>`)
   return screen('hunt', top(s, { big: true }),
-    `<div class="grow words">${s.tiebreak ? '<p class="note">You tied. Best photo wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule : ''}</div>${clock(s, 'left')}`,
+    `<div class="grow words">${s.tiebreak ? '<p class="note">You tied. Best photo wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule('Photograph a real thing that fits. Most niche wins.') : ''}</div>${clock(s, 'left')}`,
     slab('camera', 'Open camera'))
 }
 
@@ -247,12 +254,13 @@ export function vote(s, ui) {
       .join('')}${n === 3 ? `<p class="big tip" aria-hidden="true">${note}</p>` : ''}</div>`)
 }
 
-/* Results come in three steps: the photo alone, then the name, then the scores. */
+/* Results are told like a joke: the prompt, the photo alone, whose it was, and then
+   the scores. The photos load behind the prompt. */
 
 const winnersOf = (s) => s.entries.filter((e) => e.winner)
 export const hasReveal = (s) => (s.phase === 'results' ? winnersOf(s).length > 0 : s.phase === 'end' && champions(s).length > 0)
-const reveal = (cls, step, photo, band, s, scores, foot) => `<section class="screen reveal ${cls}" data-step="${step}">${top(s)}
-  <div class="body wide"><div class="won grow">${photo}</div><div class="side"><div class="winner">${band}</div><div class="scores">${scores}</div></div></div>${foot}</section>`
+const reveal = (cls, step, setup, photo, band, s, scores, foot) => `<section class="screen reveal ${cls}" data-step="${step}">${top(s)}
+  <div class="body wide"><div class="won grow">${photo}</div><div class="side"><div class="winner">${band}</div><div class="scores">${scores}</div></div>${step < 0 ? `<div class="setup">${fit(setup, 'prompt')}</div>` : ''}</div>${foot}</section>`
 
 const row = (pic, p, small, score) =>
   `<li data-k="${p.id || p.name}"><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><b class="big">${score}</b></li>`
@@ -288,9 +296,9 @@ export function results(s, { step = 2 } = {}) {
     return screen('none', top(s), `<h1 class="big">${s.entries.length ? 'Nobody voted' : 'Nobody found one'}</h1>${table}`, foot)
   const [one] = winners
   const score = one.votes === null || one.votes === undefined ? plural(one.points, 'point') : plural(one.votes, 'vote')
-  const names = winners.length > 3 ? `${winners.length} tied` : list(winners.map((e) => e.name))
-  return reveal('', step, winners.slice(0, 4).map((e) => `<img src="${escape(e.src)}" alt="${objectOf(e)}">`).join(''),
-    `${fit(names, 'name')}<p>${winners.length > 3 ? `${score} each` : winners.length > 1 ? `Tied, ${score} each` : `<span class="name">${objectOf(one)}</span>, ${score}`}</p>`,
+  const names = winners.length > 3 ? 'Nobody agrees' : list(winners.map((e) => e.name))
+  return reveal('', step, s.prompt, winners.slice(0, 6).map((e) => `<img src="${escape(e.src)}" alt="${objectOf(e)}">`).join(''),
+    `${fit(names, 'name')}<p>${winners.length > 3 ? `${winners.length} tied, ${score} each` : winners.length > 1 ? `Tied, ${score} each` : `<span class="name">${objectOf(one)}</span>, ${score}`}</p>`,
     s, table, foot)
 }
 
@@ -309,9 +317,9 @@ export function end(s, { step = 2 } = {}, keepsakes = []) {
   if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
   const ids = won.map((p) => p.id)
   const photos = keepsakes.filter((k) => ids.includes(k.player)).slice(-3)
-  const names = won.length > 3 ? `${won.length} tied` : list(won.map((p) => p.name))
-  return reveal('final', step,
-    won.slice(0, 4).map(face).join('') + (won.length === 1 && step > 1 ? photos.map((k) => `<img src="${escape(k.src)}" alt="${objectOf(k)}">`).join('') : ''),
-    `${fit(won.length > 3 ? names : `${names} ${won.length > 1 ? 'win' : 'wins'}`, 'name')}<p>${plural(won[0].score, 'point')}${won.length > 1 ? ' each' : ''}</p>`,
+  const names = won.length < 4 ? `${list(won.map((p) => p.name))} ${won.length > 1 ? 'win' : 'wins'}` : rest.length ? `${won.length} winners` : 'Everybody wins'
+  return reveal('final', step, 'Most niche person here',
+    won.slice(0, 6).map(face).join('') + (won.length === 1 && step > 1 ? photos.map((k) => `<img src="${escape(k.src)}" alt="${objectOf(k)}">`).join('') : ''),
+    `${fit(names, 'name')}<p>${plural(won[0].score, 'point')}${won.length > 1 ? ' each' : ''}</p>`,
     s, table, foot)
 }

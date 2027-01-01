@@ -153,6 +153,21 @@ const cues = {
     k.pulse(t + 0.7, 146.83, 0.5)
     for (const f of [293.66, 440, 698.46]) k.ping(t + 0.7, f, 0.2, { dur: 1.1 })
   },
+  // A roll that tightens while everyone reads the prompt again, and the hit that
+  // lands with the photo.
+  drums(k, t) {
+    for (let at = 0, i = 0; at < 1.62; at += 0.15 - 0.06 * (at / 1.62), i++) {
+      const rise = at / 1.62
+      k.hiss({ t: t + at, f: 900 + 900 * rise, q: 0.8, dur: 0.07, gain: (i % 2 ? 0.16 : 0.24) * (0.5 + rise), attack: 0.002 })
+      k.tone({ t: t + at, f: 185, to: 140, dur: 0.08, type: 'triangle', gain: (i % 2 ? 0.16 : 0.26) * (0.5 + rise), attack: 0.002, lp: 1200 })
+    }
+    k.tone({ t, f: 110, to: 220, dur: 1.65, type: 'triangle', gain: 0.2, attack: 1.4, lp: 900 })
+  },
+  flash(k, t) {
+    k.tone({ t, f: 220, to: 55, dur: 0.5, type: 'triangle', gain: 0.8, attack: 0.002, lp: 1000 })
+    k.hiss({ t, f: 5200, to: 1800, q: 0.5, dur: 0.9, gain: 0.3, attack: 0.002, echo: 0.3 })
+    for (const f of [293.66, 440, 698.46]) k.ping(t + 0.02, f, 0.22, { dur: 1.1 })
+  },
   win(k, t) {
     // Down into the deep, then up through a bright major chord.
     k.tone({ t, f: 293.66, to: 73.4, dur: 0.42, type: 'triangle', gain: 0.5, lp: 900 })
@@ -343,7 +358,7 @@ export const sound = {
     if (!running() && performance.now() - touchedAt > 400) return
     const t = kit.ctx.currentTime + 0.01
     cues[name](kit, t)
-    if (['start', 'reveal', 'win', 'tie', 'burst'].includes(name)) {
+    if (['start', 'reveal', 'drums', 'flash', 'win', 'tie', 'burst'].includes(name)) {
       // The music steps back for the big moments.
       const { gain } = kit.music
       gain.cancelScheduledValues(t)

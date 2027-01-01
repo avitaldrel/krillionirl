@@ -2,12 +2,17 @@
 // and host. app.js loads this only then. They join the room, send made-up
 // photos, vote and come along to the next round. They live in this page, so they
 // stop when it closes, and the server records nothing from a test room.
-const people = ['Maya', 'Leo', 'Priya', 'Sam']
+const people = [['Maya', '🦝'], ['Leo', '🦷'], ['Priya', '🗿'], ['Sam', '🧻']]
+// Real photos, all CC0 on Wikimedia Commons: Garden Gnome, Gnome on roof, Day 60
+// Just ducky, Doll Museum of London, Museo Universitario de Historia Natural 02,
+// Taxidermy Bat-eared Fox NML-VZ 1980.877, Taxidermy Spotted Hyena NML-VZ
+// 1990.102.15, Moscow lost and found disco ball 08, Toaster MET 97179, Terracotta
+// doll MET DP122064, 1946 Smith Corona Typewriter opened, Betel nut cutter.
 const finds = [
-  'Fondue set', 'Left ski', 'Hotel robe', 'Broken printer', 'Ukulele', 'Bread maker', 'Single chopstick',
-  'Foot spa', 'Label maker', 'Traffic cone', 'Juicer', 'Trophy from 2009', 'Karaoke microphone', 'Pasta roller',
+  ['gnome', 'Garden gnome'], ['roof', 'Roof gnome'], ['duck', 'Bath duck'], ['doll', 'Grandma’s doll'],
+  ['bear', 'Stuffed bear'], ['fox', 'Stuffed fox'], ['hyena', 'Stuffed hyena'], ['disco', 'Broken disco ball'],
+  ['toaster', 'Old toaster'], ['clay', 'Clay doll'], ['typewriter', 'Typewriter'], ['nutcracker', 'Nutcracker'],
 ]
-const colors = ['#b6452c', '#2f6b4f', '#d9a520', '#5a4fa3', '#1f6f8b', '#a23b6a']
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const any = (list) => list[Math.floor(Math.random() * list.length)]
 const uuid = () =>
@@ -28,26 +33,22 @@ async function ask(body) {
   }
 }
 
-// Large enough to look at, small enough to send without thinking.
-function picture(text, size = 600) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: size * 0.75, height: size })
-  const draw = canvas.getContext('2d')
-  draw.fillStyle = any(colors)
-  draw.fillRect(0, 0, canvas.width, size)
-  draw.fillStyle = '#fff'
-  draw.textAlign = 'center'
-  draw.font = `700 ${size / 12}px sans-serif`
-  text.split(' ').forEach((word, i, all) =>
-    draw.fillText(word, canvas.width / 2, size / 2 + (i - (all.length - 1) / 2) * (size / 9))
-  )
-  return canvas.toDataURL('image/jpeg', 0.7)
+const picture = async (file) => {
+  const blob = await (await fetch(`/test/${file}.jpg`)).blob()
+  return new Promise((done, fail) => {
+    const reader = new FileReader()
+    reader.onload = () => done(reader.result)
+    reader.onerror = fail
+    reader.readAsDataURL(blob)
+  })
 }
 
-async function player(name, code, open) {
+// `deck` is shared and `place` is this player's turn to draw, so no two photos in a
+// round are the same.
+async function player([name, emoji], code, open, deck, place) {
   const seat = { code, token: uuid() }
-  let s = await ask({ action: 'join', code, key: seat.token, name })
+  let s = await ask({ action: 'join', code, key: seat.token, name, avatar: 'emoji:' + emoji })
   if (!s.ok) return
-  const left = [...finds].sort(() => Math.random() - 0.5)
   let hunt = ''
   let vote = ''
   let order = Date.now()
@@ -60,8 +61,10 @@ async function player(name, code, open) {
     if (s.phase === 'hunt' && s.canHunt && hunt !== s.huntId) {
       hunt = s.huntId
       await wait(3000 + Math.random() * 9000)
-      const object = left[s.round % left.length]
-      await move('submit', { huntId: hunt, object, photo: picture(object) })
+      const [file, object] = deck[(s.round * people.length + place) % deck.length]
+      const photo = await picture(file).catch(() => null)
+      if (photo) await move('submit', { huntId: hunt, object, photo })
+      else hunt = ''
     } else if (s.phase === 'vote' && s.canVote) {
       const turn = s.huntId + s.tiebreak
       if (vote === turn) continue
@@ -75,5 +78,6 @@ async function player(name, code, open) {
 
 // `open` says whether this page is still in that room.
 export function fill(code, open = () => true) {
-  return Promise.all(people.map((name, i) => wait(600 * i).then(() => player(name, code, open)).catch(() => {})))
+  const deck = [...finds].sort(() => Math.random() - 0.5)
+  return Promise.all(people.map((who, i) => wait(600 * i).then(() => player(who, code, open, deck, i)).catch(() => {})))
 }

@@ -236,29 +236,32 @@ function paint() {
 }
 // Long prompts and names get smaller instead of spilling out of their box.
 let lettering = false
+// The box can also change under the text, when a font arrives or a line is added.
+const boxes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitAll()) : null
 function fitAll() {
   for (const box of document.querySelectorAll('[data-fit]')) {
     const text = box.firstElementChild
+    if (boxes) boxes.observe(box)
     const { clientWidth: width, clientHeight: height } = box
     const print = [text.textContent, width, height, lettering].join()
     if (!height || (box.fitted === print && text.style.fontSize)) continue
     text.style.overflowWrap = 'normal'
-    let low = 18
+    let low = 14
     let high = 400
     while (high - low > 1) {
       const size = (low + high) / 2
       text.style.fontSize = size + 'px'
-      if (text.offsetHeight <= height && text.offsetWidth <= width + 1) low = size
+      if (text.offsetHeight <= height && text.offsetWidth <= width) low = size
       else high = size
     }
     text.style.fontSize = Math.floor(low) + 'px'
-    if (low === 18) text.style.overflowWrap = 'anywhere'
+    if (low === 14) text.style.overflowWrap = 'anywhere'
     box.fitted = print
   }
 }
 addEventListener('resize', fitAll)
 if (document.fonts)
-  document.fonts.load('900 20px Anybody').then(() => {
+  Promise.all(['', 'extra-condensed '].map((width) => document.fonts.load(`900 ${width}20px Anybody`))).then(() => {
     lettering = true
     fitAll()
   }, console.warn)
@@ -479,7 +482,7 @@ function accept(s) {
       toast('New prompt. The clock restarted.')
     restoreDraft(s)
     // Someone who reloads has seen it already, so they get the scores at once.
-    if (before && screens.hasReveal(s)) ui.step = 0
+    if (before && screens.hasReveal(s)) ui.step = -1
     if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked) track('picture_chosen', { how: 'skipped' })
   }
   teach(s)
@@ -509,7 +512,8 @@ function teach(s) {
   } else if (saved.lesson ? saved.lesson !== 'done' : s.phase === 'lobby' && s.me !== s.host) remember({ lesson: 'done' })
   ui.lesson = s.phase === 'hunt' && saved.lesson === here
 }
-// The photo alone, then the name, then the scores. Nothing after that moves by itself.
+// The prompt, the photo alone, the name, and then the scores, on every phone at once.
+// Nothing after that moves by itself.
 async function unveil() {
   const mine = ui
   const final = state.phase === 'end'
@@ -519,20 +523,24 @@ async function unveil() {
     ui.steppedAt = Date.now()
     paint()
   }
-  // The beat starts when there is something to look at.
+  const rest = (ms) => new Promise((done) => setTimeout(done, ms))
+  play('drums')
+  // The drums go on until there is something to look at.
   const photo = main.querySelector('.won img')
-  if (photo && !photo.complete)
-    await Promise.race([new Promise((done) => photo.addEventListener('load', done, { once: true })), new Promise((done) => setTimeout(done, 2500))])
+  await rest(1700)
+  if (on() && photo && !photo.complete)
+    await Promise.race([new Promise((done) => photo.addEventListener('load', done, { once: true })), rest(2500)])
   if (!on()) return
-  play('reveal')
-  buzz(30)
-  await new Promise((done) => setTimeout(done, final ? 2000 : 1600))
+  show(0)
+  play('flash')
+  buzz(40)
+  await rest(final ? 2000 : 1700)
   if (!on()) return
   show(1)
   play(!final && state.entries.filter((e) => e.winner).length > 1 ? 'tie' : 'win')
   buzz([60, 50, 160])
   announce()
-  await new Promise((done) => setTimeout(done, final ? 2400 : 1700))
+  await rest(final ? 2400 : 1700)
   if (on()) show(2)
 }
 function announce() {
@@ -556,7 +564,7 @@ function arrive(before) {
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
     say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
   } else if (s.phase === 'results' || s.phase === 'end') {
-    if (ui.step === 0) unveil()
+    if (ui.step < 0) unveil()
     else if (screens.hasReveal(s)) announce()
     else say($('main h1').textContent)
   } else say(`You’re in room ${s.code}`)

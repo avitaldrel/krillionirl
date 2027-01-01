@@ -44,10 +44,10 @@ async function photo(page, object) {
   await page.click('[data-cam=shutter]')
   await page.fill('#object', object)
 }
-// The winner's photo, then the name, then the scores. Says what each step showed.
+// The prompt again, the winner's photo, the name, then the scores. Says what each step showed.
 async function reveal(page) {
   const seen = {}
-  for (const step of [0, 1, 2]) {
+  for (const step of [-1, 0, 1, 2]) {
     await page.waitForSelector(`.reveal[data-step="${step}"]`, { timeout: 75000 })
     seen[step] = await page.evaluate(() => {
       const main = document.querySelector('main')
@@ -115,7 +115,9 @@ try {
   await ann.click('[data-do=start]')
   await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
   await shot(ben, '2-hunt')
-  check(new Set(await Promise.all(rest.map((p) => p.innerText('.prompt')))).size === 1, 'everyone has the same prompt')
+  const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase()
+  const prompts = new Set((await Promise.all(rest.map((p) => p.innerText('.prompt')))).map(plain))
+  check(prompts.size === 1, 'everyone has the same prompt')
 
   await photo(ben, 'Waffle iron')
   await ben.click('.compose .slab')
@@ -150,9 +152,16 @@ try {
   await vote(ann, 'Doorst')
   await vote(ben, 'Doorst')
   await shot(ben, '5-voted')
+  // One phone watches sideways, where the photo has the least room.
+  const upright = ben.viewportSize()
+  await ben.setViewportSize({ width: 844, height: 390 })
   await vote(cat, 'Stapler')
-  const [, results] = await opened
-  await shot(ben, '6-results')
+  const [, sideways, results] = await opened
+  await shot(ben, '6-results-sideways')
+  await shot(cat, '6-results')
+  await ben.setViewportSize(upright)
+  check([sideways, results].every((r) => prompts.has(plain(r[-1].text)) && !r[-1].slab), 'the result starts with the prompt and nothing else')
+  check([0, 1, 2].every((step) => sideways[step].photo >= 0.45), 'held sideways, the photo never drops under 45% of the screen')
   check(!results[0].text && !results[0].slab && results[0].photo > 0.98, 'the winning photo fills the screen alone first')
   check(/cat/i.test(results[1].text) && !results[1].slab, 'then the name of the photo with the most votes')
   check(/Ann/.test(results[2].text) && results[2].photo >= 0.45, 'then the scores, with the photo still 45% of the screen')
@@ -164,7 +173,7 @@ try {
   await ann.waitForSelector('.final')
   const [, , last] = await final
   await shot(cat, '7-champion')
-  check(!/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
+  check(/most niche person/i.test(last[-1].text) && !/cat/i.test(last[-1].text) && !/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
   await ann.waitForTimeout(800)
   await ann.click('.slab')
   await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]')))
