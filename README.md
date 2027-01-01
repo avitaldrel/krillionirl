@@ -1,34 +1,46 @@
 # KrillionIRL
 
-Get a short prompt, find a real object near you, photograph it and type its name. The most niche object wins. One to 250 players, in a browser. Scan the room's QR code or type its three numbers, at any point in the game.
+A party game for phones. Get a short prompt, photograph a real object near you, type its name, and let everyone vote. Works alone, in pairs, or with a crowd, in a browser with nothing to install.
 
-Play at https://krillionirl.vercel.app
+Play at https://krillionirl.com
 
-## Who wins
+## How a game works
 
-- **Three or more players:** everyone votes for the most niche object. Each vote is 100 points. A round with a single entry scores by rarity instead.
-- **One or two players:** the typed name is scored by rarity in `objects.mjs`. Common 10, uncommon 40, rare 70, anything unlisted 100.
+- **Join** by scanning the room's QR code or typing its three numbers, at any point in the game. Refreshing or losing signal keeps your place.
+- **Each round has a judge:** most niche, funniest or weirdest. Every vote sinks you 100 m, and the deepest player wins. With one or two players, the rarity of the object decides instead (`objects.mjs`).
+- **Ties** go to a quick revote, and a tied final to one sudden-death round.
+- **Hosts** choose the rounds, time and judge, can add their own prompts, and can lock the room or remove someone.
+- **Big rooms:** past eight players, each phone votes on six photos, dealt so every photo is seen about equally often.
 
-"Starts with" prompts are checked against the typed name. Everything else is judged by the players. Nothing checks that the photo matches the name.
-
-## Big rooms
-
-Past eight players a room becomes a crowd (`crowd` in `server.mjs`). Each phone votes on its own six photos, dealt so every photo is seen about equally often. Results show the top four plus your own. Voting lasts 45 seconds instead of 30, photos are smaller, and the host moves the game along (anyone can after 30 seconds on the round results).
-
-Every host can lock the room and remove players, including by opening their photo.
+Nothing checks that a photo matches its name. The players do that.
 
 ## Run locally
 
-Requires Node.js 24 or newer. Run `npm start`, then open http://localhost:3177. Local games live in memory. Friends on the same Wi-Fi can join with the invite link. Use a trusted network.
+Needs Node.js 24.2 or newer. Run `npm start`, then open http://localhost:3177. Phones on the same Wi-Fi can join, but browsers only open the live camera on a secure page, so they use the phone's own camera app instead.
 
-## Hosting
+## How it is built
 
-Vercel project `krillionirl` serves `public/` and runs `api/game.mjs`. Rooms and photos are in the Neon Postgres database `finders-db` through `db.mjs`, using `DATABASE_URL`. For a new database, run `vercel env pull .env.local`, then `npm run setup-db`. Never commit an environment file. Deploy with `vercel deploy --prod`.
+| Part | Where |
+| --- | --- |
+| Rules, as one pure function | `rules.mjs`, `prompts.mjs`, `objects.mjs` |
+| Pages, no framework or build step | `public/` |
+| Local host | `server.mjs` |
+| Live host on Cloudflare | `worker/`: one Durable Object per room, WebSockets, D1 for totals |
+| Joining test | `checks/` |
 
-Rooms expire an hour after the last move. Photos are deleted when the round changes and stop being readable after an hour. Expired rows are removed when someone next creates a game. Creating, joining and submitting are limited per address per hour. Everyone on one Wi-Fi shares an address, so keep those limits far above a venue's size. At most 600 rooms can be open. There are no accounts and no moderation, and three-number codes can be guessed, so lock a room once everyone is in.
+[The plan](docs/PLAN.md) holds the goals, the decisions and the contract between phone and server.
 
-## Checks
+## Tests
 
-`public/qr.js` is [uqr](https://github.com/unjs/uqr) (MIT), bundled because the security policy blocks outside scripts.
+- `npm test` checks the rules.
+- `node checks/join.mjs` tries to break joining with lost replies, bad networks and real browsers. Add `--target worker` for the Cloudflare code. It floods servers on purpose, so it only accepts this computer.
 
-`npm test` runs the game rules and the hosted concurrency test with a stand-in database. Martian Mono and DM Sans are bundled under their OFL licenses in `public`.
+## Privacy
+
+There are no accounts. Photos are deleted within an hour and rooms within a day of the last move. The game keeps prompts, object names and votes without player names, and daily totals of how many people got in or couldn't. There is no moderation, and three-number codes can be guessed, so lock the room once everyone is in.
+
+## Credits
+
+- The way phones join and reconnect follows [Elliot Drel's games](https://github.com/ElliotDrel/Elliots-Games) (MIT).
+- The look is inspired by Krillion. This project is not affiliated with it and uses none of its art or text.
+- QR codes: [uqr](https://github.com/unjs/uqr) (MIT). Fonts: Anybody and DM Sans, under the OFL licenses beside them in `public`.

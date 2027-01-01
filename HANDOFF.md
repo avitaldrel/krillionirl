@@ -1,29 +1,29 @@
 # KrillionIRL handoff · December 31, 2026
 
-## Current state
+Read [the plan](docs/PLAN.md) first. It holds the goals, decisions, contract and Later list.
 
-- Formerly Finders. Live at https://krillionirl.vercel.app (Vercel project `krillionirl`, Neon free plan database `finders-db`).
-- `krillionirl.avitaldrel.com` is attached to the project but needs a DNS record in Cloudflare: type A, name `krillionirl`, value `76.76.21.21`, DNS only. Avi needs to sign in to Cloudflare first.
-- Avi rejected the cartoon look and whimsical prompts as kiddish. The design is now a dark, minimal, Krillion-based look. Prompts are plain constraints of one to five words. Keep both that way. He also dislikes "Ends with" letter prompts; only "Starts with" remains.
-- December 31 event: about 200 people on one Wi-Fi hit the old limit of 80 joins per address per hour. Limits are now 600 creates, 3,000 joins and 9,000 submits.
-- Three-number codes, QR codes, mid-game joining, rooms of up to 250, host lock and remove, and rules in the lobby were added the same night. See [README](README.md#big-rooms).
-- Open pages reload themselves between rounds after a deploy, and games survive deploys. Keep the room format backward compatible.
-- Rules: photo plus typed name, most niche object wins. See [README](README.md#who-wins).
+## Where things are
 
-## Verified
+- **Branch `next`** is the new version: Cloudflare, new look, live camera. **Branch `main`** is the old version, still live at https://krillionirl.vercel.app on Vercel and Neon.
+- **https://krillionirl.com** is a temporary Cloudflare Worker named `krillionirl` that forwards to the old version and keeps `?join=`. Deploying `worker/` replaces it.
+- The repo is public. Never commit an environment file, a player's name or a photo.
 
-- 9 unit tests. Full solo, two-player and three-player games in headless Chrome, both locally and against the live site with the real database.
+## Avi's standing decisions
+
+- Cloudflare only, at krillionirl.com. Free only: nothing may cost money.
+- Joining must not fail, and failures must be counted at `/health`. Both are required for launch.
+- Not kiddish, no orange and black. Plain prompts of one to five words, never "Ends with". One set of prompts, no location choice.
+- PostHog analytics, the exploding timer and a closer look at timeouts come after launch.
+- Claude does the building. Codex only for a second opinion.
+
+## Before launch
+
+- [ ] `npm test`, the worker's tests and `node checks/join.mjs --target worker` all pass on the final code.
+- [ ] Create the free D1 database, put its id in `worker/wrangler.jsonc`, and apply the migrations.
+- [ ] Deploy while nobody is playing. Then check on the real host: a full game, 200 simulated players, a full-size photo inside the free plan's 10 ms limit, and each kind of failure appearing at `/health`.
+- [ ] Forward the old Vercel address, keeping `?join=`, then remove `api/`, `db.mjs`, `setup-db.mjs`, `vercel.json`, `hosted.test.mjs` and docs/REVIEW.md, which reviews that host.
+- [ ] Merge `next` into `main`.
 
 ## Not verified
 
-- Real phone cameras, the native share sheet, Safari and Firefox.
-- 200 real phones on one venue Wi-Fi. Only 200 simulated players on one connection were tried.
-- Whether the prompts are fun. Run the 3-4 friend playtest in [STRATEGY](docs/STRATEGY.md) before adding features.
-
-## Known gaps
-
-- With one or two players, an unknown or made-up name scores 100. Consider a challenge button, or counting real answers so rarity reflects what people actually pick.
-- Players who close the tab stay in the room until it expires. Only the host can start from the lobby, so a host who never returns strands it.
-- No Report button: the host of a crowd sees only some photos before the results.
-- Hosting is on free plans. The first limit is Vercel's 10 GB a month of function traffic. Serving photos from cached URLs is the next step if big games become regular.
-- [REVIEW](docs/REVIEW.md) and [design directions](docs/design/directions.html) predate this version. Review items 1, 3, 4 (joins), 5 and 6 are fixed, and polling (2) is much slower.
+Real iPhones and Androids, the camera and sound on them, in-app browsers, 200 phones on one venue's Wi-Fi, and whether the prompts are funny.
