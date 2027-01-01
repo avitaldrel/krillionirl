@@ -848,6 +848,7 @@ function storey(name, w, h, tall) {
 }
 function build(canvas, round, rules) {
   const area = canvas.getBoundingClientRect()
+  if (!area.width) return null // a phone on its side shows no room
   const sharp = devicePixelRatio || 1
   const scale = Math.max(1, Math.floor(Math.min(area.width / 130, area.height / 200) * sharp)) / sharp
   const w = Math.ceil(area.width / scale)
@@ -873,7 +874,9 @@ function drawDen() {
   if (falling && !calm.matches) requestAnimationFrame(drawDen)
   else den.timer = setTimeout(drawDen, 120)
   if (document.hidden) return
-  const { canvas, pen: x, w, h, scale, pages } = build(den.canvas, round, rules)
+  const built = build(den.canvas, round, rules)
+  if (!built) return
+  const { canvas, pen: x, w, h, scale, pages } = built
   const last = pages.length - 1
   const step = (length - DROP) / last
   const stay = step - FALL

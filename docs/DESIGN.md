@@ -103,6 +103,15 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 - **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
 - **Colors:** near-black, cream for the one thing to tap, red for a vote and the person it makes win, yellow for the word or the clock that changes.
-- **Lettering:** Departure Mono everywhere, one weight. It is wide, so check long names on a 320 px phone.
+- **Lettering:** Departure Mono for the logo. Everything else changed later, see [the start of a round](#the-start-of-a-round-january-1-2027).
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
 - With reduced motion on, the letters have already landed and nothing moves.
+
+## The start of a round (January 1, 2027)
+
+Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, it isn't clear what to do, and every phone should show that the game is starting and then the rules. He found the first version more natural. Three options are in [hunt.html](design/hunt.html): the first copy brought back, the fall, and a camera that is already on. The fall is the one built.
+
+- **The fall:** IRL smashes through a store, an office and a museum, and each floor is one rule: find something that fits the prompt, take its photo, most niche wins. It lands in the room under the prompt. Seven seconds the first time a room plays, two seconds with only the round after that, none after a swapped prompt. `intro` in `rules.mjs` holds the clock until it lands, so nobody loses time and every phone plays it together.
+- **The button** is right under the prompt, where a thumb rests. Above the prompt it says "Find something that fits:", because a prompt alone doesn't say what to do.
+- **Lettering:** Atkinson Hyperlegible Next for everything people read, in normal capitals. Departure Mono is only for the logo and inside the drawn rooms.
+- With reduced motion on, each floor simply replaces the one before.
