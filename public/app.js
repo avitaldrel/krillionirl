@@ -62,6 +62,9 @@ const openedBy = !invited ? 'direct' : (saved.seats || {})[invited] ? 'return' :
 const silent = { play() {}, music() {}, muted: false }
 let sound = silent
 import('/sound.js').then((m) => ((sound = m.sound), play('scene')), console.warn)
+// The home screen's picture.
+let scene = () => {}
+import('/scene.js').then((m) => ((scene = m.scene), scene($('.scene'))), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
@@ -95,7 +98,7 @@ const faces = Object.keys(screens.emojis).map((e) => 'emoji:' + e)
 const anyOf = (items) => items[Math.floor(Math.random() * items.length)]
 if (!/^(data:|emoji:)/.test(saved.avatar || '')) remember({ avatar: anyOf(faces), picked: false })
 
-let view = 'home' // home | name | entering | out | game
+let view = 'home' // home | join | name | entering | out | game
 let form = {} // what the screens before a game show
 let state = null
 let credentials = null
@@ -172,7 +175,7 @@ function morph(from, to) {
       return
     }
     for (const { name } of [...old.attributes])
-      if (!next.hasAttribute(name) && !['tabindex', 'style', 'data-load'].includes(name)) old.removeAttribute(name)
+      if (!next.hasAttribute(name) && !['tabindex', 'style', 'data-load', 'width', 'height'].includes(name)) old.removeAttribute(name)
     for (const { name, value } of next.attributes)
       if (old.getAttribute(name) !== value) old.setAttribute(name, value)
     morph(old, next)
@@ -196,7 +199,7 @@ function gameHtml() {
   return screens.results(s, ui)
 }
 function screenKey() {
-  if (view !== 'game') return view + (view === 'home' ? '' : form.code || '')
+  if (view !== 'game') return view + (view === 'home' || view === 'join' ? '' : form.code || '')
   if (ui.panel) return 'panel' + ui.panel
   // One step, so a photo that lands while its name is typed never closes the keyboard.
   const step = ui.photo || ui.renaming ? 'edit' : state.mine ? 'sent' : ''
@@ -232,6 +235,7 @@ function paint() {
     }
   }
   fitAll()
+  scene($('.scene'))
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
@@ -261,7 +265,7 @@ function fitAll() {
 }
 addEventListener('resize', fitAll)
 if (document.fonts)
-  Promise.all(['', 'extra-condensed '].map((width) => document.fonts.load(`900 ${width}20px Anybody`))).then(() => {
+  document.fonts.load('20px Departure').then(() => {
     lettering = true
     fitAll()
   }, console.warn)
@@ -377,7 +381,7 @@ async function enter(body, { fallback, via }) {
       joinFailed('code')
       forget(code)
       history.replaceState(null, '', '/')
-      show('home', { code, error: `No room ${code}. Check the host’s screen.` })
+      show('join', { code, error: `No room ${code}. Check the host’s screen.` })
       return
     }
     if (status === 400) {
@@ -1110,6 +1114,8 @@ if (window.visualViewport) {
 
 const actions = {
   home: () => home(),
+  host: () => show('name'),
+  join: () => show('join'),
   return: () => enterRoom(saved.code, saved.name, 'return'),
   menu: () => panel('menu'),
   close: () => panel(''),
@@ -1299,8 +1305,7 @@ main.addEventListener('submit', (event) => {
     paint()
     pointAt(field)
   }
-  if (type === 'home') {
-    if (!value) return show('name')
+  if (type === 'join') {
     if (!/^\d{3,4}$/.test(value)) return again('Room numbers have three or four digits.')
     return saved.name ? enterRoom(value, saved.name, 'code') : show('name', { code: value })
   }
@@ -1374,7 +1379,6 @@ function tick() {
     fuse = setTimeout(tick, endsAt - Date.now() + 4)
   }
   lastSecond = left
-  if (sound.urgency) sound.urgency(left < 30 ? 1 - left / 30 : 0)
   if (left) return
   // Out of time: send what there is rather than lose it, even without a name. This
   // goes first, and the burst only after the request is on its way.

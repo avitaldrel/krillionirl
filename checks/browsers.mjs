@@ -345,6 +345,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
       }
     }
     await go(p.page, p.door.url + '/')
+    await p.page.locator('[data-do=join]:visible').click()
     let wrong = 101
     while ((await api({ action: 'state', code: String(wrong), token: 'x' })).status !== 404 || String(wrong) === room.code) wrong++
     await enter(String(wrong))
@@ -382,7 +383,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   both('host-and-qr', async ({ phone, go, lobby, expect }) => {
     const host = await phone({ script: (n) => (n ? { delay: 0 } : { fault: 'lost' }) })
     await go(host.page, host.door.url + '/')
-    await host.page.locator('form .slab:visible').click()
+    await host.page.locator('[data-do=host]:visible').click()
     await host.page.locator('input[name=name]:visible').fill('Hostess')
     await tapWhen(host.page)
     const code = await host.page.waitForFunction(() => /^\d{3,4}$/.exec(document.querySelector('.number')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })

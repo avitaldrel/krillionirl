@@ -64,7 +64,7 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.click('form .slab')
+  await ann.click('[data-do=host]')
   await ann.fill('[name=name]', 'Ann')
   await ann.click('form .slab')
   await ann.waitForSelector('.lobby .qr svg')

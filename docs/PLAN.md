@@ -34,7 +34,7 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 6 | Host logs out, game should pass on | Host is the first active player. They get it back when they return |
 | 7 | More time to vote | 45 s, 60 s in a crowd |
 | 8 | Choose the round length | 60, 90, 120 or 180 s, visible rather than hidden |
-| 9 | Sound effects, music, warnings as time runs out | Synthesized sound, mute button, last-10-seconds ticks |
+| 9 | Sound effects, music, warnings as time runs out | Synthesized cues, two recorded songs on the host's phone, mute button, last-10-seconds ticks |
 | 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
 | 12 | Fewer letter prompts | About one round in seven |
@@ -44,7 +44,7 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 16 | Profile pictures | Optional selfie or a colored creature |
 | 17 | Record answers in a database | Prompt, object and votes. Never names or photos |
 | 18 | Camera should be far more prominent, upload can be small in a corner | Built-in live camera with a big shutter. Upload is a small corner button |
-| 19 | Orange on black looks AI-made. Use Krillion as inspiration | New deep-sea theme. Inspired by Krillion, never copying its logo, art or text |
+| 19 | Orange on black looks AI-made. Use Krillion as inspiration | First a deep-sea theme, and since January 1, 2027 The drop, see [the design standard](DESIGN.md). Inspired by Krillion, never copying its logo, art or text |
 | 20 | Save things locally | Save a photo or the round's winner to the phone |
 | 21 | Code stays in the corner of everyone's screen | Code back in the header, tap for the QR |
 | 22 | Must handle hundreds of players | Live rooms on Cloudflare Durable Objects, see below |
