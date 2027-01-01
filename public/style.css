@@ -1130,7 +1130,7 @@ h1.number {
 .nmany b {
   margin: 4px 0 6px;
   padding: 0 6px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.12;
 }
 .whole {
@@ -1338,7 +1338,7 @@ h1.number {
 }
 .table small {
   color: var(--quiet);
-  font-size: 13.5px;
+  font-size: 16px;
 }
 .table b {
   font-size: 30px;
@@ -1500,6 +1500,10 @@ h1.number {
 .people .text {
   font-size: 18px;
 }
+.people li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .people small {
   color: var(--quiet);
   font-size: 16px;
@@ -1518,6 +1522,7 @@ h1.number {
 }
 .pick {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
 }
 .pick button {
@@ -1595,18 +1600,18 @@ textarea {
   .ballot { padding-bottom: 8px; }
   .ballot h1 { height: 40px; }
   .ballot p { font-size: 18px; }
-  .gallery b { margin: 4px 0 6px; font-size: 15px; }
+  .gallery b { margin: 4px 0 6px; font-size: 16px; }
   .pickme { height: 44px; margin: 0 6px 6px; font-size: 22px; }
   .n5, .n6 { grid-auto-rows: minmax(168px, 1fr); overflow: hidden auto; }
   .nmany { grid-auto-rows: minmax(168px, 1fr); }
-  .nmany b { font-size: 12px; }
+  .nmany b { font-size: 16px; }
   .reveal[data-step='2'] .won { height: 22vh; }
   .final[data-step='2'] .won { height: 38vh; }
   .board { padding-block: 8px 6px; }
   .board h2 { font-size: 20px; }
   .next p { font-size: 20px; }
   .next .clock { font-size: 30px; }
-  .next small { display: block; font-size: 12.5px; }
+  .next small { display: block; font-size: 15px; }
   .winner { padding: 5px var(--side) 6px; }
   .winner p { margin-top: 0; font-size: 17px; }
   .winner h1, .final .winner h1 { height: 36px; }
@@ -1614,7 +1619,7 @@ textarea {
   .table li { grid-template-columns: auto 40px minmax(0, 1fr) auto auto; height: 30px; font-size: 16px; }
   .table i, .table em { font-size: 16px; }
   .table .name, .table small { display: inline; }
-  .table small { margin-left: 8px; font-size: 14px; }
+  .table small { margin-left: 8px; font-size: 16px; }
   .table li > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table b { font-size: 22px; }
   .items button { min-height: 52px; font-size: 28px; }
