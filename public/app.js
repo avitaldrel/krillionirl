@@ -11,6 +11,8 @@ if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
 const $ = (s) => document.querySelector(s)
 const main = $('main')
 const dialog = $('dialog')
+// krillionirl.com/?test fills your room with pretend players, see test.js.
+const testing = new URLSearchParams(location.search).has('test')
 const invited = (new URLSearchParams(location.search).get('join') || '').trim().toUpperCase()
 
 /* ---- What this phone remembers. Storage can be blocked, so memory backs it up. */
@@ -330,7 +332,7 @@ async function enter(body, { fallback }) {
   for (let tries = 1; mine === entry; tries++) {
     let reply
     try {
-      reply = await send({ ...body, attempt: counts.pass() }, { timeout: 10000 })
+      reply = await send({ ...body, attempt: testing ? undefined : counts.pass() }, { timeout: 10000 })
     } catch (error) {
       reply = { status: 0, data: {}, error }
     }
@@ -421,7 +423,7 @@ async function createRoom(type, name) {
   const key = last && last.type === type && Date.now() - last.at < 120000 ? last.key : newKey()
   remember({ creating: { key, type, at: Date.now() } })
   const s = await enter(
-    { action: 'create', ...choices, ...(prompts.length && { prompts }), name, avatar: saved.avatar, solo, key },
+    { action: 'create', ...choices, ...(prompts.length && { prompts }), name, avatar: saved.avatar, solo, key, ...(testing && { test: true }) },
     { fallback: (error) => show('setup', { type, error, prompts: typed }) }
   )
   if (!s) return
@@ -448,6 +450,8 @@ function accept(s) {
     })
     history.replaceState(null, '', '/?join=' + s.code)
     if (!s.solo) loadLink(s.code)
+    if (testing && s.host === s.me)
+      import('/test.js').then((m) => m.fill(s.code, () => state && state.code === s.code)).catch(() => {})
   } else if (Date.now() - (saved.at || 0) > 60000) remember({ at: Date.now() })
   if (moved) {
     // While a photo is still being sent, move() knows better whether it landed.

@@ -120,6 +120,8 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
     rounds,
     seconds,
     solo,
+    // A room for trying things out. Nothing from it is recorded.
+    test: data.test === true,
     judgeMode: judge,
     version: 0,
     players: [],
@@ -274,7 +276,7 @@ function finish(room, now, answers, winners) {
     e.winner = won.has(e)
     scores.get(e.playerId).score += e.points
     // A host may have written anything in their own prompt, so keep no record.
-    if (!room.personal && e.object) answers.push({
+    if (!room.personal && !room.test && e.object) answers.push({
       prompt: room.prompt, judge: judge(room), object: e.object,
       votes: e.votes ?? 0, players: scores.size, time: now,
     })
