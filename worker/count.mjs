@@ -1,4 +1,5 @@
 import { check, photoId } from '../rules.mjs'
+import { crashes, crashNote, crashPeriod, insert as insertDevices, played } from './crash.mjs'
 import { fault, log } from './shared.mjs'
 
 // How many people got in, and what stopped the others. A phone reports one
@@ -38,8 +39,13 @@ const insert = `INSERT INTO outcomes
   FROM json_each(?1) WHERE (SELECT coalesce(sum(n), 0) FROM totals WHERE day = ?2) < 20000
   ON CONFLICT (id) DO UPDATE SET step = excluded.step, kind = excluded.kind, reason = excluded.reason
   WHERE excluded.step > step`
-export const save = (env, rows) =>
-  env.DB.prepare(insert).bind(JSON.stringify(rows), dayOf(Date.now())).run()
+const put = (env, sql, rows) => env.DB.prepare(sql).bind(JSON.stringify(rows), dayOf(Date.now()))
+export const save = (env, rows) => put(env, insert, rows).run()
+
+// What a phone sends to /count: trouble getting in, or something that broke.
+export const broken = (device, list) => crashes(device, list, dayOf)
+export const report = (env, { phone, list, device, crashes }) =>
+  crashes ? put(env, insertDevices, broken(device, crashes)).run() : save(env, outcomes(phone, list))
 
 // Somebody got in. The phone says so along with the request that did it.
 export function success(kind, attempt) {
@@ -53,9 +59,10 @@ export function success(kind, attempt) {
 export async function countIn(env, kind, attempt) {
   const rows = success(kind, attempt)
   if (!rows.length) return
+  const phones = rows.map((row) => played(row, attempt.device))
   for (let tries = 1; ; tries++)
     try {
-      return await save(env, rows)
+      return await env.DB.batch([put(env, insert, rows), put(env, insertDevices, phones)])
     } catch (error) {
       if (tries === 3) return log('count lost', fault(error))
       await scheduler.wait(1500 * tries)
@@ -108,12 +115,14 @@ function period(title, rows) {
 
 export async function health(env) {
   const now = Date.now()
-  const { results } = await env.DB.prepare('SELECT * FROM totals WHERE day >= ?').bind(dayOf(now - 6 * day)).all()
+  const since = (table, days) => env.DB.prepare(`SELECT * FROM ${table} WHERE day >= ?`).bind(dayOf(now - (days - 1) * day))
+  const [{ results }, devices] = await env.DB.batch([since('totals', 7), since('device_totals', 30)])
   // Old ids are only kept to spot repeats, and no phone repeats after a week.
-  if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM outcomes WHERE day < ?').bind(dayOf(now - 9 * day)).run()
-  return page(results)
+  if (Math.random() < 0.02) await env.DB.batch(['outcomes', 'devices'].map((table) =>
+    env.DB.prepare(`DELETE FROM ${table} WHERE day < ?`).bind(dayOf(now - 9 * day))))
+  return page(results, devices.results)
 }
-export function page(rows) {
+export function page(rows, devices = []) {
   const today = dayOf(Date.now())
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
@@ -126,7 +135,10 @@ h1, h2, h3 { font-weight: 400; line-height: 1.1; margin: 0 } h1 { font-size: 40p
 h3 { margin: 24px 0 4px; font-size: 17px } p { margin: 6px 0; color: #b5b3aa }
 .share { font-size: 72px; line-height: 1; color: #ffd23e } ul { margin: 0; padding: 0; list-style: none }
 li { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-bottom: 1px solid #33393b } b { font-weight: 400 }
+table { width: 100%; border-collapse: collapse } th, td { padding: 10px 0 10px 12px; border-bottom: 1px solid #33393b; text-align: right }
+th { font-weight: 400; color: #b5b3aa } th:first-child, td:first-child { padding-left: 0; text-align: left }
 </style></head><body><h1>Who got in</h1>
 ${period('Today', rows.filter((r) => r.day === today))}${period('Last 7 days', rows)}
-<section><p>Days end at midnight Eastern. Updated every minute. Phones that lost their connection report when they are back.</p></section></body></html>`
+${crashPeriod('today', devices.filter((r) => r.day === today))}${crashPeriod('last 30 days', devices)}
+<section><p>${crashNote}</p><p>Days end at midnight Eastern. Updated every minute. Phones that lost their connection report when they are back.</p></section></body></html>`
 }

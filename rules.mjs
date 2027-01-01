@@ -454,6 +454,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     locked: Boolean(room.locked),
     voteSeconds: voteSeconds(room),
     live: false,
+    ...(room.test && { test: true }),
     ...extra,
     ...(phase === 'end' && { champions: room.champions }),
   }

@@ -85,6 +85,8 @@ Required for launch. Avi must be able to see how many people could not get in, a
 - **A failure is counted even when nothing can be reached.** The phone keeps it and sends it when it next connects, each with its own id so a resend never counts twice.
 - **Stored as daily totals** by kind, reason and phone type (iPhone, Android, other; Safari, Chrome, in-app, other). Never a name, code, address, photo or typed text.
 - **Shown at `/health`**, readable on a phone: today and the last 7 days, the share of people who got in, and failures by reason. Nothing there is personal. It is not linked from the game.
+- **Crashes** (`public/crash.js`, `worker/crash.mjs`): the share of players whose page closed by itself, the screen it was on, errors in our code by file and line, and all of it by phone model, system and browser, for today and 30 days. A crash is only noticed when that phone opens the game again. iPhones never say which model they are, so they are told apart by screen size. Only values that match a fixed shape are kept, because the page is public.
+- **Tests never count:** rooms opened with `?test`, anybody who joins one, and on the live site every browser run by a program (`navigator.webdriver`). On the test copy those do count, so counting can be tested.
 - Counting never slows, blocks or breaks the game, and never uses more than about one request a player.
 
 ## Architecture
@@ -108,7 +110,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 **Refusals.** 403 is a final no (wrong host, locked, full, removed) and 410 means too late; phones never retry either. 404 is no such room. 409 and 5xx are retried. A removed player's key gets 403 on every action and on the live socket, and their phone keeps that key so a rescan is refused too.
 
-**Other addresses.** `POST /count` takes failure reports, `GET /health` shows the totals, and every `/api` address carries `?room=<code>` so the move goes straight to its room.
+**Other addresses.** `POST /count` takes failure and crash reports, `GET /health` shows the totals, and every `/api` address carries `?room=<code>` so the move goes straight to its room.
 
 ### Actions
 
