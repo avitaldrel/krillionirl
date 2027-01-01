@@ -37,7 +37,7 @@ function render({ title, url, heading, answer, sections }) {
   <script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>
 </head>
 <body>
-  <nav aria-label="Main"><a href="/">KrillionIRL</a> / <a href="/how-to-play">How to play</a></nav>
+  <nav aria-label="Main"><a href="/">Krillion IRL</a> / <a href="/how-to-play">How to play</a></nav>
   <main>
     <h1>${esc(heading)}</h1>
     <p class="lead">${esc(answer)}</p>
@@ -45,10 +45,10 @@ ${sections.map(({id, question, answer, source, lines}) => `    <section id="${id
       <h2><a href="#${id}">${esc(question)}</a></h2>
       <p>${esc(answer)}</p>${lines ? '\n      <pre>' + esc(lines.join('\n')) + '</pre>' : ''}${source ? '\n      <small>Source · ' + link(source.name, source.url) + '</small>' : ''}
     </section>`).join('\n')}
-    <a class="play" href="/">Play KrillionIRL →</a>
+    <a class="play" href="/">Play Krillion IRL →</a>
   </main>
   <footer>
-    <p>KrillionIRL is an independent photo game, unaffiliated with Krillion.</p>
+    <p>Krillion IRL is an independent photo game, unaffiliated with Krillion.</p>
     <nav aria-label="More guides">
 ${guides.filter(g => site + '/' + g.slug !== url).map(g => '      ' + link(g.heading, '/' + g.slug)).join('\n')}
     </nav>
