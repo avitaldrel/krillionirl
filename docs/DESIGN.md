@@ -1,6 +1,6 @@
 # Design standard
 
-Avi, January 1, 2027: "It's way too much going on and hard to use, so simplify it and rethink everything from first principles, and have fewer decisions to start, and just make it niche." This replaces the look and the screens before it.
+Avi, January 1, 2027: "It's way too much going on and hard to use, so simplify it and rethink everything from first principles, and have fewer decisions to start, and just make it niche." Later the same night: "The rest of the game isn't even horrible. It should default to taking a picture, and if they don't want to they can use an emoji. The home screen needs to be simpler, clearer and less AI slop." So the home screen is rethought, and the other screens are cut down rather than replaced.
 
 ## First principles
 
@@ -20,7 +20,9 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 
 - **One way to win: most niche.** Funny, weird and mix are gone, with every tag and explanation they needed.
 - **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind one "Options" in the lobby, for the host only.
-- **Your picture is a selfie.** One line: "Take a selfie to be you". Optional, never in the way. Without one you are the first letter of your name. The cartoon creatures and the picker are gone.
+- **Your picture is a selfie.** It comes right after your name: "Take a selfie to be you". Or "Use an emoji", from a few odd ones, never a row of smileys. Nobody waits for it: the seat is taken first, and doing nothing gives you one of those emoji. The cartoon creatures are gone.
+- **No solo.** Two players or more. To try a game alone, `/?test` fills the room with pretend players.
+- **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
 - **Results and standings are one screen**, and the host moves on.
@@ -35,7 +37,7 @@ Collected from [60 signs of AI slop](https://supercharge.design/blog/60-signs-of
 - The same rounded corner on everything, and an outline around every element. Use space and size to group things, not boxes.
 - Everything in a card. Cards in cards. Three matching tiles with an icon each.
 - Pill tags, small labels above headings, dots between facts, arrows on buttons.
-- Mascots, clip art, emoji and stock icons where a word is clearer.
+- Mascots, clip art and stock icons, and emoji as decoration (a player's own picture is fine), where a word is clearer.
 - Two or three buttons of equal weight. A row of choices nobody asked for.
 - Several type styles on one screen, or all capitals everywhere.
 - Copy that explains what is already obvious, or sounds like an advert.

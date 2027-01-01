@@ -41,7 +41,6 @@ async function game(t, count, settings = {}) {
     name: 'Host',
     seconds: 60,
     rounds: 1,
-    solo: count === 1,
     ...settings,
   })
   const players = [host]
@@ -61,19 +60,19 @@ async function game(t, count, settings = {}) {
   }
 }
 
-test('solo awards one find and rejects photos from skipped or previous hunts', async (t) => {
+test('a round awards one find each and rejects photos from skipped or previous hunts', async (t) => {
   const {
-    players: [a],
+    players: [a, b],
     move,
-  } = await game(t, 1, { rounds: 3 })
-  await move(a, 'join', { name: 'Visitor' }, 403)
+  } = await game(t, 2, { rounds: 3 })
   const first = await move(a, 'start')
   const skipped = await move(a, 'skip')
   assert.ok(first.huntId)
   assert.notEqual(skipped.huntId, first.huntId)
   assert.notEqual(skipped.prompt, first.prompt)
   await move(a, 'submit', { photo, huntId: first.huntId }, 410)
-  const result = await move(a, 'submit', { photo, huntId: skipped.huntId })
+  await move(a, 'submit', { photo, huntId: skipped.huntId })
+  const result = await move(b, 'submit', { photo, huntId: skipped.huntId })
   assert.equal(result.phase, 'results')
   assert.equal(result.players[0].score, 1)
   assert.equal(result.entries[0].object, 'mug')
@@ -88,13 +87,14 @@ test('solo awards one find and rejects photos from skipped or previous hunts', a
 
 test('letter prompts and blank names are checked before a photo counts', async (t) => {
   const {
-    players: [a],
+    players: [a, b],
     move,
-  } = await game(t, 1, { random: 0 })
+  } = await game(t, 2, { random: 0 })
   assert.equal((await move(a, 'start')).prompt, 'Starts with A')
   await move(a, 'submit', { photo, object: ' ' }, 400)
   await move(a, 'submit', { photo, object: 'a mug' }, 400)
-  const result = await move(a, 'submit', { photo, object: ' An  abacus ' })
+  await move(a, 'submit', { photo, object: ' An  abacus ' })
+  const result = await move(b, 'submit', { photo, object: 'apple' })
   assert.equal(result.phase, 'results')
   assert.equal(result.entries[0].object, 'An abacus')
 })
@@ -599,18 +599,23 @@ test('one set of plain prompts, and none repeats before all are used', (t) => {
 
 test('the host’s own prompts come first, never twice, and are never recorded', async (t) => {
   const own = [' Smells   like rain ', 'Older than Dave', '', 'older than dave', 'Made of rubber']
-  const { players: [a], move, answers } = await game(t, 1, { prompts: own, location: 'school', rounds: 5 })
+  const { players: [a, b], move, answers } = await game(t, 2, { prompts: own, location: 'school', rounds: 5 })
   assert.equal('location' in a, false)
   const seen = [(await move(a, 'start')).prompt]
   for (let i = 0; i < 90; i++) seen.push((await move(a, 'skip')).prompt)
   assert.deepEqual(seen.slice(0, 3).sort(), ['Made of rubber', 'Older than Dave', 'Smells like rain'])
   assert.equal(new Set(seen).size, seen.length)
-  await move(a, 'submit', { photo })
-  assert.equal(answers.length, 1)
-  const b = await move(null, 'create', { solo: true, prompts: ['Older than Dave'] })
-  await move(b, 'start')
-  await move(b, 'submit', { photo })
-  assert.equal(answers.length, 1)
+  for (const p of [a, b]) await move(p, 'submit', { photo })
+  assert.equal(answers.length, 2)
+  // Neither are games with the host's own prompts, or test games.
+  for (const settings of [{ prompts: ['Older than Dave'] }, { test: true }]) {
+    const c = await move(null, 'create', settings)
+    const d = await move({ code: c.code }, 'join', { name: 'D' })
+    await move(c, 'start')
+    for (const p of [c, d]) await move(p, 'submit', { photo })
+    assert.equal((await move(c, 'state')).phase, 'results')
+  }
+  assert.equal(answers.length, 2)
   for (const bad of ['text', [7], ['no'], ['x'.repeat(61)], Array.from({ length: 31 }, (_, i) => 'prompt ' + i)])
     await move(null, 'create', { prompts: bad }, 400)
 })
@@ -669,10 +674,9 @@ test('by rarity an unnamed photo is common, and it never passes a letter prompt'
   assert.ok(result.entries.find((e) => !e.object).points === 1)
   assert.deepEqual(answers.map((x) => x.object), ['astrolabe'])
   await t.test('letter prompt', async (t) => {
-    const solo = await game(t, 1, { random: 0 })
-    const [p] = solo.players
-    await solo.move(p, 'start')
-    await solo.move(p, 'submit', { photo, object: '' }, 400)
+    const { players: [p], move } = await game(t, 2, { random: 0 })
+    await move(p, 'start')
+    await move(p, 'submit', { photo, object: '' }, 400)
   })
 })
 
@@ -752,7 +756,7 @@ test('the people everyone waits for leave out those who closed the page', async 
 })
 
 test('the local server counts who got in, as the Worker does', async (t) => {
-  const { players: [a], move, get } = await game(t, 1, { solo: false })
+  const { players: [a], move, get } = await game(t, 1)
   const attempt = { id: crypto.randomUUID(), step: 1, bumpy: true, phone: 'android-chrome' }
   for (let i = 0; i < 2; i++) await move({ code: a.code }, 'join', { name: 'B', key: a.token.replace(/^./, '0'), attempt })
   const report = { phone: 'iphone-safari', list: [{ id: crypto.randomUUID(), step: 1, kind: 'refused', reason: 'code', ago: 0 }] }
@@ -783,14 +787,17 @@ test('the host changes the game from the lobby, and between games', async (t) =>
   assert.equal((await move(a, 'next')).rounds, 5)
 })
 
-test('a host can start alone on purpose, and a friend can still join', async (t) => {
-  const { players: [a], move } = await game(t, 1, { solo: false })
+test('nobody plays alone, even from an old page that asks to', async (t) => {
+  const { players: [a], move } = await game(t, 1, { solo: true })
+  assert.match(a.code, /^\d+$/)
   await move(a, 'start', {}, 403)
-  const alone = await move(a, 'start', { alone: true })
-  assert.deepEqual([alone.phase, alone.solo], ['hunt', true])
-  const b = await move({ code: a.code }, 'join', { name: 'Late' })
-  assert.deepEqual([b.phase, b.solo, b.total], ['hunt', false, 2])
-  await move(a, 'submit', { photo, object: 'abacus' })
-  const result = await move(b, 'submit', { photo, object: 'mug' })
-  assert.deepEqual(result.players.map((p) => p.score), [3, 1])
+  await move({ code: a.code }, 'join', { name: 'Friend' })
+  assert.equal((await move(a, 'start')).phase, 'hunt')
+})
+
+test('a picture can be one emoji and nothing else', async (t) => {
+  const { move } = await game(t, 1)
+  const faceOf = async (avatar) => (await move(null, 'create', { avatar })).players[0].avatar
+  for (const good of ['emoji:🦝', 'emoji:🗿', 'emoji:🕵️']) assert.equal(await faceOf(good), good)
+  for (const bad of ['emoji:', 'emoji:🦝🦝', 'emoji:hi', 'emoji:<b>', '🦝']) assert.equal(await faceOf(bad), null)
 })

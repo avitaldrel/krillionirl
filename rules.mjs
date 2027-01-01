@@ -10,7 +10,6 @@ function randomInt(min, max) {
   const value = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
   return min + Math.floor((value / 2 ** 32) * (max - min))
 }
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 // Without a vote, the rarer the object the better: common, uncommon, rare, one of a kind.
 const tiers = [10, 40, 70, 100]
 const pointsFor = (object) => tiers.indexOf(rarity(object)) + 1
@@ -96,25 +95,17 @@ const secondChoices = [60, 90, 120, 180]
 
 function makeRoom(rooms, data, { code: assigned, longCode }) {
   check(rooms.size < 5000, 'All rooms are busy. Try again later.', 503)
-  const { solo = false } = data
   const rounds = Number(data.rounds ?? 3)
   const seconds = Number(data.seconds ?? 90)
   check(
     roundChoices.includes(rounds) &&
-      secondChoices.includes(seconds) &&
-      typeof solo === 'boolean',
+      secondChoices.includes(seconds),
     'Invalid game settings.'
   )
   const own = ownPrompts(data.prompts ?? [])
   let code = assigned
   for (let n = 0; !code || rooms.has(code); n++) {
-    // Nobody types a solo code, so those never use up the short ones.
-    code = solo
-      ? Array.from(
-          { length: 5 },
-          () => alphabet[randomInt(alphabet.length)]
-        ).join('')
-      : longCode || n >= 4 || rooms.size >= 700
+    code = longCode || n >= 4 || rooms.size >= 700
       ? String(randomInt(1000, 10000))
       : String(randomInt(100, 1000))
   }
@@ -123,7 +114,8 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
     own,
     rounds,
     seconds,
-    solo,
+    // A room for trying things out. Nothing from it is recorded.
+    test: data.test === true,
     version: 0,
     players: [],
     entries: [],
@@ -138,7 +130,9 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
 // A broken optional selfie must never cost someone their seat.
 function avatarFor(value, photos, fallback = null) {
   if (value === null) return null
-  if (typeof value === 'string' && /^creature:(?:[0-9]|1[01])$/.test(value)) return value
+  // One emoji, or a drawing that an older page still offers.
+  if (typeof value === 'string' && value.length <= 24 &&
+      (/^creature:(?:[0-9]|1[01])$/.test(value) || /^emoji:\p{RGI_Emoji}$/v.test(value))) return value
   try {
     return '/p/' + savePhoto(photos, value, 30_000)
   } catch (error) {
@@ -148,12 +142,10 @@ function avatarFor(value, photos, fallback = null) {
 }
 
 function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250) {
-  // Somebody who started alone in a normal room can still be joined.
-  check(!room.solo || !room.players.length || /^\d/.test(room.code), 'That’s a solo game.', 403)
   check(!room.locked, 'Ask the host to unlock this room.', 403)
   check(room.players.length < maxPlayers, 'Room is full. Start another game.', 403)
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
-  name = name.slice(0, 20) || (room.solo ? 'You' : 'Player')
+  name = name.slice(0, 20) || 'Player'
   const names = new Set(room.players.map((p) => p.name.toLowerCase()))
   const base = name
   for (let n = 2; names.has(name.toLowerCase()); n++) {
@@ -170,7 +162,6 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
     away: false,
     seat: room.entries.length ? randomInt(room.entries.length) : 0,
   }
-  if (room.players.length) room.solo = false
   room.players.push(player)
   return player
 }
@@ -273,7 +264,7 @@ function finish(room, now, answers, winners) {
     e.winner = won.has(e)
     scores.get(e.playerId).score += e.points
     // A host may have written anything in their own prompt, so keep no record.
-    if (!room.personal && e.object) answers.push({
+    if (!room.personal && !room.test && e.object) answers.push({
       prompt: room.prompt, judge: 'niche', object: e.object,
       votes: e.votes ?? 0, players: scores.size, time: now,
     })
@@ -440,7 +431,6 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     version: room.version,
     host: owner.id,
     phase, round, rounds, seconds,
-    solo: room.solo,
     prompt: room.prompt,
     // In a revote the names would give away whose photos are up. Sudden death
     // announces its players before anyone has taken one.
@@ -558,11 +548,10 @@ export function act(rooms, data, options = {}) {
         break
       case 'start':
         check(
-          phase === 'lobby' && (room.solo || data.alone === true || players.length >= 2),
+          phase === 'lobby' && players.length >= 2,
           'Wait for another player.',
           403
         )
-        room.solo = players.length === 1
         hunt(room, now)
         room.round = 1
         break
@@ -616,7 +605,7 @@ export function act(rooms, data, options = {}) {
         if (phase === 'end') {
           room.champions = null
           for (const player of players) player.score = 0
-          if (room.solo || players.length > 1) {
+          if (players.length > 1) {
             hunt(room, now)
             room.round = 1
           } else {
@@ -624,7 +613,7 @@ export function act(rooms, data, options = {}) {
             room.phase = 'lobby'
             room.round = 0
           }
-        } else if (room.finalists || players.length < 2 && !room.solo) {
+        } else if (room.finalists || players.length < 2) {
           end(room, now)
         } else if (room.round >= room.rounds && leaders(room).length === 1) {
           end(room, now)

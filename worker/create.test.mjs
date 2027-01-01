@@ -27,7 +27,6 @@ test('normally one room, no hint, and the same key finds it again', async () => 
   assert.deepEqual(asked.map((a) => a.hint), [undefined, undefined])
   const other = await create(env, { ...data, key: crypto.randomUUID() })
   assert.notEqual(other.data.code, first.data.code)
-  assert.match((await create(env, { ...data, solo: true })).data.code, /^[A-Z]{5}$/)
 })
 
 test('a code in use is skipped without leaving the region', async () => {

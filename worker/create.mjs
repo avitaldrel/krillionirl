@@ -13,8 +13,7 @@ export async function create(env, data, { patience = 2500, total = 8500 } = {}) 
   for (let i = 0; i < 24 && Date.now() < end; i++) {
     const bytes = new TextEncoder().encode(key + i)
     const random = new Uint32Array(await crypto.subtle.digest('SHA-256', bytes))
-    // Nobody types a solo code, so those never use up the short ones.
-    const code = data.solo || i >= 20
+    const code = i >= 20
       ? Array.from(random.slice(0, 5), (n) => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[n % 24]).join('')
       : String(i < 10 ? 100 + (random[0] % 900) : 1000 + (random[0] % 9000))
     const where = failures ? { locationHint: elsewhere[(failures - 1) % elsewhere.length] } : undefined
