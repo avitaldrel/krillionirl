@@ -49,7 +49,7 @@ const timed = (s) => s.phase === 'hunt' || s.phase === 'vote'
 const time = (left) => (left > 99 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : String(left))
 const clock = (s, cls = '') => `<span class="big clock ${cls}" role="timer">${time(s.remaining)}</span>`
 const menu = (s) =>
-  `<div class="controls">${button('sound', s.muted ? 'Unmute' : 'Mute', 'audio')}${button('menu', 'Menu')}</div>`
+  `<div class="controls">${s.phase === 'hunt' ? '' : button('sound', s.muted ? 'Unmute' : 'Mute', 'audio')}${button('menu', 'Menu')}</div>`
 const room = (code) => `<span class="room-id">${escape(code)}</span>`
 const close = button('close', 'Close')
 const head = (left, right = '', middle = '') =>
@@ -242,14 +242,24 @@ function waiting(s, done, count, total) {
   }</p>`
 }
 
-// One rule on each floor that IRL falls through, see scene.js. After that, rooms know them.
-const den = '<canvas class="den" aria-hidden="true"></canvas>'
-const rules = ['Find something that fits the prompt', 'Take its photo', 'Most niche wins']
-export const starting = (s) =>
-  `<section class="screen start">${den}<div class="strip">${(s.intro > 2
-    ? rules.map((text, i) => `<b class="big">${i + 1}</b><p class="big">${text}</p>`)
-    : [`<b class="big">${s.tiebreak ? 'Sudden death' : `Round ${s.round}`}</b>`]
-  ).map((words) => `<div>${words}</div>`).join('')}</div></section>`
+// The page for finding something: the clock, the prompt in a viewfinder, one line
+// and one button. Everything else is in the menu. Later rounds open on the same page
+// with only the round in the viewfinder, so the prompt lands where people look.
+const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><header>${clock(s)}${button('menu', 'Menu')}</header>
+  <div class="body"><div class="aim">${fit(title, 'prompt')}</div><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
+    <small>${s.submits ? `${s.submits} of ${s.hunters || s.total} pictures in` : ''}</small></div></section>`
+
+// Before the first round every phone shows a small phone taking a picture, and then
+// voting. `late` is how many seconds of it this phone missed. The pictures are in
+// public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
+export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
+const lesson = (late) => `<section class="screen start" style="--late:${-late.toFixed(2)}s"><ol class="steps">
+  <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
+  <div class="show" aria-hidden="true"><div class="phone">${demo
+    .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
+    .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand">👆</i></div></div></section>`
+export const starting = (s, late = 0) =>
+  s.intro > 2 ? lesson(late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 
 export function hunt(s, ui) {
   const photo = ui.photo || (s.mine && s.mine.src)
@@ -267,11 +277,7 @@ export function hunt(s, ui) {
     return screen('sent', top(s),
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
         <div>${button('rename', 'Change it')}</div>${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div>`)
-  // The button sits right under what it is for, where a thumb rests, and not on the
-  // edge of the phone.
-  return screen('seek', den + top(s, { big: true }),
-    `<p class="ask-for">Find something that fits:</p>${fit(s.prompt, 'prompt')}${button('camera', 'Open camera', 'big go')}
-    <div class="under">${clock(s, 'left')}<p>${s.tiebreak ? 'Sudden death. ' : ''}Most niche wins<small>${s.submits} of ${s.hunters || s.total} photos in</small></p></div>`)
+  return seek(s, s.prompt)
 }
 
 /* Vote. The photos are the screen. */

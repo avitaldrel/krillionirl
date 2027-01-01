@@ -74,11 +74,7 @@ import('/sound.js').then((m) => {
 // The home screen's picture.
 let scene = () => {}
 const drawScenes = () => scene(document.querySelectorAll('.scene'))
-// And the room under the prompt, with the fall that starts a round.
-let descend = () => {}
-const drawDen = () =>
-  descend($('.den'), () => ({ at: state.intro + state.seconds - (endsAt - Date.now()) / 1000, length: state.intro, round: state.round || 1, rules: state.intro > 2 ? 3 : 1 }))
-import('/scene.js').then((m) => (({ scene, descend } = m), drawScenes(), drawDen()), console.warn)
+import('/scene.js').then((m) => ((scene = m.scene), drawScenes()), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
@@ -171,7 +167,7 @@ const counts = counter({ off: testing || robot })
 
 // `panel` is the menu or something behind it, `open` a photo tapped while voting,
 // and `step` how much of the results is showing.
-const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, starting: false, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
+const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, starting: false, late: 0, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
@@ -232,7 +228,7 @@ const gameKey = (s) => [s.phase, s.round, s.huntId, Boolean(s.tiebreak)].join()
 function gameHtml() {
   const s = { ...state, muted: sound.muted, canShare }
   if (s.phase === 'hunt') s.remaining = Math.min(s.remaining, s.seconds)
-  if (ui.starting) return screens.starting(s)
+  if (ui.starting) return screens.starting(s, ui.late)
   if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() })
   if (ui.panel === 'players') return screens.playersPanel(s, link, location.host)
   if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
@@ -318,7 +314,6 @@ function paint() {
   paintedView = view
   fitAll()
   drawScenes()
-  drawDen()
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
@@ -586,7 +581,10 @@ function accept(s) {
     // The clock waits for the start, and the start ends on time even between ticks.
     const start = s.phase === 'hunt' ? s.remaining - s.seconds : 0
     ui.starting = start > 0
+    ui.late = Math.max(0, s.intro - start)
     if (ui.starting) setTimeout(tick, start * 1000 + 5)
+    // The pictures in it load while people are still joining.
+    if (s.phase === 'lobby') for (const src of screens.demo) new Image().src = src
     // Someone who reloads has seen it already, so they get the scores at once.
     if (before && screens.hasReveal(s)) ui.step = -1
     if (before && before.phase === 'end' && s.phase === 'lobby') replay = s.code
@@ -1507,9 +1505,8 @@ function tick() {
   if (!timed && !resting) return
   if (ui.starting) {
     if (endsAt - Date.now() > state.seconds * 1000) return
-    // It lands, and there is the prompt.
     ui.starting = false
-    play('burst')
+    play('reveal')
     buzz(60)
     return paint()
   }

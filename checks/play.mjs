@@ -233,7 +233,7 @@ try {
   await shot(ben, '8-lobby-again-guest')
   check(true, 'somebody new gets in between games')
   await ann.click('[data-do=start]')
-  await Promise.all([...rest, eve].map((p) => p.waitForSelector('body[data-scene=hunt] .seek')))
+  await Promise.all([...rest, eve].map((p) => p.waitForSelector('body[data-scene=hunt] .go')))
   check(true, 'Start takes everyone along, the new player too')
   const fay = await phone('Fay')
   all.push(fay)

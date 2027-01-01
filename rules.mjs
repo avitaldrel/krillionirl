@@ -203,8 +203,8 @@ function clearRound(room) {
   room.prompt = ''
 }
 
-// Every phone plays the start of a round together before the clock runs: the rules
-// the first time a room plays, and only the round after that.
+// Every phone plays the start of a round together before the clock runs: how to play
+// the first time, which is --t in style.css, and only the round after that.
 const rulesSeconds = 7
 const roundSeconds = 2
 

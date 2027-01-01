@@ -116,9 +116,11 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 
 ## The start of a round (January 1, 2027)
 
-Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, it isn't clear what to do, and every phone should show that the game is starting and then the rules. He found the first version more natural. Three options are in [hunt.html](design/hunt.html): the first copy brought back, the fall, and a camera that is already on. The fall is the one built.
+Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, and it isn't clear what to do. He turned down a first answer where IRL fell through three floors of rules: nobody knows why it says IRL there. He asked for a clear animation of taking a picture and voting on it, fewer menus, and last night's black and orange version (`42b17bf`) as the reference.
 
-- **The fall:** IRL smashes through a store, an office and a museum, and each floor is one rule: find something that fits the prompt, take its photo, most niche wins. It lands in the room under the prompt. Seven seconds the first time a room plays, two seconds with only the round after that, none after a swapped prompt. `intro` in `rules.mjs` holds the clock until it lands, so nobody loses time and every phone plays it together.
-- **The button** is right under the prompt, where a thumb rests. Above the prompt it says "Find something that fits:", because a prompt alone doesn't say what to do.
+- **Before the first round** every phone shows two lines, take a picture of something that fits the prompt and vote for the most niche one, over a small phone that does both. Seven seconds, then the prompt. It is HTML and CSS with four of the CC0 pictures from `public/test`, smaller, in `public/start`.
+- **Before later rounds** only the round shows, for two seconds, in the viewfinder where the prompt is about to appear. A swapped prompt has no start. `intro` in `rules.mjs` holds the clock meanwhile, so nobody loses time.
+- **The prompt page** has the clock, the prompt in a viewfinder, one line, one button and Menu. The room code and Mute are in the menu. The button is right under the prompt, where a thumb rests. How many pictures are in shows once there is one.
+- **Orange** is for the hunt: the prompt, the camera, the name and the wait after it. Other screens keep their colors.
 - **Lettering:** Atkinson Hyperlegible Next for everything people read, in normal capitals. Departure Mono is only for the logo and inside the drawn rooms.
-- With reduced motion on, each floor simply replaces the one before.
+- With reduced motion on, both lines are bright and the small phone shows the vote.
