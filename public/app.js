@@ -152,7 +152,7 @@ const play = (name, left) => {
     if (name === 'scene') {
       const scene = state && { end: 'results' }[state.phase] || (state && state.phase)
       sound.musicOn = Boolean(state) && state.me === state.host
-      sound.music(scene || null)
+      sound.music(scene || null, state && state.total > 1)
     } else sound.play(name, left)
   } catch (err) {
     console.warn(err)
@@ -550,7 +550,10 @@ function accept(s) {
   if (s.phase === 'results' && moved) keepWinners(s)
   paint()
   if (moved || first) arrive(before)
-  else if (s.phase === 'lobby' && s.total > before.total) play('join')
+  else if (s.phase === 'lobby' && s.total > before.total) {
+    play('scene')
+    play('join')
+  }
   if (s.live && !socket) connectLive()
   if (!s.live && socket) {
     socket.close()
