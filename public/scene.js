@@ -5,6 +5,15 @@
 // place is written into .place. Without this file the home screen still works.
 
 const LOOP = 7 // seconds in each place
+// People leave the home screen quickly, so the first drop starts almost at once and the next
+// ones come sooner: 4.75 seconds in the first place, 6 in the second, then LOOP. The time
+// comes out of the letters' rest, between the dust settling and the way up.
+const hurry = (t) => {
+  t += 0.25
+  if (t > 3.5) t += 2
+  if (t > LOOP + 4.5) t += 1
+  return t
+}
 const places = ['house', 'store', 'park', 'office', 'mall', 'school', 'hotel', 'airport', 'museum']
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -763,11 +772,12 @@ function drawLetters(x, r, e, sink) {
     })))
   return bottom
 }
-function draw(stage, t) {
+// `t` is seconds since the page opened, `at` the moment in the loop.
+function draw(stage, t, at) {
   const { canvas, pen: x, room, show } = stage
   const { top, floor, left } = room
-  const k = Math.floor(t / LOOP)
-  const e = t - k * LOOP
+  const k = Math.floor(at / LOOP)
+  const e = at - k * LOOP
   const name = show ? show.place(k) : nth(k)
   if (!show) for (const el of canvas.parentElement.querySelectorAll('.place')) if (el.textContent !== name) el.textContent = name
   // A keyboard leaves no height to fall through.
@@ -799,7 +809,7 @@ function frame() {
   const t = calm.matches ? 4 : performance.now() / 1000 - began
   for (const stage of stages.values())
     // Each floor starts a little after the one above, and rests while out of sight.
-    if (measure(stage)) draw(stage, calm.matches ? t : t - stage.late)
+    if (measure(stage)) draw(stage, t, calm.matches ? t : stage.show ? t - stage.late : hurry(t))
 }
 
 // Called after every paint. Moving from home to the code keeps the same moment.

@@ -1157,7 +1157,7 @@ function named() {
   const field = main.querySelector('.home [name=name]')
   const name = field.value.trim()
   if (name) return name
-  form.error = 'Type your name first.'
+  form.error = 'Any name works.'
   paint()
   pointAt(field)
 }
