@@ -60,20 +60,46 @@ const screen = (cls, header, body, foot = '') =>
 const rule = (text) => `<p class="rule">${text}</p>`
 // A busy server hands out a longer one.
 const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long' : ''}">${s.code}</h1>`
-const qr = (s, link) =>
-  `<div class="qr" role="img" aria-label="QR code to join room ${s.code}">${link.code === s.code ? link.svg : ''}</div>`
+const qr = (s, link) => (link.code === s.code ? link.svg : '')
+// Everything that gets people in: scan it, type it, or send it.
+const invite = (s, link) => `<div class="invite">
+  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Tap to enlarge</span></button>
+  <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : 'Scan or enter this code'}</p>${number(s)}</div>
+  <div class="sends">${
+    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big main') : '') + button('copy', 'Copy link', s.canShare ? 'big' : 'big main')
+  }</div></div>`
 
 /* Before a game */
 
 // scene.js draws on the canvas, drops IRL under the title, and changes the place.
 const stage = '<canvas class="scene" aria-hidden="true"></canvas>'
-const logo = '<h1 class="big logo" aria-label="KrillionIRL">Krillion<span>IRL</span></h1>'
+const logo = '<h1 class="big logo" aria-label="KRILLIONIRL">Krillion<span>IRL</span></h1>'
 const pitch = '<p class="pitch">Photograph the strangest <span>thing in this <b class="place">house</b>.</span></p>'
 
-export const home = ({ last }) => `<section class="screen home">${stage}
-  <div class="body">${logo}<div class="foot">${pitch}
+const nameField = (name, hint) =>
+  `<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="${hint}" value="${escape(name)}">`
+
+// One round, told on the floors below the first screen. scene.js plays each one in
+// a loop, and the photo taken on the second floor is the one that wins on the last.
+const floors = [
+  ['prompt', 'Everyone gets the same prompt'],
+  ['photo', 'Photograph something that fits. You have 90 seconds'],
+  ['vote', 'Everyone votes'],
+  ['win', 'Most niche wins'],
+]
+const how = `<div class="floors">${floors
+  .map(([show, text]) => `<section><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div><h2 class="big">${text}</h2></section>`)
+  .join('')}</div>
+  <div class="last"><p>Two people or more. Free, with no app and no account.</p>${button('play', 'Play', 'big')}<a class="text" href="/how-to-play">All the rules</a></div>`
+
+// Everyone needs a name, so that comes first. Then Host opens a room at once, and
+// Join only asks for the code.
+export const home = ({ last, name = '', error }) => `<div class="front"><section class="screen home">${stage}
+  <div class="body">${logo}<form class="foot" data-type="home" novalidate>${pitch}${problem(error)}
+    <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
     <div class="two">${button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
-    ${last ? button('return', `Back to room ${room(last)}`) : ''}</div></div></section>`
+    ${last ? button('return', `Back to room ${room(last)}`) : ''}</form></div></section>
+  ${button('how', 'How it works', 'text how')}${how}</div>`
 
 // One field on the floor of the same room.
 const question = (type, left, text, error, field, go) => `<form class="screen home ask" data-type="${type}" novalidate>${stage}
@@ -88,11 +114,9 @@ export const join = ({ code = '', error }) =>
     isCode(code) ? `Join ${room(code)}` : 'Join')
 
 // A guest lands here straight from the QR code, so this is where they learn what
-// the game is. A host has just read it.
+// the game is.
 export const name = ({ code, name = '', error }) =>
-  question('name', code ? `Room ${room(code)}` : 'New game', code ? pitch : '', error,
-    `<label>Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`,
-    code ? 'Join' : 'Open the room')
+  question('name', `Room ${room(code)}`, pitch, error, `<label>Your name${nameField(name, 'go')}</label>`, 'Join')
 
 // Shown until the room answers. It never gives up on its own.
 export function entering({ code, slow, dead, error }) {
@@ -106,13 +130,13 @@ export function entering({ code, slow, dead, error }) {
     : dead
     ? ['No answer', 'Check your signal. This page keeps trying.']
     : [code ? `Joining ${escape(code)}` : 'Opening your room', slow ? 'Slow connection. Your place is saved.' : '']
-  return screen('plain entering', head('KrillionIRL', slow || error ? button('home', 'Back') : ''),
+  return screen('plain entering', head('KRILLIONIRL', slow || error ? button('home', 'Back') : ''),
     `<h1 class="big">${title}</h1><p role="status">${text}</p>`)
 }
 
 // The one dead end: removed, or the game is over.
 export const out = ({ error }) =>
-  screen('plain', head('KrillionIRL'), `<h1 class="big">${escape(error)}</h1>`, slab('home', 'Home'))
+  screen('plain', head('KRILLIONIRL'), `<h1 class="big">${escape(error)}</h1>`, slab('home', 'Home'))
 
 /* Your picture. camera.js draws the selfie screen itself. */
 
@@ -140,17 +164,17 @@ export function lobby(s, link, { picked, site }) {
   if (!isHost(s))
     return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
-  const header = head(escape(site), menu(s))
-  const links = `${s.locked ? button('lock', 'Unlock the room') : button('share', 'Send the link')}${button('options', 'Options')}`
-  if (s.total < 2)
-    return screen('lobby alone', header,
-      `${qr(s, link)}<div class="side">${number(s)}<p>Scan or enter the code</p>
-        <div class="first">${faces(s, picked)}<div>${links}</div></div></div>`,
-      '<footer class="wait">Waiting for friends</footer>')
-  return screen('lobby', header,
-    `<div class="pair">${number(s)}${qr(s, link)}</div><div class="crowd grow">${faces(s, picked)}${s.total < 3 ? '<p class="few">Two can play. Three can vote.</p>' : ''}<div class="links">${links}</div></div>`,
-    slab('start', 'Start'))
+  // Get people in, see who is here, start. The rest is in the menu.
+  const alone = s.total < 2
+  return screen('lobby hosting' + (alone ? ' alone' : ''), head(`<span class="site">${escape(site)}</span>`, menu(s)),
+    `${invite(s, link)}<div class="crowd grow">${faces(s, picked)}${s.total === 2 ? '<p class="few">Two can play. Three can vote.</p>' : ''}</div>`,
+    alone ? '<footer class="wait">Waiting for friends</footer>' : slab('start', 'Start'))
 }
+
+// The code for a whole room to scan. White to the edges, so it reads from far away.
+export const codePanel = (s, link, site) =>
+  screen('huge', head(`<span class="site">${escape(site)}</span>`, close),
+    `<button type="button" class="qr" data-do="close" aria-label="Make the QR code smaller">${qr(s, link)}</button>${number(s)}`)
 
 /* Menu, and what sits behind it. At most one tap away from any screen. */
 
@@ -159,7 +183,7 @@ export const menuPanel = (s, { muted, stats }) => {
   return screen('list', top(s, { left: 'Menu', right: close }),
     `<h1 class="unseen">Menu</h1>${rule('Photograph a real thing that fits the prompt. Most niche wins.')}<div class="items">${[
       swap && button('skip', 'Swap prompt', 'big'),
-      isHost(s) && s.phase === 'end' && button('options', 'Options', 'big'),
+      isHost(s) && (s.phase === 'lobby' || s.phase === 'end') && button('options', 'Options', 'big'),
       button('players', 'Players', 'big'),
       button('selfie', 'My picture', 'big'),
       button('sound', muted ? 'Unmute' : 'Mute', 'big'),
@@ -170,8 +194,7 @@ export const menuPanel = (s, { muted, stats }) => {
 
 export const playersPanel = (s, link) =>
   screen('players', top(s, { left: 'Players', right: close }),
-    `<div class="pair">${number(s)}${qr(s, link)}</div><div class="side grow"><div class="links">${
-      button('share', 'Send the link')}${isHost(s) ? button('lock', s.locked ? 'Unlock the room' : 'Lock the room') : ''}</div>
+    `${invite(isHost(s) ? s : { ...s, locked: false }, link)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
       <ul class="people">${s.players
         .filter((p) => !p.left)
         .map((p) => `<li data-k="${p.id}"><span class="name">${escape(p.name)}${p.away ? ' <small>away</small>' : ''}</span>${

@@ -3,7 +3,7 @@ import * as screens from '/screens.js'
 
 // Browsers only open the camera on a secure page, and a seat taken on the other
 // one would be left behind. So nothing may start before the move.
-if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
+if (location.protocol === 'http:' && /^(test\.)?krillionirl\.com$/.test(location.hostname)) {
   location.replace('https:' + location.href.slice(5))
   throw Error('Moving to the secure page')
 }
@@ -11,8 +11,9 @@ if (location.protocol === 'http:' && location.hostname === 'krillionirl.com') {
 const $ = (s) => document.querySelector(s)
 const main = $('main')
 const query = new URLSearchParams(location.search)
-// krillionirl.com/?test fills your room with pretend players, see test.js.
-const testing = query.has('test')
+// krillionirl.com/?test, or any room you host on test.krillionirl.com, fills with
+// pretend players, see test.js.
+const testing = query.has('test') || location.hostname === 'test.krillionirl.com'
 // A test is never counted: not a room with pretend players, not anybody who joins
 // one, and not a browser run by a program.
 const uncounted = () => testing || robot || Boolean(state && state.test)
@@ -71,7 +72,8 @@ import('/sound.js').then((m) => {
 }, console.warn)
 // The home screen's picture.
 let scene = () => {}
-import('/scene.js').then((m) => ((scene = m.scene), scene($('.scene'))), console.warn)
+const drawScenes = () => scene(document.querySelectorAll('.scene'))
+import('/scene.js').then((m) => ((scene = m.scene), drawScenes()), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
@@ -197,9 +199,10 @@ function morph(from, to) {
 
 const gameKey = (s) => [s.phase, s.round, s.huntId, Boolean(s.tiebreak)].join()
 function gameHtml() {
-  const s = { ...state, muted: sound.muted }
+  const s = { ...state, muted: sound.muted, canShare }
   if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() && !(stats && stats.blocked) })
   if (ui.panel === 'players') return screens.playersPanel(s, link)
+  if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
   if (ui.panel === 'options') return screens.optionsPanel(ui)
   if (ui.panel === 'emoji') return screens.emojiPanel(s, { camera: !ui.blocked })
   if (ui.panel === 'leave') return screens.leavePanel(s)
@@ -224,7 +227,7 @@ function paint() {
     view === 'game'
       ? gameHtml()
       : view === 'home'
-      ? screens.home({ ...form, last: saved.code && Date.now() - saved.at < 3600_000 && saved.code })
+      ? screens.home({ name: saved.name || '', ...form, last: saved.code && Date.now() - saved.at < 3600_000 && saved.code })
       : screens[view]({ name: saved.name || '', ...form })
   // Only a room that answered can put a phone in one of its phases.
   document.body.dataset.scene = view === 'game' ? state.phase : view
@@ -248,7 +251,7 @@ function paint() {
     }
   }
   fitAll()
-  scene($('.scene'))
+  drawScenes()
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
@@ -461,7 +464,7 @@ async function createRoom(name) {
   remember({ creating: { key, at: Date.now() } })
   const s = await enter(
     { action: 'create', name, avatar: saved.avatar, key, ...((testing || robot) && { test: true }) },
-    { via: 'direct', fallback: (error) => show('name', { error }) }
+    { via: 'direct', fallback: (error) => show('home', { name, error }) }
   )
   if (!s) return
   track('room_created')
@@ -1129,13 +1132,38 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', follow)
 }
 
+// Both ways into a game start with the name on the home screen.
+function named() {
+  const field = main.querySelector('.home [name=name]')
+  const name = field.value.trim()
+  if (name) return name
+  form.error = 'Any name works.'
+  paint()
+  pointAt(field)
+}
+const glide = () => (calm.matches ? 'auto' : 'smooth')
 const actions = {
   home: () => home(),
-  host: () => show('name'),
-  join: () => show('join'),
+  host() {
+    const name = named()
+    if (name) createRoom(name)
+  },
+  join() {
+    const name = named()
+    if (!name) return
+    remember({ name })
+    show('join')
+  },
+  how: () => $('.floors').scrollIntoView({ behavior: glide() }),
+  play() {
+    $('.front').scrollTo({ top: 0, behavior: glide() })
+    $('.home [name=name]').focus({ preventScroll: true })
+  },
   return: () => enterRoom(saved.code, saved.name, 'return'),
   menu: () => panel('menu'),
-  close: () => panel(''),
+  // The big code goes back to where it was opened.
+  close: () => panel(ui.panel === 'code' ? ui.from : ''),
+  enlarge: () => panel('code', { from: ui.panel }),
   players: () => panel('players'),
   options() {
     // Prompts sent earlier are in the room, and this phone still has the text.
@@ -1223,8 +1251,8 @@ const actions = {
     if (!canShare) return actions.copy()
     try {
       await navigator.share({
-        title: 'KrillionIRL',
-        text: `Join my KrillionIRL game. Room ${state.code}`,
+        title: 'KRILLIONIRL',
+        text: `Join my KRILLIONIRL game. Room ${state.code}`,
         url: link.url,
       })
     } catch (err) {
@@ -1242,7 +1270,7 @@ const actions = {
 }
 addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || view !== 'game' || $('#krl-camera')) return
-  if (ui.panel) panel('')
+  if (ui.panel) actions.close()
   else if (ui.open) actions.shut()
 })
 document.addEventListener('pointerdown', () => (pressedAt = Date.now()))
@@ -1322,6 +1350,8 @@ main.addEventListener('submit', (event) => {
   if (type === 'find') return submitFind(b)
   if (type === 'options') return saveOptions(b)
   const field = event.target.querySelector('input')
+  // The keyboard goes away, and there are Host and Join.
+  if (type === 'home') return field.blur()
   const value = field.value.trim()
   const again = (error) => {
     form.error = error
@@ -1334,7 +1364,7 @@ main.addEventListener('submit', (event) => {
     return saved.name ? enterRoom(code, saved.name, 'code') : show('name', { code })
   }
   if (!value) return again('Any name works.')
-  return form.code ? enterRoom(form.code, value, form.code === invited ? openedBy : 'code') : createRoom(value)
+  return enterRoom(form.code, value, form.code === invited ? openedBy : 'code')
 })
 
 /* ---- Time */
