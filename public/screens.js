@@ -334,6 +334,7 @@ const onward = (s) => {
 function reason(s, winners) {
   const [one] = winners
   const object = `<span class="name">${objectOf(one)}</span>`
+  if (one.rarer) return `${one.votes ? `Tied, ${plural(one.votes, 'vote')} each` : 'Nobody voted'}. ${object} is rarer`
   if (one.votes === 0) return 'Nobody voted'
   if (one.votes === null || one.votes === undefined)
     return winners.length > 1 ? 'The game can’t choose' : `${object}, ${s.submits < 2 ? 'the only photo' : 'picked by the game'}`

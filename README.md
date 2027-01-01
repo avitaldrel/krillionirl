@@ -8,7 +8,7 @@ Play at https://krillionirl.com
 
 - **Join** by scanning the room's QR code or typing its code, like KF3, at any point in the game. Refreshing or losing signal keeps your place.
 - **Most niche wins.** Every vote is a point. With two players, the rarity of the object decides instead (`objects.mjs`).
-- **Ties** go to a quick revote, and a tied final to one sudden-death round.
+- **Ties** go to a quick revote, and a tied final to one sudden-death round. If the votes are still level, the rarer object wins.
 - **After the last round** the host takes everyone back to the same room, where more friends can join before the next Start.
 - **Hosts** choose the rounds and time, can add their own prompts, and can lock the room or remove someone.
 - **Big rooms:** past eight players, each phone votes on six photos, dealt so every photo is seen about equally often.
@@ -23,7 +23,7 @@ Needs Node.js 24.2 or newer. Run `npm start`, then open http://localhost:3177. P
 
 | Part | Where |
 | --- | --- |
-| Rules, as one pure function | `rules.mjs`, `prompts.mjs`, `objects.mjs` |
+| Rules, as one pure function | `rules.mjs`, `prompts.mjs`, `objects.mjs`, `words.mjs` |
 | Pages, no framework or build step | `public/` |
 | Local host | `server.mjs` |
 | Live host on Cloudflare | `worker/`: one Durable Object per room, WebSockets, D1 for totals |
@@ -48,6 +48,7 @@ There are no accounts. Photos are deleted within an hour and rooms within a day 
 
 - The way phones join and reconnect follows [Elliot Drel's games](https://github.com/ElliotDrel/Elliots-Games) (MIT).
 - The look is inspired by Krillion. This project is not affiliated with it and uses none of its art or text.
+- Names of real things: [WordNet 3.0](https://wordnet.princeton.edu), Copyright 2006 by Princeton University. Its license is in `words.mjs`.
 - QR codes: [uqr](https://github.com/unjs/uqr) (MIT). Font: [Departure Mono](https://departuremono.com) by Helena Zhang, under the OFL license beside it in `public/departure`.
 - Music: [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic) and Breath by HoliznaCC0, both CC0, cut to loops.
 - Sound effects: mixed by `docs/sound/build.py` from instrument recordings in [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, and a [camera shutter](https://opengameart.org/content/camerashudder) from OpenGameArt. All CC0.
