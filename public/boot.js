@@ -24,17 +24,24 @@ function restyle(tries = 1) {
 
 // Lost scripts need the whole page again, a little later each time. `name` outlives
 // a reload even when storage is blocked.
+const tries = Number(/^boot(\d)$/.exec(name)?.[1] ?? 0)
+let checked = false
+function check() {
+  if (checked) return
+  checked = true
+  if (document.readyState !== 'loading' && !document.querySelector('.boot')) return void (name = '')
+  // net.js counts this once the game loads. Without an invitation nobody was kept
+  // out of a room, so that must not count as somebody who could not join.
+  try {
+    if (new URLSearchParams(location.search).get('join')) localStorage.setItem('krillionirl-boot', Date.now())
+  } catch {}
+  if (tries >= 6) return
+  name = 'boot' + (tries + 1)
+  location.reload()
+}
 addEventListener('load', () => {
   restyle()
-  const tries = Number(/^boot(\d)$/.exec(name)?.[1] ?? 0)
-  setTimeout(() => {
-    if (!document.querySelector('.boot')) return void (name = '')
-    // net.js counts this once the game loads.
-    try {
-      localStorage.setItem('krillionirl-boot', Date.now())
-    } catch {}
-    if (tries >= 6) return
-    name = 'boot' + (tries + 1)
-    location.reload()
-  }, 1500 * (tries + 1))
+  setTimeout(check, 1500 * (tries + 1))
 })
+// A file that hangs, neither arriving nor failing, holds back `load` for minutes.
+setTimeout(check, 12000 + 4000 * tries)
