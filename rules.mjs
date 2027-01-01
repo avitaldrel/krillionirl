@@ -204,7 +204,12 @@ function clearRound(room) {
   room.prompt = ''
 }
 
-function hunt(room, now) {
+// Every phone plays the start of a round together before the clock runs: the rules
+// the first time a room plays, and only the round after that.
+const rulesSeconds = 7
+const roundSeconds = 2
+
+function hunt(room, now, intro = room.used.length ? roundSeconds : rulesSeconds) {
   const own = room.own?.pop()
   const prompt = own ?? pickPrompt(room.used)
   clearRound(room)
@@ -213,7 +218,8 @@ function hunt(room, now) {
   room.personal = own !== undefined
   room.used.push(prompt)
   room.phase = 'hunt'
-  room.deadline = now + room.seconds * 1000
+  room.intro = intro
+  room.deadline = now + (intro + room.seconds) * 1000
 }
 
 const host = (room) => room.players.find((p) => !p.away) ?? room.players[0]
@@ -475,7 +481,9 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     tied: players.filter((p) => room.finalists?.includes(p.id)).map((p) => p.id),
     tiebreak: Boolean(room.revote || (phase === 'hunt' && room.finalists)),
     huntId: room.huntId ?? null,
+    // During a hunt this starts with the seconds of `intro`.
     remaining: Math.max(0, Math.ceil((room.deadline - now) / 1000)),
+    intro: (phase === 'hunt' && room.intro) || 0,
     total: players.length,
     submits: entries.length,
     votes: players.filter((p) => p.vote).length,
@@ -601,7 +609,7 @@ export function act(rooms, data, options = {}) {
           'Cannot skip after a submission.',
           403
         )
-        hunt(room, now)
+        hunt(room, now, 0)
         break
       case 'submit': {
         check(
