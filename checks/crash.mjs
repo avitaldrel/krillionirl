@@ -2,10 +2,12 @@
 //   node checks/crash.mjs            starts its own server on this computer
 // It also pretends to be the live site, without reaching it, to see that a browser
 // run by a program is never counted there. Takes about 40 seconds.
+import { takeSlot } from './slot.mjs'
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 import { createServer } from '../server.mjs'
 
+await takeSlot()
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')
 const problems = []

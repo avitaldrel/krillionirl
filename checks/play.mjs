@@ -3,11 +3,16 @@
 //   node checks/play.mjs https://krillionirl-test.avitaldrel.workers.dev [screenshot folder]
 // Four phones join. One is removed, one loses signal while sending, and two are
 // still typing when the clock runs out. Takes about 90 seconds.
+import { takeSlot } from './slot.mjs'
+import { localGame } from './local-game.mjs'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join as path } from 'node:path'
 
-const [base = 'http://localhost:3000', shots] = process.argv.slice(2)
+await takeSlot()
+const [requested, shots] = process.argv.slice(2)
+const base = requested ?? await localGame()
+console.log('Checking', base)
 const shared = 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules'
 const { chromium, devices } = createRequire(path(process.env.PLAYWRIGHT_DIR ?? shared, 'x.js'))('playwright-core')
 if (shots) mkdirSync(shots, { recursive: true })

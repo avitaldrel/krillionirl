@@ -52,3 +52,9 @@ There are no accounts. Photos are deleted within an hour and rooms within a day 
 - QR codes: [uqr](https://github.com/unjs/uqr) (MIT). Font: [Departure Mono](https://departuremono.com) by Helena Zhang, under the OFL license beside it in `public/departure`.
 - Music: [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic) and Breath by HoliznaCC0, both CC0, cut to loops.
 - Sound effects: mixed by `docs/sound/build.py` from instrument recordings in [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, and a [camera shutter](https://opengameart.org/content/camerashudder) from OpenGameArt. All CC0.
+
+## Branch checks
+
+[GitHub Actions](https://github.com/avitaldrel/krillionirl/actions/workflows/branch.yml) runs the server and Worker tests and a four-phone Chrome game on code pushes outside main. A newer push cancels the older run on that branch. Results apply only to the tested commit. Cloudflare still handles production from main. Branch checks do not cover database migrations, the deployed Worker or the combined release.
+
+Locally, `node checks/play.mjs` and `node checks/failures.mjs` start a private server from this checkout when no URL is supplied. They require Chrome and playwright-core (set PLAYWRIGHT_DIR to its parent node_modules folder). The play, failures, crash, join and Worker load checks share a single slot on loopback port 47391 across worktrees. A busy slot waits up to 15 minutes and is released when the process exits.
