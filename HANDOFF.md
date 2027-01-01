@@ -7,7 +7,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 - **Live at https://krillionirl.com** since December 31, 2026, on Cloudflare's free plan. The code is on `main`.
 - `www.krillionirl.com` (Worker `krillionirl-www`, in `worker/www/`) and https://krillionirl.vercel.app (`vercel.json`) only forward there, keeping `?join=`.
 - **Failures, crashes and phones:** https://krillionirl.com/health.
-- **Alert:** GitHub runs `checks/site.mjs` every hour (`.github/workflows/site.yml`) and emails when the site is down, a game can't be played, or people were turned away because the free limit ran out.
+- **Alert:** GitHub runs `checks/site.mjs` twice an hour (`.github/workflows/site.yml`) and emails when the site is down, a game can't be played, or people were turned away because the free limit ran out.
 - **Google:** Search Console, signed in as the project's owner, property `krillionirl.com`, verified by a TXT record in Cloudflare. Keep that record.
 - **Test copy:** https://test.krillionirl.com with its own database. Host there and four pretend players join, send photos and vote (`public/test.js`); real phones can join too. The same copy at https://krillionirl-test.avitaldrel.workers.dev adds nobody, so point the checks at that one. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds and `checks/play.mjs` there, never on the live site. Browsers run by a program are never counted there, but requests sent straight to `/api` by a script still leave answers.
 - The repo is public. Never commit an environment file, a player's name or a photo.
