@@ -70,7 +70,7 @@ The room protocol is copied from [Elliot Drel's games](https://github.com/Elliot
 4. **Snapshots carry `version`.** It grows with every change. Phones ignore anything older than what they show.
 5. **Live updates are a bonus.** If the socket is blocked, polling every 5 s, and every second once a clock runs out, plays the whole game. Phones refresh on `visibilitychange`, `pageshow` and `online`.
 6. **A taken name is not an error.** The second Sam becomes "Sam 2".
-7. **A shared Wi-Fi is normal.** Limits never count people joining a real room. Only wrong codes count, and a correct code always gets in.
+7. **A shared Wi-Fi is normal.** One address may take 500 new seats a minute in one room, twice any venue's crowd. Past that, phones get a 429 and try again by themselves. Coming back to a seat never counts. Wrong codes are not limited yet.
 8. **Old and odd browsers work.** No hard dependency on `crypto.randomUUID`, `AbortSignal.timeout`, storage, WebSockets, or a secure page. In-app browsers that open from a QR scan count as normal phones.
 9. **Rooms last 24 hours** after the last move, so a code still works after dinner. Photos still go after one hour.
 
