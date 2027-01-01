@@ -803,3 +803,19 @@ test('a picture can be one emoji and nothing else', async (t) => {
   for (const good of ['emoji:🦝', 'emoji:🗿', 'emoji:🕵️']) assert.equal(await faceOf(good), good)
   for (const bad of ['emoji:', 'emoji:🦝🦝', 'emoji:hi', 'emoji:<b>', '🦝']) assert.equal(await faceOf(bad), null)
 })
+
+test('a shared link shows a picture, and search engines find both pages', async (t) => {
+  const server = createServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const get = (path) => fetch('http://127.0.0.1:' + server.address().port + path)
+  const page = await (await get('/')).text()
+  const image = /property="og:image" content="https:\/\/krillionirl\.com(.+?)"/.exec(page)[1]
+  const picture = await get(image)
+  assert.equal(picture.headers.get('content-type'), 'image/jpeg')
+  // WhatsApp drops larger pictures.
+  assert.ok((await picture.arrayBuffer()).byteLength < 300_000)
+  // Either one would make a shared ?join= link lose its room.
+  assert.doesNotMatch(page, /rel="canonical"|property="og:url"/)
+  assert.equal((await get('/how-to-play.html')).status, 200)
+})
