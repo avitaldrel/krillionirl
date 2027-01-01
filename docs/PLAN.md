@@ -148,7 +148,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
 
-`GET /p/<id>` returns image bytes with a `Cache-Control` of at most ten minutes. Ids are random UUIDs. A replaced photo gets a new id.
+`GET /p/<id>` returns image bytes with a `Cache-Control` of at most ten minutes for that phone. Cloudflare keeps a copy for one minute, so a removed photo's address stops working within that. Ids are random UUIDs. A replaced photo gets a new id.
 
 ### Rules for presence
 

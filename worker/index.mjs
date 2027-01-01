@@ -76,24 +76,28 @@ async function api(request, env, ctx, url, what) {
   if (attempt) ctx.waitUntil(countIn(env, 'in', attempt))
   return reply(body)
 }
-const image = ({ type, bytes }, age) => new Response(bytes, {
-  headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=' + age },
+const left = (expires, most) => Math.max(0, Math.min(most, Math.floor((expires - Date.now()) / 1000)))
+const image = (body, type, expires) => new Response(body, {
+  headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=' + left(expires, 600) },
 })
 
 // A crowd opens the same photos in the same minute, so this location keeps each
-// one after the first phone asks.
+// one after the first phone asks. Only for that minute: once a photo is removed, its
+// address must stop working. Phones that have it already keep it longer, because
+// asking again would use up the day's free requests.
 async function photo(env, ctx, url) {
   const match = /^\/p\/([A-Z\d]{3,5})-([a-f0-9-]{36})$/.exec(url.pathname)
   check(match, 'Not found.', 404)
   const key = url.origin + url.pathname
   const cached = await caches.default.match(key)
-  if (cached) return cached
+  if (cached) return image(cached.body, cached.headers.get('Content-Type'), Number(cached.headers.get('Photo-Ends')))
   const found = await ask(env, match[1], 'image', match[2])
   check(found, 'Not found.', 404)
-  const age = Math.floor((found.expires - Date.now()) / 1000)
-  const response = image(found, Math.max(0, Math.min(600, age)))
-  ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}))
-  return response
+  const { type, bytes, expires } = found
+  ctx.waitUntil(caches.default.put(key, new Response(bytes, { headers: {
+    'Content-Type': type, 'Cache-Control': 'public, max-age=' + left(expires, 60), 'Photo-Ends': expires,
+  } })).catch(() => {}))
+  return image(bytes, type, expires)
 }
 
 // Everything that went wrong on a phone. It keeps them until this says ok.

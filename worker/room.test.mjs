@@ -167,7 +167,7 @@ test('two hosts can never hold one code, and a repeated create finds its room', 
 })
 
 test('photos go when replaced, removed or over, and pictures can change', async (t) => {
-  const { base, move, game, live } = await open(t)
+  const { host, base, move, game, live } = await open(t)
   const [a, b, c] = await game(3)
   const get = async (src) => (await fetch(base + src + '?' + Math.random())).status
   const first = await move(b, 'join', { key: b.token, avatar: photo(1), order: 1 })
@@ -183,6 +183,17 @@ test('photos go when replaced, removed or over, and pictures can change', async 
   // Ask the room itself: nobody may have opened the old one, so no cache has it.
   assert.equal(await get(one.mine.src), 404)
   assert.equal(await get(two.mine.src), 200)
+  // The first answer comes from the room, the next from this location's copy.
+  const { default: cache } = await host.getCaches()
+  const kept = () => cache.match(base + two.mine.src)
+  for (let i = 0; i < 2; i++) {
+    const res = await fetch(base + two.mine.src)
+    assert.equal(Buffer.from(await res.arrayBuffer()).toString('base64'), photo(4).split(',')[1])
+    assert.equal(res.headers.get('content-type'), 'image/jpeg')
+    assert.match(res.headers.get('cache-control'), /^private, max-age=(600|59\d)$/)
+    await until(kept)
+  }
+  assert.equal((await kept()).headers.get('cache-control'), 'public, max-age=60')
   const phone = await live(b)
   await move(a, 'remove', { target: b.me })
   await until(() => phone.seen.includes('bye'), 1500)
