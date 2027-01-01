@@ -479,7 +479,9 @@ function accept(s) {
   const over = Math.abs(endsAt - Date.now()) < 900
   if (moved && over && before && ui.ticking) burst()
   const ends = Date.now() + s.remaining * 1000
-  endsAt = moved ? ends : Math.min(endsAt, ends)
+  // The wait after a round starts over for whoever comes back to an empty room.
+  const again = s.phase === 'results' && ends - endsAt > 3000
+  endsAt = moved || again ? ends : Math.min(endsAt, ends)
   if (!before || before.code !== s.code) {
     credentials = { code: s.code, token: s.token }
     remember({
@@ -534,7 +536,7 @@ function teach(s) {
   ui.lesson = s.phase === 'hunt' && saved.lesson === here
 }
 // The prompt, the photo alone, the name, and then the scores, on every phone at once.
-// Nothing after that moves by itself.
+// The next round follows by itself, when the clock under the scores runs out.
 async function unveil() {
   const mine = ui
   const final = state.phase === 'end'
@@ -582,6 +584,7 @@ function arrive(before) {
     if (before) play(s.tiebreak ? 'tie' : 'start')
     say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${s.remaining} seconds.`)
   } else if (s.phase === 'vote') {
+    ui.steppedAt = Date.now()
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
     say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
   } else if (s.phase === 'results' || s.phase === 'end') {
@@ -1190,6 +1193,8 @@ const actions = {
     paint()
   },
   async vote(b) {
+    // A vote is final, so a tap meant for the screen before must not be one.
+    if (Date.now() - ui.steppedAt < 700) return
     const { target } = b.dataset
     const voted = { seconds: spent(), sudden: state.tiebreak }
     const s = await act(b, 'Voting', 'vote', { target })
@@ -1388,10 +1393,12 @@ function tick() {
     wasUrgent = urgent
     fitAll()
   }
-  if (!timed) return
+  const resting = view === 'game' && state.phase === 'results'
+  if (!timed && !resting) return
   const total = hunting ? state.seconds : state.voteSeconds
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
   for (const el of document.querySelectorAll('.clock')) if (el.textContent !== text) el.textContent = text
+  if (resting) return
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {
     warn('10 seconds left', 10)
@@ -1420,7 +1427,7 @@ function tick() {
   if (ui.ticking && !ui.burst && Date.now() - endsAt < 1500) burst()
 }
 function pollDelay() {
-  const timed = state && ['hunt', 'vote'].includes(state.phase)
+  const timed = state && ['hunt', 'vote', 'results'].includes(state.phase)
   const late = Date.now() - endsAt
   if (limited) return 30000
   // The socket brings every change and checks itself. Ask only when a deadline
