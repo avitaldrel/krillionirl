@@ -24,8 +24,8 @@ const findScreen = `<div class="screen cam">
   <header><button type="button" class="text" data-cam="close">Back</button><h1 class="big caps" id="krl-camera-title" data-fit><span></span></h1><span class="big clock" role="timer"></span></header>
   <div class="body">${view}<div class="cam-help" hidden><h2 class="big"></h2><p></p><button type="button" class="text" data-cam="again">Try again</button></div></div>${shutter}</div>`
 const selfieScreen = `<div class="screen cam selfie">
-  <header><button type="button" class="text" data-cam="other">Use an emoji</button><button type="button" class="solid" data-cam="close">Skip</button></header>
-  <div class="body">${view}<h1 class="big" id="krl-camera-title"><span></span></h1></div>${shutter}</div>`
+  <header><button type="button" class="text" data-cam="other">Use an emoji</button></header>
+  <div class="body">${view}<h1 class="big" id="krl-camera-title"><span></span></h1></div><footer class="selfie-actions"><button type="button" class="solid" data-cam="close">Skip</button>${shutter}</footer></div>`
 
 // ---- Pictures
 

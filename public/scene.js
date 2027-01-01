@@ -582,6 +582,7 @@ const nth = (k) => places[((k % places.length) + places.length) % places.length]
 // letters this small, so each line is written 8 times as big and one pixel in 8 is kept.
 const LETTER = 7
 const write = (x, text, middle, y, color) => {
+  if (!text) return
   const font = '88px Departure'
   if (!document.fonts || !document.fonts.check(font)) return
   const w = text.length * LETTER
@@ -732,7 +733,7 @@ let began = 0
 function measure(stage) {
   const { canvas, show } = stage
   const area = canvas.parentElement.getBoundingClientRect()
-  if (area.bottom < 0 || area.top > innerHeight || !area.width) return false
+  if (area.bottom < 0 || area.top > innerHeight || !area.width || !area.height) return false
   const sharp = devicePixelRatio || 1
   const scale = Math.max(1, Math.floor(Math.min(area.width / 130, area.height / (show ? 130 : 200)) * sharp)) / sharp
   const w = Math.ceil(area.width / scale)
@@ -837,7 +838,12 @@ function frame() {
   const t = calm.matches ? 4 : performance.now() / 1000 - began
   for (const stage of stages.values())
     // Each floor starts a little after the one above, and rests while out of sight.
-    if (measure(stage)) draw(stage, t, calm.matches ? t : stage.show ? t - stage.late : hurry(t))
+    if (measure(stage)) {
+      const tutorial = stage.canvas.dataset.tutorial
+      const elapsed = (performance.now() - stage.started) / 1000 + stage.offset - Number(tutorial) * 3.5
+      if (tutorial == null || (elapsed >= 0 && elapsed < 3.5))
+        draw(stage, t, tutorial != null ? (calm.matches ? 4 : elapsed * 2) : calm.matches ? t : stage.show ? t - stage.late : hurry(t))
+    }
 }
 
 // Called after every paint. Moving from home to the code keeps the same moment.
@@ -846,7 +852,7 @@ export function scene(all) {
   let floors = 0
   for (const canvas of all) {
     const show = shows[canvas.dataset.show]
-    if (!stages.has(canvas)) stages.set(canvas, { canvas, pen: canvas.getContext('2d'), show, late: show ? ++floors * 0.5 : 0, room: {}, walls: {} })
+    if (!stages.has(canvas)) stages.set(canvas, { canvas, pen: canvas.getContext('2d'), show, late: show ? ++floors * 0.5 : 0, started: performance.now(), offset: Number(canvas.closest('.tutorial')?.dataset.late || 0), room: {}, walls: {} })
   }
   if (!timer && stages.size) timer = setInterval(frame, 50)
   frame()

@@ -1,7 +1,7 @@
 // Anyone can answer a prompt by looking around: at home, in a store, or in a
 // stranger's house. So no backstories ("Has outlived a relationship") and nothing
 // that needs a certain place. Short and plain: the photo is the joke. Up to six
-// words, no letters of the alphabet, and nothing that points at someone in the room.
+// words, with occasional easy letter prompts, and nothing that points at someone in the room.
 export const prompts = [
   'Worst pillow',
   'Worst blanket',
@@ -59,12 +59,16 @@ export const prompts = [
 
 // Nothing comes up twice until every prompt has. `used` then starts over, keeping
 // only the last one, so a skip never draws the one on the screen.
-export function pickPrompt(used = []) {
+export const letterPrompts = ['Find something that starts with A', 'Find something that starts with B', 'Find something that starts with C', 'Find something that starts with D', 'Find something that starts with F', 'Find something that starts with G', 'Find something that starts with H', 'Find something that starts with L', 'Find something that starts with M', 'Find something that starts with P', 'Find something that starts with R', 'Find something that starts with S', 'Find something that starts with T', 'Find something that starts with W']
+
+export function pickPrompt(used = [], letter = false) {
   const seen = new Set(used.map((item) => item.toLowerCase()))
-  const fresh = prompts.filter((item) => !seen.has(item.toLowerCase()))
+  const set = letter ? letterPrompts : prompts
+  const fresh = set.filter((item) => !seen.has(item.toLowerCase()))
   if (!fresh.length) {
+    if (letter) return pickPrompt(used, false)
     used.splice(0, used.length - 1)
-    return pickPrompt(used)
+    return pickPrompt(used, letter)
   }
   return fresh[Math.floor(Math.random() * fresh.length)]
 }

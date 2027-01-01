@@ -121,6 +121,8 @@ const known = new Set([
   'Bought at 3 a.m.',
 ])
 
+for (const letter of 'A B C D F G H L M P R S T W'.split(' ')) known.add('Find something that starts with ' + letter)
+
 function clean(name, details) {
   const out = {}
   for (const [key, check] of Object.entries(events[name])) {

@@ -7,7 +7,7 @@ Play at https://krillionirl.com
 ## How a game works
 
 - **Join** by scanning the room's QR code or typing its code, like KF3, at any point in the game. Refreshing or losing signal keeps your place.
-- **Most niche wins.** Every vote is a point. It takes three to start, because two could only vote for each other. If people leave and two remain, the game ends there and the most points win.
+- **Most niche wins.** Every vote earns 100 points. It takes three to start, because two could only vote for each other. If people leave and two remain, the game ends there and the most points win.
 - **Ties** go to a quick revote, and a tied final to one sudden-death round. If the votes are still level, the rarer object wins (`objects.mjs`).
 - **After the last round** the host takes everyone back to the same room, where more friends can join before the next Start.
 - **Hosts** choose the rounds and time, can add their own prompts, and can lock the room or remove someone.

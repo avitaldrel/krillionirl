@@ -1376,6 +1376,7 @@ document.addEventListener('click', (event) => {
   actions[b.dataset.do](b)
 })
 document.addEventListener('input', ({ target }) => {
+  if (target.name === 'name' && target.value.trim()) target.removeAttribute('aria-invalid')
   if (target.id === 'object') {
     ui.objectName = target.value
     keepDraft()
@@ -1401,7 +1402,7 @@ async function submitFind(b, timeUp) {
   // The second half of a double tap on the shutter lands on Send.
   if (!timeUp && !ui.objectName.trim() && Date.now() - ui.photoAt < 500) return
   if (!ui.objectName.trim() && !timeUp && !(state.mine && state.mine.object)) {
-    ui.nameError = 'Type what it is, then send.'
+    ui.nameError = 'Type in the name, then continue.'
     play('error')
     paint()
     return pointAt($('#object'))
@@ -1411,7 +1412,7 @@ async function submitFind(b, timeUp) {
   const replaced = Boolean(state.mine)
   const { shots } = ui
   let sent = { object: ui.objectName.trim(), huntId }
-  const s = await act(b || document.createElement('button'), 'Sending', 'submit', () => {
+  const s = await act(b || document.createElement('button'), 'Continuing', 'submit', () => {
     clearTimeout(saveTimer)
     const extra = unsent()
     if (extra) sent = extra
@@ -1447,7 +1448,9 @@ main.addEventListener('submit', (event) => {
   const again = (name, error) => {
     form.error = error
     paint()
-    pointAt(field(name))
+    const input = main.querySelector(`[name=${name}]`)
+    if (name === 'name') { input.setAttribute('aria-invalid', 'true'); say('Name is required') }
+    pointAt(input)
   }
   const name = field('name').value.trim()
   if (type === 'join') {
@@ -1455,9 +1458,9 @@ main.addEventListener('submit', (event) => {
     if (!screens.isCode(code)) return again('code', 'Type the code on the host’s screen, like KF3.')
     // The Go key under the code is the way to the name, not a mistake.
     if (!name && document.activeElement === field('code')) return field('name').focus()
-    return name ? enterRoom(code, name, 'code') : again('name', 'Any name works.')
+    return name ? enterRoom(code, name, 'code') : again('name', '')
   }
-  if (!name) return again('name', 'Any name works.')
+  if (!name) return again('name', '')
   return form.code ? enterRoom(form.code, name, form.code === invited ? openedBy : 'code') : createRoom(name)
 })
 

@@ -181,6 +181,7 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
     seat: room.entries.length ? randomInt(room.entries.length) : 0,
   }
   room.players.push(player)
+  if (room.phase === 'hunt' && room.huntPlayers && eligibility(room).hunt(player)) room.huntPlayers.push(player.id)
   return player
 }
 
@@ -205,14 +206,15 @@ function clearRound(room) {
 
 // Every phone plays the start of a round together before the clock runs: how to play
 // the first time, which is --t in style.css, and only the round after that.
-const rulesSeconds = 7
+const rulesSeconds = 14
 const roundSeconds = 2
 
 function hunt(room, now, intro = room.used.length ? roundSeconds : rulesSeconds) {
   const own = room.own?.pop()
-  const prompt = own ?? pickPrompt(room.used)
+  const prompt = own ?? pickPrompt(room.used, room.round === 0 || Math.random() < 0.1)
   clearRound(room)
   room.huntId = randomUUID()
+  room.huntPlayers = room.players.filter((p) => now < awayTime(p, 'hunt') && eligibility(room).hunt(p)).map((p) => p.id)
   room.prompt = prompt
   room.personal = own !== undefined
   room.used.push(prompt)
@@ -249,9 +251,10 @@ function leaders(room) {
 }
 
 function end(room, now) {
+  const finalWinners = room.finalists && room.entries.filter((e) => e.winner).map((e) => e.playerId)
   clearRound(room)
   room.finalists = null
-  room.champions = leaders(room)
+  room.champions = finalWinners?.length ? room.players.filter((p) => finalWinners.includes(p.id)).map((p) => p.id) : leaders(room)
   room.phase = 'end'
   room.since = now
 }
@@ -306,7 +309,6 @@ function settle(winners) {
   if (winners.length < 2) return winners
   const [rarest, ...others] = highest(winners, (e) => rarity(e.object))
   if (others.length) return [rarest, ...others]
-  rarest.points++
   rarest.rarer = true
   return [rarest]
 }
@@ -321,12 +323,12 @@ function countVotes(room, now, answers) {
     const ids = new Set(room.revote)
     const tied = entries.filter((e) => ids.has(e.playerId))
     const winners = votes.size ? highest(tied.slice(0, sample), count) : tied
-    if (winners.length === 1 && votes.size) winners[0].points++
+    for (const e of tied) { e.votes += count(e); e.points += 100 * count(e) }
     return finish(room, now, answers, settle(winners))
   }
   for (const e of entries) {
     e.votes = count(e)
-    e.points = e.votes
+    e.points = 100 * e.votes
   }
   // Without a single vote nobody wins the round. Sudden death has to end somehow.
   if (!votes.size && !room.finalists) return finish(room, now, answers, [])
@@ -400,7 +402,7 @@ function advancePhase(room, now, answers) {
   if (room.phase === 'hunt') {
     if (now < room.deadline + grace) {
       const eligible = eligibility(room)
-      const hunting = players.filter((p) => !p.away && eligible.hunt(p))
+      const hunting = players.filter((p) => eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away)))
       // The count settles it until the last few, and this runs for every move.
       if (deserted || entries.length < hunting.length) return
       const done = new Set(entries.map((e) => e.playerId))
@@ -408,7 +410,7 @@ function advancePhase(room, now, answers) {
     }
     // The only photo has nothing to be voted against.
     if (entries.length < 2) {
-      for (const e of entries) e.points = 1
+      for (const e of entries) e.points = 0
       return finish(room, now, answers, entries)
     }
     shuffle(entries)
@@ -468,6 +470,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     ...(p.token && p.token === room.creator && { creator: true }),
     avatar: p.avatar?.startsWith('/p/') ? src(p.avatar.slice(3)) : p.avatar ?? null,
     voted: Boolean(p.vote), submitted: finds.has(p.id),
+    ...(phase === 'hunt' && { hunting: eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away)) }),
   })
   const rows = listed.map(row)
   const seen = new Set(listed)
@@ -491,7 +494,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     submits: entries.length,
     votes: players.filter((p) => p.vote).length,
     // The people everyone is waiting for, and those who are done already.
-    hunters: phase === 'hunt' ? players.filter((p) => eligible.hunt(p) && (!p.away || finds.has(p.id))).length : 0,
+    hunters: phase === 'hunt' ? players.filter((p) => eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away) || finds.has(p.id))).length : 0,
     voters: phase === 'vote' ? players.filter((p) => eligible.vote(p) && (!p.away || p.vote)).length : 0,
     crowd: isCrowd(room),
     locked: Boolean(room.locked),

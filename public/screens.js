@@ -24,6 +24,8 @@ export const emojis = {
   '🦝': 'Raccoon', '🗿': 'Stone head', '🤡': 'Clown', '🍞': 'Bread',
   '🐌': 'Snail', '🧻': 'Toilet paper', '🦞': 'Lobster', '🥔': 'Potato',
   '🧄': 'Garlic', '🦷': 'Tooth', '🦠': 'Germ', '🐡': 'Blowfish',
+  '🍌': 'Banana', '🍍': 'Pineapple', '🥝': 'Kiwi', '🍐': 'Pear',
+  '🥥': 'Coconut', '🍋': 'Lemon', '🥑': 'Avocado', '🍉': 'Watermelon',
   '🦥': 'Sloth', '👺': 'Goblin', '🧦': 'Socks', '🪑': 'Chair',
 }
 const emojiOf = (avatar) => (/^emoji:(.+)$/u.exec(avatar || '') || [])[1]
@@ -80,7 +82,7 @@ const logo = '<h1 class="big logo" aria-label="KRILLIONIRL">Krillion<span>IRL</s
 const pitch = '<p class="pitch">Photograph the strangest <span>thing in this <b class="place">house</b>.</span></p>'
 
 const nameField = (name) =>
-  `<label>Your name<input name="name" maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`
+  `<label>Your name<input name="name" required maxlength="20" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" value="${escape(name)}"></label>`
 
 // One round, told on the floors below the first screen. scene.js plays each one in
 // a loop, and the photo taken on the second floor is the one that wins on the last. Each
@@ -124,7 +126,7 @@ export const join = ({ code = '', name = '', error, busy }) =>
 export const name = ({ code, name = '', error, busy }) =>
   code
     ? question('name', `Room ${room(code)}`, pitch, error, nameField(name), busy ? 'Joining' : 'Join', busy)
-    : question('name', 'Host', '', error, nameField(name), busy ? 'Opening' : 'Open the room', busy)
+    : question('name', 'Host', '', error, nameField(name), busy ? 'Opening' : 'Continue', busy)
 
 // Shown until the room answers. After half a minute of silence, app.js goes home.
 export function entering({ code, slow, dead, error }) {
@@ -235,8 +237,8 @@ const rivals = (s) => s.players.filter((p) => (s.tied || []).includes(p.id))
 
 // Names while it's a handful of people, and a count once it isn't.
 function waiting(s, done, count, total) {
-  const late = s.players.filter((p) => !p[done] && !p.away)
-  const some = !s.crowd && total === s.total && late.length && late.length < 4
+  const late = s.players.filter((p) => !p[done] && (done === 'submitted' ? p.hunting : !p.away))
+  const some = !s.crowd && late.length && late.length < 4
   return `<p class="wait">${
     some ? `Waiting for ${list(late.map((p) => (p.id === s.me ? 'you' : `<span class="name">${escape(p.name)}</span>`)))}` : `${count} of ${total} ${done === 'voted' ? 'voted' : 'in'}`
   }</p>`
@@ -247,17 +249,13 @@ function waiting(s, done, count, total) {
 // with only the round in the viewfinder, so the prompt lands where people look.
 const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><header>${clock(s)}${button('menu', 'Menu')}</header>
   <div class="body"><div class="aim">${fit(title, 'prompt')}</div><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
-    <small>${s.submits ? `${s.submits} of ${s.hunters || s.total} pictures in` : ''}</small></div></section>`
+    ${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></section>`
 
 // Before the first round every phone shows a small phone taking a picture, and then
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
 export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
-const lesson = (late) => `<section class="screen start" style="--late:${-late.toFixed(2)}s"><ol class="steps">
-  <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
-  <div class="show" aria-hidden="true"><div class="phone">${demo
-    .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
-    .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand">👆</i></div></div></section>`
+const lesson = (late) => `<section class="screen start tutorial" data-late="${late.toFixed(2)}" style="--late:${-late.toFixed(2)}s">${floors.map(([show, text], i) => `<section class="tutorial-step" style="--i:${i}"><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" data-tutorial="${i}" aria-hidden="true"></canvas></div></section>`).join('')}</section>`
 export const starting = (s, late = 0) =>
   s.intro > 2 ? lesson(late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 
@@ -270,9 +268,9 @@ export function hunt(s, ui) {
     // The prompt, not the room: it's what the name has to fit.
     return `<form class="screen compose" data-type="find" novalidate><header>${fit(s.prompt)}${clock(s)}${menu(s)}</header>
       <div class="body wide"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div>
-        <div class="named"><div><label for="object">What is it?</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
-          <input id="object" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" value="${escape(ui.objectName)}"></div></div>
-      <button class="big slab">${s.mine ? 'Save' : 'Send'}</button></form>`
+        <div class="named"><div><label for="object">Type in the name of it</label>${button('camera', 'Retake')}</div>${problem(ui.nameError)}
+          <input id="object" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="go" value="${escape(ui.objectName)}"></div></div>
+      <button class="big slab">${s.mine ? 'Save' : 'Continue'}</button></form>`
   if (s.mine)
     return screen('sent', top(s),
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
