@@ -78,8 +78,9 @@ await Promise.all(Object.keys(cameras).filter((c) => c !== 'working').map(async 
 try {
   const host = await phone('working')
   await host.goto(base)
-  await host.fill('[name=name]', 'Host')
   await host.click('[data-do=host]')
+  await host.fill('.ask [name=name]', 'Host')
+  await host.click('.ask .slab')
   await host.click('#krl-camera[data-stage=live] [data-cam=close]')
   // Even when the phone has forgotten that it asked.
   await host.evaluate(() => localStorage.setItem('krillionirl', JSON.stringify({ ...JSON.parse(localStorage.getItem('krillionirl')), asked: '' })))
