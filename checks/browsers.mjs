@@ -331,20 +331,15 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     tally.joined++
     await people(1)
   })
-  both('typed-code', async ({ room, phone, go, lobby, people, expect }) => {
+  both('typed-code', async ({ room, phone, go, type, lobby, people, expect }) => {
     const p = await phone()
     tally.attempts++
     const enter = async (code) => {
       await p.page.locator('input[name=code]:visible').fill(code)
-      for (let i = 0; i < 2; i++) {
-        const name = p.page.locator('input[name=name]:visible')
-        if (await name.count()) await name.fill('Typer')
-        await p.page.locator('form .slab:visible').click()
-        await wait(700)
-        if (!(await p.page.locator('input[name=name]:visible').count())) break
-      }
+      await p.page.locator('form .slab:visible').click()
     }
     await go(p.page, p.door.url + '/')
+    await type(p.page, 'Typer')
     await p.page.locator('[data-do=join]:visible').click()
     // Never handed out, because the letters repeat.
     await enter('zz9')
@@ -382,9 +377,8 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   both('host-and-qr', async ({ phone, go, lobby, expect }) => {
     const host = await phone({ script: (n) => (n ? { delay: 0 } : { fault: 'lost' }) })
     await go(host.page, host.door.url + '/')
-    await host.page.locator('[data-do=host]:visible').click()
     await host.page.locator('input[name=name]:visible').fill('Hostess')
-    await tapWhen(host.page)
+    await host.page.locator('[data-do=host]:visible').click()
     const code = await host.page.waitForFunction(() => /^[A-Z]{2}\d{1,3}$/.exec(document.querySelector('.number')?.innerText.trim() ?? '')?.[0], null, { timeout: 15000 })
       .then((h) => h.jsonValue(), () => { throw Error('the host never saw a room code after one lost reply') })
     await host.page.locator('.qr svg').first().waitFor().catch(() => { throw Error('the host’s screen has no QR code') })

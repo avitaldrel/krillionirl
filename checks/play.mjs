@@ -65,9 +65,8 @@ const rest = [ann, ben, cat]
 
 try {
   await ann.goto(base)
-  await ann.click('[data-do=host]')
   await ann.fill('[name=name]', 'Ann')
-  await ann.click('form .slab')
+  await ann.click('[data-do=host]')
   await ann.waitForSelector('.lobby .qr svg')
   check(true, 'a host types a name and sees the QR code next')
   const audio = ann.locator('header [data-do=sound]')
@@ -78,9 +77,13 @@ try {
   // An iPhone 13 with Safari's bars showing. The links were once pushed out of sight.
   const tall = ann.viewportSize()
   await ann.setViewportSize({ width: 390, height: 664 })
-  check(await ann.evaluate(() => document.querySelector('[data-do=options]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
+  check(await ann.evaluate(() => document.querySelector('[data-do=copy]').getBoundingClientRect().bottom <= document.querySelector('.wait').getBoundingClientRect().top), 'a host alone on a short phone sees every button')
   await ann.setViewportSize(tall)
   const code = (await ann.innerText('.lobby .number')).trim()
+  await ann.click('[data-do=enlarge]')
+  check(await ann.evaluate(() => document.querySelector('.huge .qr svg').getBoundingClientRect().width > innerWidth * 0.8) && (await ann.innerText('.huge .number')).trim() === code, 'a tap makes the QR code as wide as the phone')
+  await ann.click('.huge .qr')
+  await ann.click('.lobby [data-do=menu]')
   await ann.click('[data-do=options]')
   await ann.click('[data-key=rounds][data-value="1"]')
   await ann.click('[data-key=seconds][data-value="60"]')

@@ -252,6 +252,7 @@ header .text {
   padding: 0 var(--side);
   font-size: 20px;
   font-weight: 700;
+  color: var(--hot);
 }
 .problem:empty {
   display: none;
@@ -309,6 +310,75 @@ header .text {
   border-top: 2px solid var(--bg);
 }
 
+/* The front page scrolls: the first screen, and below it how a round goes. */
+.front {
+  position: fixed;
+  top: var(--seen, 0px);
+  right: 0;
+  left: 0;
+  height: var(--h, var(--full));
+  overflow: hidden auto;
+  background: var(--bg);
+}
+.front .home {
+  position: relative;
+  top: 0;
+  height: calc(var(--h, var(--full)) - 52px);
+}
+/* The way down stays in sight at the bottom of the first screen. */
+.how {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding-bottom: env(safe-area-inset-bottom);
+  text-align: center;
+}
+.keys .how {
+  display: none;
+}
+.keys .front .home {
+  height: var(--h);
+}
+.floors {
+  display: grid;
+}
+.view {
+  position: relative;
+  height: min(100vw, 54vh);
+  overflow: hidden;
+}
+.floors h2 {
+  max-width: 20em;
+  margin: 0 auto;
+  padding: 16px var(--side) 40px;
+  font-size: 26px;
+  line-height: 1.15;
+  text-align: center;
+}
+.last {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px var(--side) calc(28px + env(safe-area-inset-bottom));
+  font-size: 18px;
+  text-align: center;
+}
+.last .big {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  margin: 22px 0 8px;
+  color: var(--on-go);
+  background: var(--go);
+  font-size: 32px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.last a {
+  display: inline-block;
+  color: inherit;
+  padding-block: 12px;
+}
+
 /* Home. scene.js measures .logo and .foot, and builds the room between them. */
 .home > :not(.scene) {
   position: relative;
@@ -362,11 +432,40 @@ header .text {
   color: var(--hot);
   font-weight: 400;
 }
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  margin: 14px auto 0;
+  padding-left: 14px;
+  background: var(--bg);
+  border-bottom: 4px solid var(--go);
+}
+.who:focus-within {
+  border-color: var(--hot);
+}
+.who span {
+  flex: none;
+  color: var(--quiet);
+}
+.who input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  font-size: 24px;
+  border: 0;
+}
+.home .foot > .problem {
+  max-width: 640px;
+  margin: 12px auto -6px;
+  padding: 0;
+}
 .two {
   display: flex;
   gap: 12px;
   max-width: 640px;
-  margin: 18px auto 0;
+  margin: 12px auto 0;
 }
 .two button {
   flex: 1;
@@ -385,6 +484,15 @@ header .text {
   color: var(--on-go);
   background: var(--hot);
   border-color: var(--hot);
+}
+/* It keeps the color of the tap while the room opens. */
+.two [aria-busy], .ask .slab[aria-busy] {
+  color: var(--on-go);
+  background: var(--hot);
+  border-color: var(--hot);
+}
+.two [aria-busy] {
+  font-size: min(32px, 7.4vw);
 }
 .two + .text {
   display: block;
@@ -427,10 +535,10 @@ input:focus-visible {
   text-transform: uppercase;
 }
 /* A keyboard leaves room for the question and little else. */
-.keys .ask .logo {
+.keys .home .logo, .keys .front .pitch {
   display: none;
 }
-.keys .ask > .body {
+.keys .home > .body {
   justify-content: flex-end;
 }
 .plain .body {
@@ -493,6 +601,9 @@ input:focus-visible {
   aspect-ratio: 3 / 4;
   height: auto;
 }
+.hosting .faces li > .face, .hosting .faces .mine {
+  aspect-ratio: 1;
+}
 .faces li > span:last-child {
   display: block;
   padding: 5px 2px 10px 8px;
@@ -514,80 +625,97 @@ h1.number {
   line-height: 0.8;
   letter-spacing: 0.04em;
 }
+.site {
+  text-transform: uppercase;
+}
 .qr {
   background: #fff;
+}
+.qr i {
+  display: block;
+  aspect-ratio: 1;
 }
 .qr svg {
   display: block;
   width: 100%;
   height: auto;
 }
-.alone .body {
-  gap: 14px;
-}
-.alone .qr {
+/* Getting people in: a small code to scan, a big one to type, and two ways to send it. */
+.invite {
+  display: grid;
   flex: none;
-  width: min(74vw, 38vh);
-  min-height: min(74vw, 38vh);
-  margin: 4px var(--side) 0;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 6px var(--side) 22px;
 }
-.alone .number {
-  padding: 6px var(--side) 0;
-  font-size: min(42vw, 18vh);
+.invite .qr {
+  align-self: start;
+  min-height: 136px;
+  color: var(--on-go);
+  font-size: 13px;
+  text-align: center;
 }
-.alone p {
-  padding: 16px var(--side) 12px;
-  font-size: 20px;
+.invite .qr span {
+  display: block;
+  padding: 0 0 8px;
+}
+.enter {
+  min-width: 0;
+  container-type: inline-size;
+}
+.enter .number {
+  margin-top: 16px;
+  font-size: min(50cqw, 24vh);
+}
+.enter .long {
+  font-size: min(30cqw, 24vh);
+}
+.sends {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 10px;
+}
+.sends button {
+  flex: 1;
+  min-height: 60px;
+  border: 3px solid var(--go);
+  font-size: min(20px, 5vw);
+  text-align: center;
+}
+/* Until somebody is in, sending the invite is the one thing to do. */
+.alone .sends .main, .sends button:active {
+  color: var(--on-go);
+  background: var(--go);
+}
+
+/* The same code for a whole room. */
+.huge, .huge .qr {
+  color: #000;
+  background: #fff;
+}
+.huge .body {
+  align-items: center;
+  justify-content: space-evenly;
+  overflow: hidden;
+}
+.huge .qr {
+  flex: none;
+  width: min(100vw, calc(var(--full) - var(--bar) - 30vw));
+}
+.huge .number {
+  font-size: min(46vw, 24vh);
+}
+.huge .long {
+  font-size: min(28vw, 24vh);
 }
 .few {
   padding: 0 var(--side) 4px;
   font-size: 20px;
 }
-.first {
-  display: flex;
-  align-items: center;
-  padding-left: var(--side);
-}
-.first .faces {
-  flex: none;
-  grid-template-columns: minmax(0, 1fr);
-  width: 112px;
-}
-.first .mine {
-  aspect-ratio: 1;
-}
-.first .text {
-  display: block;
-}
-.pair {
-  container-type: inline-size;
-  display: flex;
-  flex: none;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 6px var(--side) 20px;
-}
-.pair .number {
-  font-size: min(100px, calc(50cqw - 70px));
-}
-.pair .long {
-  font-size: min(74px, calc(30cqw - 42px));
-}
-.alone .number.long {
-  font-size: min(27vw, 18vh);
-}
-.pair .qr {
-  flex: none;
-  width: 132px;
-}
 .crowd {
   display: flex;
   flex-direction: column;
-}
-.links {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
 }
 
 /* A selfie or an emoji */
@@ -1010,6 +1138,20 @@ h1.number {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Into a room: one move, like going down a floor. app.js holds the old screen. */
+  .leaving {
+    pointer-events: none;
+    animation: up-out 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
+  }
+  .arriving > .screen {
+    animation: up-in 0.42s cubic-bezier(0.5, 0, 0.1, 1) both;
+  }
+  @keyframes up-out {
+    to { transform: translateY(-100%); }
+  }
+  @keyframes up-in {
+    from { transform: translateY(100%); }
+  }
   .setup h1 {
     animation: swell 1.7s ease-in both;
   }
@@ -1181,14 +1323,6 @@ textarea {
   resize: none;
 }
 
-/* Safari's bars leave an iPhone too short for a host's first screen. */
-@media (max-height: 760px) and (orientation: portrait) {
-  .alone .body { gap: 4px; }
-  .alone .qr { width: 34vh; min-height: 34vh; }
-  .alone .number { font-size: 16vh; }
-  .alone p { padding-block: 10px; font-size: 17px; }
-}
-
 /* Small phones */
 @media (max-width: 360px), (max-height: 620px) and (orientation: portrait) {
   :root {
@@ -1206,16 +1340,13 @@ textarea {
   .ask input { height: 48px; font-size: 26px; }
   .ask .pitch { margin-bottom: 8px; }
   .tip { font-size: 22px; }
-  .pair { padding-bottom: 10px; }
-  .pair .number { font-size: min(76px, calc(50cqw - 56px)); }
-  .pair .long { font-size: min(58px, calc(30cqw - 34px)); }
-  .pair .qr { width: 104px; }
-  .alone .body { gap: 4px; }
-  .alone .qr { width: 35vh; min-height: 35vh; margin-top: 0; }
-  .alone .number, .alone .number.long { font-size: 80px; }
-  .alone p { padding: 8px var(--side) 6px; font-size: 17px; }
-  .first .faces { width: 92px; }
-  .first .self { padding: 6px; font-size: 12.5px; }
+  .who { margin-top: 10px; }
+  .who input { height: 48px; font-size: 20px; }
+  .floors h2 { padding-bottom: 28px; font-size: 22px; }
+  .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
+  .invite .qr { min-height: 112px; font-size: 11px; }
+  .sends button { min-height: 50px; }
+  .faces .self { padding: 6px; font-size: 12.5px; }
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; font-size: 16px; }
   .rule, .words .rule, .words .note { padding-top: 8px; font-size: 18px; }
@@ -1285,18 +1416,13 @@ textarea {
   .ask .foot > label { max-width: 720px; margin: 0 auto; }
   .tip { display: none; }
   .ballot.three p { display: block; }
-  .alone .body { flex-direction: row; align-items: center; gap: 4vw; }
-  .alone .qr { width: min(32vw, 70vh); min-height: min(32vw, 70vh); margin-right: 0; }
-  .alone .side { flex: 1; min-width: 0; }
-  .alone .number { padding-left: 0; font-size: min(15vw, 28vh); }
-  .alone .number.long { font-size: min(13vw, 28vh); }
-  .alone p { padding-left: 0; }
-  .first { padding-left: 0; }
-  .lobby:not(.alone) .body, .players .body { flex-direction: row; }
-  .pair { flex-direction: column; justify-content: center; gap: 20px; width: clamp(200px, 24vw, 380px); }
-  .pair .qr { width: min(100%, 38vh); }
-  .pair .number { font-size: 50cqw; }
-  .pair .long { font-size: 30cqw; }
+  .hosting .body, .players .body { flex-direction: row; }
+  .floors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .invite { align-content: start; width: clamp(340px, 44vw, 680px); }
+  .huge .body { flex-direction: row; gap: 4vw; }
+  .huge .qr { width: min(50vw, calc(var(--full) - var(--bar))); }
+  .huge .number { font-size: min(22vw, 50vh); }
+  .huge .long { font-size: min(13vw, 50vh); }
   .faces { grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 14vw, 190px), 1fr)); }
   .emojis { grid-template: repeat(2, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); }
   .hunt .body { flex-direction: row; align-items: flex-end; gap: 24px; padding: 0 var(--side) 20px; }
@@ -1333,11 +1459,17 @@ textarea {
   .faces li > .face, .faces .mine { aspect-ratio: 1; }
   .faces .name { padding-bottom: 4px; }
   .crowd .faces { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
-  .first .faces { width: 92px; }
-  .alone .body { align-items: flex-start; }
-  .first .self { padding: 6px; font-size: 12.5px; }
-  .alone p { padding: 10px 0 8px; font-size: 17px; }
-  .pair { gap: 12px; padding-bottom: 0; }
+  .faces .self { padding: 6px; font-size: 12.5px; }
+  .invite { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-bottom: 8px; }
+  .invite .qr { min-height: 112px; font-size: 11px; }
+  .sends button { min-height: 50px; }
+  /* Name and buttons side by side, or there is no height left for the picture. */
+  .front .foot { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .front .foot > :not(.who, .two) { flex: 1 0 100%; margin: 0; }
+  .front .pitch span { display: inline; }
+  .who, .front .two { flex: 1; margin: 0; }
+  .who input { height: 50px; font-size: 20px; }
+  .view { height: 70vh; }
   .wait { padding: 6px var(--side) 12px; }
   .rule { padding-top: 6px; font-size: 18px; }
   .list .rule { margin: 0; padding-bottom: 6px; }
@@ -1370,11 +1502,16 @@ textarea {
   header .clock { font-size: 44px; }
   .two button { min-height: 92px; font-size: 42px; }
   .pitch { font-size: 30px; }
-  .rule, .wait, .alone p, .words .rule, .words .note, .watch .words p { font-size: 26px; }
+  .rule, .wait, .enter p, .words .rule, .words .note, .watch .words p { font-size: 26px; }
   .ask label { font-size: 28px; }
   .lesson { font-size: 34px; }
   .ask input { height: 76px; font-size: 42px; }
-  .first .faces { width: 150px; }
+  .invite { grid-template-columns: 210px minmax(0, 1fr); gap: 24px; }
+  .invite .qr { font-size: 18px; }
+  .sends button { min-height: 76px; font-size: 26px; }
+  .who input { height: 68px; font-size: 32px; }
+  .floors h2 { font-size: 28px; }
+  .last { font-size: 24px; }
   .gallery b { font-size: clamp(18px, 1.8vw, 30px); }
   .nmany b { font-size: 16px; }
   .ballot p { font-size: 28px; }
@@ -1383,4 +1520,10 @@ textarea {
   .table small { font-size: 18px; }
   .side > h1.name { font-size: 46px; }
   .named input { height: 64px; font-size: 34px; }
+}
+/* The whole round in one row. */
+@media (min-width: 1200px) and (min-height: 600px) {
+  .floors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .view { height: 25vw; }
+  .floors h2 { font-size: 24px; }
 }

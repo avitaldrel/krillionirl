@@ -84,7 +84,7 @@ if (!/localhost|127\.0\.0\.1/.test(base) || process.argv.includes('--worker')) p
   check('a wrong address gets a helpful page', async () => {
     const res = await get('/no-such-page')
     expect(res.status === 404, `answered ${res.status}`)
-    expect(/Open KrillionIRL/.test(await res.text()), 'no way back to the game')
+    expect(/Open KRILLIONIRL/.test(await res.text()), 'no way back to the game')
   })
 )
 if (live) pages.push(
