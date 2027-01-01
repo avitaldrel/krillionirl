@@ -54,7 +54,14 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     const s = await api({ action: 'create', name: 'Host', rounds: 1, seconds: 90, key: key() })
     if (!s.code) throw Error(`could not create a room: ${s.status} ${s.error}`)
     const act = (action, extra = {}) => api({ action, code: s.code, token: s.token, ...extra })
-    return { code: s.code, act, state: () => act('state') }
+    const made = { code: s.code, act, state: () => act('state'), friends: 0 }
+    // It takes three to play, so a friend comes along with the host and the phone.
+    made.start = async () => {
+      await api({ action: 'join', code: s.code, name: 'Friend', key: key() })
+      made.friends++
+      return act('start')
+    }
+    return made
   }
 
   // Each test gets a room and a way to make phones, and says what went wrong.
@@ -134,6 +141,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     }
     const people = async (n) => {
       const s = await room.state()
+      s.total -= room.friends
       if (s.total > n + 1) { tally.duplicated += s.total - n - 1; throw Error(`${n} ${n > 1 ? 'people' : 'person'} joined but the room has ${s.total - 1}`) }
       if (s.total < n + 1) { tally.lost += n + 1 - s.total; throw Error(`${n} joined but the room has only ${s.total - 1}`) }
       return s
@@ -276,14 +284,14 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     const p = await phone({ init: () => { delete window.WebSocket; window.WebSocket = undefined } })
     await scan(p)
     await people(1)
-    await room.act('start')
+    await room.start()
     await sees(p.page, room, 'the game started and a phone without live updates did not follow within 6 s', 6000)
   })
   both('blocked-websocket', async ({ room, phone, scan, people }) => {
     const p = await phone({ sockets: false })
     await scan(p)
     await people(1)
-    await room.act('start')
+    await room.start()
     await sees(p.page, room, 'the game started and a phone whose Wi-Fi blocks live updates did not follow within 6 s', 6000)
   })
   both('old-browser', async ({ phone, scan, people }) => {
@@ -335,7 +343,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
     await wait(300)
     const cdp = engine === 'chrome' && (await p.context.newCDPSession(p.page))
     if (cdp) await cdp.send('Page.setWebLifecycleState', { state: 'frozen' })
-    await room.act('start')
+    await room.start()
     await wait(3000)
     if (cdp) await cdp.send('Page.setWebLifecycleState', { state: 'active' })
     await p.page.evaluate(() => window.hide(false))
@@ -348,7 +356,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   both('rescan', async ({ room, phone, scan, go, people }) => {
     const p = await phone()
     await scan(p)
-    await room.act('start')
+    await room.start()
     await p.page.close()
     const page = await p.open()
     await go(page, p.url)

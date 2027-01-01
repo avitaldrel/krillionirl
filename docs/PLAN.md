@@ -117,7 +117,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 - `create {name, avatar?, prompts?, rounds? 1|3|5, seconds? 60|90|120|180, solo?, key?}`: a name is enough. Three rounds of 90 seconds unless the host says otherwise
 - `options {rounds?, seconds?, prompts?}`: host only, in the lobby or after the last round
-- `start {alone?: true}`: `alone` lets one person play in a normal room. Friends can still join, which ends the solo scoring
+- `start`: host only, with three players or more. If people leave or are removed and two remain, the game ends
 - `prompts` is an optional list of up to 30 host-written prompts, 3 to 60 characters each, trimmed, blanks and repeats dropped. `location` is gone: ignore it if an old page sends it, and leave it out of snapshots
 - `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked. Sending a new `avatar` with a seated `key` changes the picture
 - Every move except `state` and `away` may carry `order` (see Joining)
@@ -135,14 +135,14 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 - `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
-- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is: 4 only for a real thing on the lists, at most 3 for a typo, 2 for an unknown name, 1 for nonsense
+- `points` and `score`: one a vote, and one more for winning a tiebreak. The only photo of a round gets one point without a vote
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
 - `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
 - `host`: id of the current host. `players[].away`: boolean
 - `players[].avatar`: `/p/<id>`, `creature:<n>` or null
 - `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
 - `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
-- `entries[].rarer`: true for a winner picked by rarity, because the votes were level. Worth one point, like winning a revote
+- `entries[].rarer`: true for a winner picked by rarity, because the votes were level. Worth one point, like winning a revote. A real thing on the lists can be rarest, then a typo of one, then an unknown name, then nonsense
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
 - `champions`: player ids, in `end`

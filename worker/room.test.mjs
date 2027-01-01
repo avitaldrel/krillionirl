@@ -76,7 +76,7 @@ test('a restart in the middle of a round loses nothing', async (t) => {
 
 test('a room put to sleep keeps its phones, its clock and its seats', async (t) => {
   const { host, move, game, live } = await open(t)
-  const [a, b] = await game(2)
+  const [a, b] = await game(3)
   const phone = await live(b)
   const sleepNow = () => host.unsafeEvictDurableObject('krillionirl', 'Room', { name: a.code, webSockets: 'hibernate' })
   await sleepNow()
@@ -190,10 +190,16 @@ test('live phones: updates, dead sockets, the end', async (t) => {
 test('answers reach D1 once, and a game never notices D1 is gone', async (t) => {
   const table = readFileSync(new URL('migrations/0001_answers.sql', import.meta.url), 'utf8')
   const play = async ({ move, game }, settings) => {
-    const [a, b] = await game(2, settings)
-    const { prompt } = await move(a, 'start')
-    for (const p of [a, b]) await move(p, 'submit', { object: (/ with (.)$/.exec(prompt)?.[1] ?? '') + 'mug', photo: photo(5) })
-    assert.equal((await move(a, 'state')).phase, 'results')
+    const seats = await game(3, settings)
+    await move(seats[0], 'start')
+    for (const p of seats) await move(p, 'submit', { object: 'mug', photo: photo(5) })
+    for (const p of seats) await move(p, 'vote', { target: (await move(p, 'state')).entries.find((e) => !e.mine).id })
+    // Level votes may need the one who isn't tied to decide.
+    for (const p of seats) {
+      const s = await move(p, 'state')
+      if (s.canVote) await move(p, 'vote', { target: s.entries.find((e) => !e.mine).id })
+    }
+    assert.equal((await move(seats[0], 'state')).phase, 'results')
   }
   const good = await open(t, { database: true })
   const db = await good.host.getD1Database('DB')
@@ -203,10 +209,10 @@ test('answers reach D1 once, and a game never notices D1 is gone', async (t) => 
   await play(good)
   await play(good, { prompts: ['Something about Dave'] })
   const rows = async () => (await db.prepare('SELECT * FROM answers').all()).results
-  await until(async () => (await rows()).length === 2)
+  await until(async () => (await rows()).length === 3)
   await sleep(200)
   const [row] = await rows()
-  assert.equal((await rows()).length, 2)
+  assert.equal((await rows()).length, 3)
   assert.deepEqual(Object.keys(row), ['batch', 'n', 'prompt', 'judge', 'object', 'votes', 'players', 'time'])
   await play(await open(t))
 })

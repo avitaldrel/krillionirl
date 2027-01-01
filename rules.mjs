@@ -10,9 +10,8 @@ function randomInt(min, max) {
   const value = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
   return min + Math.floor((value / 2 ** 32) * (max - min))
 }
-// Without a vote, the rarer the object the better: common, uncommon, rare, one of a kind.
-const tiers = [10, 40, 70, 100]
-const pointsFor = (object) => tiers.indexOf(rarity(object)) + 1
+// Two people could only vote for each other, so every round would be a tie.
+const fewest = 3
 // In a crowd each phone gets a few photos and the top of the scoreboard.
 const crowd = 8
 const sample = 6
@@ -290,7 +289,7 @@ function finish(room, now, answers, winners) {
 // From the results to another round, sudden death or the winner.
 function onward(room, now) {
   const last = room.round >= room.rounds
-  if (room.finalists || room.players.length < 2 || (last && leaders(room).length === 1)) return end(room, now)
+  if (room.finalists || room.players.length < fewest || (last && leaders(room).length === 1)) return end(room, now)
   if (last) room.finalists = leaders(room)
   hunt(room, now)
   room.round++
@@ -301,11 +300,11 @@ function highest(entries, score) {
   return entries.filter((e) => score(e) === high)
 }
 
-// Votes that leave it level are settled the way two players are: the rarer object.
+// Votes decide. Only when they leave it level does the rarer object win.
 // Only objects that are equally rare share a win.
 function settle(winners) {
   if (winners.length < 2) return winners
-  const [rarest, ...others] = highest(winners, (e) => pointsFor(e.object))
+  const [rarest, ...others] = highest(winners, (e) => rarity(e.object))
   if (others.length) return [rarest, ...others]
   rarest.points++
   rarest.rarer = true
@@ -332,7 +331,7 @@ function countVotes(room, now, answers) {
   // Without a single vote nobody wins the round. Sudden death has to end somehow.
   if (!votes.size && !room.finalists) return finish(room, now, answers, [])
   const winners = highest(entries, count)
-  if (winners.length > 1 && players.length >= 3 && !room.finalists) {
+  if (winners.length > 1 && !room.finalists) {
     const tied = new Set(winners.map((e) => e.playerId))
     if (players.some((p) => !p.away && !tied.has(p.id))) {
       room.revote = [...tied]
@@ -407,8 +406,11 @@ function advancePhase(room, now, answers) {
       const done = new Set(entries.map((e) => e.playerId))
       if (hunting.some((p) => !done.has(p.id))) return
     }
-    if (players.length < 3 || entries.length < 2)
-      return finish(room, now, answers, highest(entries, (e) => e.points))
+    // The only photo has nothing to be voted against.
+    if (entries.length < 2) {
+      for (const e of entries) e.points = 1
+      return finish(room, now, answers, entries)
+    }
     shuffle(entries)
     players.forEach((p, i) => {
       p.seat = Math.floor((i * entries.length) / players.length)
@@ -437,7 +439,7 @@ function removePlayer(room, player, now, kicked) {
     return
   }
   room.entries = room.entries.filter((e) => e.playerId !== player.id)
-  if (room.players.length === 1 && !['lobby', 'end'].includes(phase)) return end(room, now)
+  if (room.players.length < fewest && !['lobby', 'end'].includes(phase)) return end(room, now)
   if (phase === 'end') room.champions = leaders(room)
   if (phase === 'results' && room.entries.length && !room.entries.some((e) => e.winner))
     for (const e of highest(room.entries, (e) => e.points)) e.winner = true
@@ -596,8 +598,8 @@ export function act(rooms, data, options = {}) {
         break
       case 'start':
         check(
-          phase === 'lobby' && players.length >= 2,
-          'Wait for another player.',
+          phase === 'lobby' && players.length >= fewest,
+          'It takes three to play.',
           403
         )
         hunt(room, now)
@@ -621,7 +623,7 @@ export function act(rooms, data, options = {}) {
         const old = entries.find((e) => e.playerId === me.id)
         const object = nameObject(data.object)
         const id = photo === undefined && old ? old.id : savePhoto(photos, photo)
-        const entry = { id, playerId: me.id, name: me.name, object, votes: null, points: pointsFor(object) }
+        const entry = { id, playerId: me.id, name: me.name, object, votes: null, points: 0 }
         if (old) Object.assign(old, entry)
         else entries.push(entry)
         break
