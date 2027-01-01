@@ -21,19 +21,21 @@ const write = (store, key, value) => {
   } catch {}
 }
 const saved = read('localStorage', 'krillionirl', {})
-const remember = (values) => write('localStorage', 'krillionirl', Object.assign(saved, values))
+// Another tab may have taken a seat since, so always start from what is stored now.
+const recall = () => Object.assign(saved, read('localStorage', 'krillionirl', {}))
+const remember = (values) => write('localStorage', 'krillionirl', Object.assign(recall(), values))
 
 // The seat is made and saved before the first request, and every retry uses the
 // same one. A lost reply can then never lose a player or seat them twice.
 function seatFor(code) {
-  const seats = saved.seats || {}
+  const seats = recall().seats || {}
   const key = seats[code] || (saved.code === code && saved.token) || newKey()
   const recent = Object.entries(seats).filter(([c]) => c !== code)
   remember({ seats: Object.fromEntries([...recent.slice(-9), [code, key]]) })
   return key
 }
 function forget(code) {
-  const { [code]: _, ...seats } = saved.seats || {}
+  const { [code]: _, ...seats } = recall().seats || {}
   remember({ seats, ...(saved.code === code && { code: null, token: null }) })
 }
 

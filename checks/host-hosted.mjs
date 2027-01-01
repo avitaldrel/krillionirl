@@ -9,6 +9,7 @@ import { extname } from 'node:path'
 const rooms = new Map()
 const photos = new Map()
 const hits = new Map()
+const creators = new Map()
 const md5 = (text) => createHash('md5').update(text).digest('hex')
 process.env.DATABASE_URL = 'memory'
 globalThis.memoryQuery = async (text, p) => {
@@ -17,21 +18,30 @@ globalThis.memoryQuery = async (text, p) => {
     hits.set(p[0], (hits.get(p[0]) ?? 0) + Number(p[1]))
     return [{ n: hits.get(p[0]) }]
   }
+  if (text.includes('from rooms where creator = $1')) {
+    const code = creators.get(p[0])
+    return rooms.has(code) ? [{ code }] : []
+  }
+  if (text.startsWith('insert into answers')) return []
   if (text.includes('from rooms where code = $1')) {
     const data = rooms.get(p[0])
     return data === undefined ? [] : [{ data: md5(data) === p[1] ? null : data }]
   }
   if (text.startsWith('with r as')) {
-    const [code, old, next, ids, datas, drop] = p
+    const [code, old, next, ids, datas, drop, creator] = p
     const now = rooms.get(code)
     if (old ? now === undefined || md5(now) !== old : now !== undefined) return [{ n: 0 }]
+    if (!old && creator) {
+      if (rooms.has(creators.get(creator))) return [{ n: 0 }]
+      creators.set(creator, code)
+    }
     next ? rooms.set(code, next) : rooms.delete(code)
     ids.forEach((id, i) => photos.set(id, datas[i]))
     for (const id of drop ?? []) photos.delete(id)
     return [{ n: 1 }]
   }
   if (text.includes('from photos where id'))
-    return [].concat(p[0]).filter((id) => photos.has(id)).map((id) => ({ id, data: photos.get(id) }))
+    return [].concat(p[0]).filter((id) => photos.has(id)).map((id) => ({ id, data: photos.get(id), expires: Date.now() + 3600000 }))
   if (text.includes('count(*)') && text.includes('from rooms')) return [{ n: rooms.size }]
   throw Error('The memory database does not know: ' + text)
 }

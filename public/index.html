@@ -13,6 +13,10 @@
     <link rel="preload" href="/anybody/anybody-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
+    <script src="/boot.js" defer></script>
+    <!-- Named here so they load side by side. modulepreload would keep a failed file in Safari. -->
+    <script type="module" src="/net.js"></script>
+    <script type="module" src="/screens.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body data-scene="home">

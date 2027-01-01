@@ -10,10 +10,12 @@ const { values: flags } = parseArgs({
     base: { type: 'string' },
     target: { type: 'string', default: 'local' },
     ref: { type: 'string' },
+    root: { type: 'string' },
     seed: { type: 'string' },
     part: { type: 'string', default: 'both' },
     only: { type: 'string' },
     rate: { type: 'string', default: '0.45' },
+    engine: { type: 'string' },
     playwright: { type: 'string' },
     help: { type: 'boolean' },
   },
@@ -23,10 +25,12 @@ if (flags.help) {
   --base <url>        test a server that is already running on this computer
   --target <name>     or start one: local (default), hosted (Vercel's code), worker (Cloudflare's)
   --ref <commit>      start a committed version instead of the files here
+  --root <folder>     start a copy of the repo somewhere else, to try a fix
   --seed <text>       repeat an earlier run's faults
   --part <name>       protocol, browsers or both (default)
   --only <a,b>        just these scenarios
   --rate <0-1>        how often a request goes wrong, 0.45 by default
+  --engine <name>     only chrome, webkit or firefox. Halves the time of the browser part
   --playwright <dir>  the folder that holds playwright-core`)
   process.exit()
 }
@@ -46,43 +50,53 @@ const running = new Set()
 const lag = monitorEventLoopDelay({ resolution: 20 })
 lag.enable()
 const tools = {
-  seed, only, tally, running,
+  seed, only, tally, running, closers: [],
   rate: Number(flags.rate),
   fail: (where, what, trace = '') => failures.push({ where, what, trace }),
   note: (text) => notes.push(text),
 }
-let root, host, part
-const clean = () => {
+let root, host
+const clean = async () => {
+  await Promise.race([Promise.allSettled(tools.closers.map((close) => close())), new Promise((done) => setTimeout(done, 8000))])
   host?.stop()
   if (root) rmSync(root, { recursive: true, force: true })
 }
-process.on('SIGINT', () => { clean(); process.exit(130) })
+process.on('SIGINT', () => clean().then(() => process.exit(130)))
 // Never leave a server behind, and never run for ever.
-const limit = (work) => {
+const limit = (work, seconds) => {
   let timer
   return Promise.race([work, new Promise((_, no) => {
-    timer = setTimeout(() => no(Error(`Out of time after 80 s in: ${[...running].join(', ')}`)), 80000)
+    timer = setTimeout(() => no(Error(`Out of time after ${seconds} s in: ${[...running].join(', ')}`)), seconds * 1000)
   })]).finally(() => clearTimeout(timer))
 }
 try {
   if (flags.ref) root = checkout(flags.ref)
-  host = flags.base ? null : await start(flags.target, root)
+  host = flags.base ? null : await start(flags.target, root ?? flags.root)
   const base = (flags.base ?? host.base).replace(/\/$/, '')
-  if (flags.part !== 'browsers') {
-    part = Date.now()
-    await limit(protocol({ ...tools, base }))
-    notes.push(`protocol part took ${Math.round((Date.now() - part) / 1000)} s`)
+  const timed = async (name, seconds, work) => {
+    const at = Date.now()
+    await limit(work(), seconds)
+    notes.push(`${name} part took ${Math.round((Date.now() - at) / 1000)} s`)
   }
-  if (flags.part !== 'protocol') {
-    part = Date.now()
-    const { browsers } = await import('./browsers.mjs')
-    await limit(browsers({ ...tools, base, playwright: flags.playwright }))
-    notes.push(`browser part took ${Math.round((Date.now() - part) / 1000)} s`)
-  }
+  // The browsers start once the simulated crowd is done, while that part still
+  // waits for an absent host to be replaced.
+  let quiet
+  const crowdDone = new Promise((done) => (quiet = done))
+  const parts = []
+  if (flags.part !== 'browsers')
+    parts.push(timed('protocol', 85, () => protocol({ ...tools, base, quiet })).finally(quiet))
+  else quiet()
+  if (flags.part !== 'protocol')
+    parts.push(crowdDone.then(() => timed('browser', 110, async () => {
+      const { browsers } = await import('./browsers.mjs')
+      await browsers({ ...tools, base, playwright: flags.playwright, engine: flags.engine,
+        qrFile: new URL('../public/qr.js', import.meta.url) })
+    })))
+  for (const result of await Promise.allSettled(parts)) if (result.reason) throw result.reason
 } catch (err) {
   failures.push({ where: 'harness', what: process.env.DEBUG ? err.stack : err.message, trace: '' })
 } finally {
-  clean()
+  await clean()
 }
 
 const report = (name, list) => {

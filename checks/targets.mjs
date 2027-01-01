@@ -55,7 +55,7 @@ export async function start(target, root = repo) {
         try { execFileSync('taskkill', ['/PID', child.pid, '/T', '/F'], { stdio: 'ignore' }) } catch {}
       else child.kill()
     }
-    setTimeout(() => { try { rmSync(temp, { recursive: true, force: true }) } catch {} }, 300)
+    try { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) } catch {}
   }
   for (let i = 0; i < 300; i++) {
     if (child.exitCode !== null) throw Error(`The ${target} host stopped:\n${output.slice(-2000)}`)

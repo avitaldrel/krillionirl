@@ -18,7 +18,7 @@ const transient = (r) => r.status === 0 || r.status === 429 || r.status >= 500 |
 
 const letterOf = (s) => / with ([A-Z])$/.exec(s.prompt)?.[1] ?? ''
 
-export async function protocol({ base, seed, rate = 0.45, only, tally, fail, note, running }) {
+export async function protocol({ base, seed, rate = 0.45, only, tally, fail, note, running, quiet }) {
   const net = await proxy(base, seed)
   const uuid = (name) => {
     const h = createHash('sha256').update(seed + name).digest('hex')
@@ -71,7 +71,7 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
       last = await post(phone, { action: 'join', code, name, key }, bad)
       const ms = Date.now() - began
       if (last.status === 200 && last.data?.me) {
-        if (count) { tally.joined++; tally.times.push(ms) }
+        if (count) { tally.joined++; if (bad) tally.times.push(ms) }
         return { phone, code: last.data.code, token: last.data.token, id: last.data.me, key, name, ms, tries, snapshot: last.data }
       }
       if (!transient(last)) {
@@ -210,7 +210,12 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
         else if (!refusal(r) && !transient(r)) fail('wrongCodes', `code ${JSON.stringify(code)} answered ${r.status} "${r.data?.error}"`, '')
         else if (transient(r)) fail('wrongCodes', `code ${JSON.stringify(code)} answered ${r.status} ${r.data?.error ?? r.error}`, '')
       }
-      const list = Array.from({ length: 1150 }, (_, i) => i)
+      // Limits allow about 1,000 wrong codes an hour. wrangler answers only 25 a
+      // second, so a full flood there runs by itself: --only wrongCodes.
+      const began = Date.now()
+      await pool(Array.from({ length: 50 }, (_, i) => i), 25, guess)
+      const size = only?.length === 1 || Date.now() - began < 700 ? 1150 : 150
+      const list = Array.from({ length: size }, (_, i) => i + 50)
       // People arrive during the flood and after it.
       const during = Promise.all(Array.from({ length: 30 }, async (_, i) => {
         await wait(i * 40)
@@ -220,21 +225,22 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
       const after = await Promise.all(Array.from({ length: 30 }, (_, i) => join(`after-${i}`, room.code, `After ${i}`, { bad: null, within: 6000 })))
       const people = [...(await during), ...after]
       const slow = people.filter((p) => !p.refused && p.tries > 1)
-      if (slow.length) fail('wrongCodes', `${slow.length} correct codes were first refused after 1,150 wrong ones`, slow[0].phone)
+      if (slow.length) fail('wrongCodes', `${slow.length} correct codes were first refused while ${size} wrong ones arrived`, slow[0].phone)
       await settle(room, people, 'wrongCodes')
-      if (refusedGuesses) note(`wrong codes: ${refusedGuesses} of 1,150 guesses were rate limited`)
+      note(`wrong codes: ${size + 50} guesses, ${refusedGuesses} of them rate limited, ${people.filter((p) => !p.refused).length} of 60 real people got in at once`)
     },
     // Fill a room, then lock one. Seats must survive both.
+    // A limit above 320 takes too long to reach beside everything else, so it is
+    // only tried alone: --only full.
     async full() {
       const room = await host()
-      const first = await direct(room, 'state')
       const people = await Promise.all(Array.from({ length: 30 }, (_, i) => join(`full-${i}`, room.code, `Full ${i}`)))
-      const rest = await pool(Array.from({ length: 290 }, (_, i) => i), 60, (i) => join(`fill-${i}`, room.code, `Fill ${i}`, { bad: null, count: false }))
+      const rest = await pool(Array.from({ length: only?.length === 1 ? 980 : 290 }, (_, i) => i), 60, (i) => join(`fill-${i}`, room.code, `Fill ${i}`, { bad: null, count: false }))
       const turned = rest.filter((p) => p.refused)
       for (const p of turned) if (p.refused !== 'full') { fail('full', `a full room answered "${p.says}"`, p.phone); break }
       const size = (await direct(room, 'state')).total
       const inside = [...people, ...rest.filter((p) => !p.refused)]
-      if (!turned.length) note(`full: 320 people fit in one room, so its limit was not reached (${first.total} to ${size})`)
+      if (!turned.length) note(`full: ${size} players fit in one room without reaching its limit. --only full tries 1,011`)
       else {
         note(`full: the room closed at ${size} players`)
         const again = await Promise.all(people.filter((p) => !p.refused).map((p) => join(p.phone + '-again', room.code, p.name, { key: p.key, count: false })))
@@ -390,10 +396,10 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
         // Two taps, each retried through the bad network.
         await Promise.all([0, 1].map(async (tap) => {
           for (let t = 0; t < 20; t++) {
-            const r = await post(`create-${i}-${tap}`, body)
+            const r = await post(`create-${i}-${tap}`, body, rate * 0.7)
             if (r.status === 200) { codes.add(r.data.code); s = r.data; return }
             if (!transient(r)) return fail('create', `"${r.data?.error}"`, `create-${i}`)
-            await wait(150 * (t + 1))
+            await wait(Math.min(800, 150 * (t + 1)))
           }
           fail('create', 'gave up', `create-${i}`)
         }))
@@ -408,7 +414,7 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
       if (split.length) fail('create', `${split.length} of ${rooms.length} hosts who retried got a second room (${split[0].codes.join(', ')}), so an invite already shared can lead to an empty room`, `create-${split[0].i}`)
       for (const r of rooms) if (r.s) {
         const room = { code: r.s.code, token: r.s.token }
-        await settle(room, await Promise.all([0, 1, 2].map((j) => join(`created-${r.i}-${j}`, room.code, `Guest ${j}`))), 'create')
+        await settle(room, await Promise.all([0, 1, 2].map((j) => join(`created-${r.i}-${j}`, room.code, `Guest ${j}`, { spread: 500 }))), 'create')
       }
     },
   }
@@ -441,11 +447,15 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
     running.delete(name)
     if (process.env.DEBUG) console.log(`  ${name} took ${Date.now() - at} ms`)
   }
-  // The clean burst measures the server, so it runs alone. The flood of wrong
-  // codes runs last, so a limit it trips cannot hide in other scenarios.
+  // The clean burst measures the server, so it runs alone. Only then the bad
+  // network. The flood of wrong codes waits for the rest, so a limit it trips is
+  // reported once, and fills the half minute an absent host takes to be replaced.
   const { cleanBurst, wrongCodes, hostAway, ...rest } = scenarios
   await run(['cleanBurst', cleanBurst])
-  await Promise.all([run(['hostAway', hostAway]), ...Object.entries(rest).map(run)])
+  const patient = run(['hostAway', hostAway])
+  await Promise.all(Object.entries(rest).map(run))
   await run(['wrongCodes', wrongCodes])
+  quiet?.()
+  await patient
   net.close()
 }

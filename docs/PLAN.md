@@ -10,8 +10,8 @@ We probably miss it at first. Each loop must move at least one number below and 
 
 | Measure | Now | Next | Goal |
 | --- | --- | --- | --- |
-| **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | unmeasured | 1,000 | 1,000, every release |
-| Scan to lobby on slow 4G, 95th percentile | unmeasured | 4 s | 2 s |
+| **People who scan and get in, out of 1,000 tries on bad Wi-Fi** | 1,095 of 1,095 on the local Cloudflare simulator, 67 of 67 in browsers | 1,000 on the real host | 1,000, every release |
+| Scan to lobby on slow 4G, slowest of 6 | 3.4 s | 4 s | 2 s |
 | Players in one room, simulated, zero lost moves | 200 | 300 | 1,000 |
 | Time from someone acting to other phones showing it | 2-8 s | under 1 s | under 0.3 s |
 | Taps from scan to playing, first visit | 1 name + 1 tap | same | same |

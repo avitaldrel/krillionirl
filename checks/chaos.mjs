@@ -44,6 +44,7 @@ export async function proxy(base, seed, options = {}) {
   const logs = new Map()
   const counts = new Map()
   const open = new Set()
+  const answers = []
   const line = { down: false, ...options }
   const server = http.createServer(async (req, res) => {
     const api = req.url.startsWith('/api')
@@ -79,11 +80,15 @@ export async function proxy(base, seed, options = {}) {
     if (what.fault === 'drop') return req.socket.destroy()
     if (typeof what.fault === 'number') return refuse(what.fault)
     const headers = { ...req.headers, host: target.host }
-    if (headers.origin) headers.origin = target.origin
+    // Only the door's own address is translated. An odd origin such as `null` must
+    // reach the server as the browser sent it.
+    if (headers.origin === `http://${req.headers.host}`) headers.origin = target.origin
     delete headers.connection
     delete headers['x-phone']
     delete headers['x-rate']
     // A phone that hangs up does not undo what it sent, so this always finishes.
+    let action = req.url
+    if (api) try { action = JSON.parse(body).action } catch {}
     const up = http.request(
       { agent, host: target.hostname, port: target.port, path: req.url, method: req.method, headers },
       async (reply) => {
@@ -94,6 +99,7 @@ export async function proxy(base, seed, options = {}) {
           return req.socket.destroy()
         }
         const data = Buffer.concat(parts)
+        answers.push({ action, status: reply.statusCode })
         if (what.late && what.delay) await wait(what.delay)
         if (line.bytesPerSecond) await wait((data.length / line.bytesPerSecond) * 1000)
         if (what.fault === 'lost' || line.down) return req.socket.destroy()
@@ -101,6 +107,9 @@ export async function proxy(base, seed, options = {}) {
         const head = { ...reply.headers }
         delete head['transfer-encoding']
         delete head.connection
+        // The phone's address is this door, so the page's own rules must name it.
+        if (head['content-security-policy'])
+          head['content-security-policy'] = head['content-security-policy'].replaceAll(target.host, req.headers.host)
         if (req.method !== 'HEAD') head['content-length'] = data.length
         res.writeHead(reply.statusCode, head)
         if (what.fault !== 'cut') return res.end(data)
@@ -122,7 +131,7 @@ export async function proxy(base, seed, options = {}) {
       const lines = Object.entries({
         ...req.headers,
         host: target.host,
-        ...(req.headers.origin && { origin: target.origin }),
+        ...(req.headers.origin === `http://${req.headers.host}` && { origin: target.origin }),
       }).map(([k, v]) => `${k}: ${v}`)
       up.write(`GET ${req.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`)
       up.write(head)
@@ -140,6 +149,7 @@ export async function proxy(base, seed, options = {}) {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     line,
+    answers,
     log: (phone = line.phone ?? 'phone') => logs.get(phone) ?? [],
     count: (phone = line.phone ?? 'phone') => counts.get(phone) ?? 0,
     // Cuts everything in flight, like walking into a lift.
