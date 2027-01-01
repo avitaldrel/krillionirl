@@ -592,6 +592,9 @@ input:focus-visible {
   aspect-ratio: 3 / 4;
   height: auto;
 }
+.hosting .faces li > .face, .hosting .faces .mine {
+  aspect-ratio: 1;
+}
 .faces li > span:last-child {
   display: block;
   padding: 5px 2px 10px 8px;
