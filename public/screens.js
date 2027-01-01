@@ -66,7 +66,7 @@ const qr = (s, link) =>
 // scene.js draws on the canvas, drops IRL under the title, and changes the place.
 const stage = '<canvas class="scene" aria-hidden="true"></canvas>'
 const logo = '<h1 class="big logo" aria-label="KrillionIRL">Krillion<span>IRL</span></h1>'
-const pitch = '<p class="pitch">Photograph the most niche <span>thing in this <b class="place">house</b>.</span></p>'
+const pitch = '<p class="pitch">Photograph the strangest <span>thing in this <b class="place">house</b>.</span></p>'
 
 export const home = ({ last }) => `<section class="screen home">${stage}
   <div class="body">${logo}<div class="foot">${pitch}

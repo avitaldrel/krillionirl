@@ -94,7 +94,7 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 
 **Avi picked The drop, and it is built.** IRL crashes through the ceiling, and where it lands is where you could be playing:
 
-- **The line:** "Photograph the most niche thing in this house." Only the place changes, because two changing words were hard to read. "Most niche" and not "strangest", because most niche is what wins. Avi also likes "strangest" and wants to compare the two: the final word is his.
+- **The line:** "Photograph the strangest thing in this house." Only the place changes, because two changing words were hard to read. Avi compared "most niche" and "strangest" side by side and chose "strangest" for this line. The rest of the game still says most niche, because that is what wins.
 - **Nine places,** seven seconds each: house, store, park, office, mall, school, hotel, airport, museum. The place in the line always matches the picture. To add one, draw `walls` and `live` in `public/scene.js` and add its name to `places`.
 - **Host and Join** are equal on purpose, the one exception to one main action per screen. Join asks for the room code, then a name.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.

@@ -12,7 +12,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 - **Test copy:** https://krillionirl-test.avitaldrel.workers.dev with its own database. Update it from `worker/` with `npx wrangler deploy -c wrangler.test.jsonc`. Run large simulated crowds and `checks/play.mjs` there, never on the live site: their players and answers would be counted as real.
 - The repo is public. Never commit an environment file, a player's name or a photo.
 
-- **On `next`, not live yet:** the new look (The drop), Host and Join, recorded music, and room codes like KF3 (number-only codes of rooms already open keep working). See "The theme" in [the design standard](docs/DESIGN.md). Waiting on Avi: "most niche" or "strangest" in the home line (`pitch` in `public/screens.js`), and his yes to release.
+- **Released January 1, 2027, with Avi's yes:** the new look (The drop), Host and Join, "Photograph the strangest thing in this house", recorded music, room codes like KF3 (number-only codes of rooms already open keep working), the link preview and the how-to-play page. See "The theme" in [the design standard](docs/DESIGN.md).
 
 ## To release
 
