@@ -1,11 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { act, advance, nextDeadline, photoIds, snapshots } from '../rules.mjs'
-import { fault, hour, log } from './shared.mjs'
+import { fault, hour, log, meter } from './shared.mjs'
 
 const lifetime = 24 * hour
 const insert = `INSERT OR IGNORE INTO answers
   SELECT ?1, key, value->>'prompt', value->>'judge', value->>'object',
     value->>'votes', value->>'players', value->>'time' FROM json_each(?2)`
+
+// New seats a minute from one address. A venue's whole crowd shares one, so this is
+// twice the biggest of them. Coming back to a seat never counts, and whoever is
+// over it only waits: phones try again by themselves after a 429.
+export const arrivals = 500
 
 // One room, in one place, one thing at a time. Everything needed to carry on is
 // in storage before any phone hears about it, so this object may be restarted,
@@ -16,6 +21,7 @@ export class Room extends DurableObject {
     this.store = ctx.storage
     this.sent = new WeakMap()
     this.alarmAt = Infinity
+    this.arrivals = meter(arrivals)
     this.load()
     // The change that was being sent when the object stopped may be missing.
     if (this.room && ctx.getWebSockets().length) this.pushSoon()
@@ -48,7 +54,7 @@ export class Room extends DurableObject {
   // ---- Moves
 
   // A move straight from a phone. Answers in text, ready to pass on.
-  async receive(code, bytes) {
+  async receive(code, bytes, address) {
     let data
     try {
       data = JSON.parse(new TextDecoder().decode(bytes))
@@ -57,7 +63,7 @@ export class Room extends DurableObject {
     const { action } = rest
     // Rooms are opened by create.mjs. The rules refuse every other unknown move.
     if (typeof action !== 'string' || action === 'create') return { status: 400, error: 'Unknown action.' }
-    const { status, data: state } = await this.move({ ...rest, code })
+    const { status, data: state } = await this.move({ ...rest, code, address })
     if (status !== 200) return { status, action, error: state.error }
     return { status, action, body: JSON.stringify(state), ...(action === 'join' && attempt && !state.test && { attempt }) }
   }
@@ -110,7 +116,7 @@ export class Room extends DurableObject {
     try {
       const done = list.map((data) => {
         try {
-          return act(rooms, data, options)
+          return this.seat(rooms.get(code), data, () => act(rooms, data, options))
         } catch (error) {
           if (!error.status) throw error
           return { status: error.status, data: { error: error.message } }
@@ -132,6 +138,17 @@ export class Room extends DurableObject {
       this.load()
       throw error
     }
+  }
+
+  // `address` is the phone's own. It is never stored or logged.
+  seat(room, { action, key, address }, work) {
+    if (action !== 'join' || !room) return work()
+    const size = room.players.length
+    if (this.arrivals.full(address) && !room.players.some((p) => p.token === key))
+      throw Object.assign(Error('Many people are joining at once. Hold on.'), { status: 429 })
+    const done = work()
+    if (room.players.length > size) this.arrivals.add(address)
+    return done
   }
 
   // ---- Storage

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { local } from './local.mjs'
+import { meter } from './shared.mjs'
 
 const photo = (n = 0) => 'data:image/jpeg;base64,' +
   Buffer.from([0xff, 0xd8, 0xff, ...Array(3000).fill(n), 0xff, 0xd9]).toString('base64')
@@ -103,6 +104,17 @@ test('the host changes the options, and nobody can send a made-up move', async (
   for (const made of ['dance', 'constructor', 7]) await move(a, made, {}, 400)
 })
 
+test('the host goes on from the results, and a second tap changes nothing', async (t) => {
+  const { move, game } = await open(t)
+  const [a, b] = await game(2, { rounds: 3 })
+  await move(a, 'start')
+  for (const p of [a, b]) await move(p, 'submit', { object: 'mug', photo: photo(1) })
+  for (let i = 0; i < 2; i++) {
+    const { phase, round } = await move(a, 'next', { from: 'results1' })
+    assert.deepEqual([phase, round], ['hunt', 2])
+  }
+})
+
 test('one broken move in a burst costs nobody else theirs', async (t) => {
   const { move, game, logs } = await open(t)
   const [a] = await game(1)
@@ -114,6 +126,31 @@ test('one broken move in a burst costs nobody else theirs', async (t) => {
   assert.equal((await move(a, 'state')).total, 30)
   assert.ok(logs.some((l) => l.includes('"refused"')))
   assert.ok(!logs.join().includes(a.code) && !logs.join().includes(a.token) && !logs.join().includes('Sam'))
+})
+
+test('one address can only flood a room so fast, and nobody seated notices', async (t) => {
+  const { host, game, move } = await open(t)
+  const [a, b] = await game(2)
+  const ns = await host.getDurableObjectNamespace('ROOMS')
+  const room = ns.get(ns.idFromName(a.code))
+  const join = async (address, key = crypto.randomUUID()) =>
+    (await room.receive(a.code, new TextEncoder().encode(JSON.stringify({ action: 'join', key, name: 'P' })).buffer, address)).status
+  // A whole venue on one Wi-Fi, twice over.
+  const many = await Promise.all(Array.from({ length: 500 }, () => join('venue')))
+  assert.ok(many.every((status) => status === 200))
+  assert.equal(await join('venue'), 429)
+  assert.equal(await join('venue', b.token), 200)
+  assert.equal(await join('home'), 200)
+  assert.equal((await move(a, 'state')).total, 503)
+})
+
+test('a meter starts over every minute', () => {
+  const m = meter(2)
+  const began = Date.now()
+  m.add('a', began)
+  m.add('a', began + 1000)
+  assert.deepEqual([m.full('a', began + 2000), m.full('b', began + 2000), m.full('a', began + 59_999), m.full('a', began + 60_000)],
+    [true, false, true, false])
 })
 
 test('two hosts can never hold one code, and a repeated create finds its room', async (t) => {

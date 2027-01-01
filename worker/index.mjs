@@ -70,7 +70,7 @@ async function api(request, env, ctx, url, what) {
     }
     code = data.code
   }
-  const { status, body, error, action, attempt } = await ask(env, codeOf(code), 'receive', codeOf(code), bytes)
+  const { status, body, error, action, attempt } = await ask(env, codeOf(code), 'receive', codeOf(code), bytes, address(request).key)
   what.action = action
   check(status === 200, error, status)
   if (attempt) ctx.waitUntil(countIn(env, 'in', attempt))
