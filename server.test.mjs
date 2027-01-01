@@ -1085,3 +1085,17 @@ test('first prompt is always a letter and later letter prompts have a ten-percen
     })
   }
 })
+
+test('existing rooms migrate the old score unit once without changing votes', () => {
+  const rooms = new Map()
+  const player = play(rooms, { action: 'create', name: 'Host', key: crypto.randomUUID() })
+  const room = rooms.get(player.code)
+  delete room.scoreScale
+  room.players[0].score = 3
+  room.entries = [{playerId: room.players[0].id, id: crypto.randomUUID(), object: 'mug', votes: 2, points: 2}]
+  const next = () => play(rooms, { action: 'state', code: player.code, token: player.token })
+  assert.equal(next().players[0].score, 300)
+  assert.equal(room.entries[0].points, 200)
+  assert.equal(room.entries[0].votes, 2)
+  assert.equal(next().players[0].score, 300)
+})

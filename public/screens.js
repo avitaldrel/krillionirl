@@ -249,8 +249,8 @@ function waiting(s, done, count, total) {
 // and one button. Everything else is in the menu. Later rounds open on the same page
 // with only the round in the viewfinder, so the prompt lands where people look.
 const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><header>${clock(s)}${button('menu', 'Menu')}</header>
-  <div class="body"><div class="aim">${fit(title, 'prompt')}</div><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
-    ${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></section>`
+  <div class="body"><div class="aim">${fit(title, 'prompt')}</div><div class="floor"><p>${s.tiebreak ? 'Sudden death.' : 'Find something that fits.'} Most\u00a0niche\u00a0wins.</p>${button('camera', 'Take a picture', 'big go')}
+    ${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div></section>`
 
 // Before the first round every phone shows a small phone taking a picture, and then
 // voting. `late` is how many seconds of it this phone missed. The pictures are in

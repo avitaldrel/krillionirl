@@ -21,7 +21,7 @@ const grace = 4000
 // A crowd's photos take longer to reach every phone.
 const voteSeconds = (room) => room.revote ? 20 : isCrowd(room) ? 60 : 45
 // Nobody should wonder who has to do something: the next round starts by itself.
-// Phones show the winner first, and the scores are up for the seven seconds after.
+// Phones show the winner first, and the scores are up for the twelve seconds after.
 const reveal = 5500
 const pause = 12000
 const isCrowd = (room) => room.players.length > crowd
@@ -135,6 +135,7 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
     // A room for trying things out. Nothing from it is recorded.
     test: data.test === true,
     version: 0,
+    scoreScale: 100,
     players: [],
     entries: [],
     round: 0,
@@ -367,6 +368,16 @@ export function advance(room, now, answers = []) {
   const { phase, ready, revote, deadline, players } = room
   let changed = room.version == null
   room.version ??= 0
+  // Keep points in a single unit across deployment. Earlier test-only rooms
+  // already use the new scale (the hunt cohort field marks that build).
+  if (room.scoreScale !== 100) {
+    if (!room.huntPlayers) {
+      for (const p of [...players, ...(room.left ?? [])]) p.score *= 100
+      for (const e of room.entries) if (e.points != null) e.points *= 100
+    }
+    room.scoreScale = 100
+    changed = true
+  }
   for (const p of players) {
     p.seen ??= room.lastActive ?? now
     const away = now >= awayTime(p, phase)
