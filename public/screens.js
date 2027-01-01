@@ -233,6 +233,15 @@ function waiting(s, done, count, total) {
   }</p>`
 }
 
+// One rule on each floor that IRL falls through, see scene.js. After that, rooms know them.
+const den = '<canvas class="den" aria-hidden="true"></canvas>'
+const rules = ['Find something that fits the prompt', 'Take its photo', 'Most niche wins']
+export const starting = (s) =>
+  `<section class="screen start">${den}<div class="strip">${(s.intro > 2
+    ? rules.map((text, i) => `<b class="big">${i + 1}</b><p class="big">${text}</p>`)
+    : [`<b class="big">${s.tiebreak ? 'Sudden death' : `Round ${s.round}`}</b>`]
+  ).map((words) => `<div>${words}</div>`).join('')}</div></section>`
+
 export function hunt(s, ui) {
   const photo = ui.photo || (s.mine && s.mine.src)
   if (s.canHunt === false)
@@ -249,9 +258,11 @@ export function hunt(s, ui) {
     return screen('sent', top(s),
       `<div class="wide grow"><div class="grow"><img src="${escape(photo)}" alt="Your photo"></div><div class="side"><h1 class="big name">${objectOf(s.mine)}</h1>
         <div>${button('rename', 'Change it')}</div>${waiting(s, 'submitted', s.submits, s.hunters || s.total)}</div></div>`)
-  return screen('hunt', top(s, { big: true }),
-    `<div class="grow words">${s.tiebreak ? '<p class="note">Sudden death. Most niche wins.</p>' : ''}${fit(s.prompt, 'prompt')}${ui.lesson ? rule('Photograph a real thing that fits. Most niche wins.') : ''}</div>${clock(s, 'left')}`,
-    slab('camera', 'Open camera'))
+  // The button sits right under what it is for, where a thumb rests, and not on the
+  // edge of the phone.
+  return screen('seek', den + top(s, { big: true }),
+    `<p class="ask-for">Find something that fits:</p>${fit(s.prompt, 'prompt')}${button('camera', 'Open camera', 'big go')}
+    <div class="under">${clock(s, 'left')}<p>${s.tiebreak ? 'Sudden death. ' : ''}Most niche wins<small>${s.submits} of ${s.hunters || s.total} photos in</small></p></div>`)
 }
 
 /* Vote. The photos are the screen. */

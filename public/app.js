@@ -73,7 +73,11 @@ import('/sound.js').then((m) => {
 // The home screen's picture.
 let scene = () => {}
 const drawScenes = () => scene(document.querySelectorAll('.scene'))
-import('/scene.js').then((m) => ((scene = m.scene), drawScenes()), console.warn)
+// And the room under the prompt, with the fall that starts a round.
+let fall = () => {}
+const drawDen = () =>
+  fall($('.den'), () => ({ at: state.intro + state.seconds - (endsAt - Date.now()) / 1000, length: state.intro, round: state.round || 1, rules: state.intro > 2 ? 3 : 1 }))
+import('/scene.js').then((m) => (({ scene, fall } = m), drawScenes(), drawDen()), console.warn)
 let camera
 async function loadCamera(attempt = 0) {
   // A failed import is remembered by the browser, so each retry needs a new address.
@@ -140,7 +144,7 @@ const counts = counter({ off: testing || robot })
 
 // `panel` is the menu or something behind it, `open` a photo tapped while voting,
 // and `step` how much of the results is showing.
-const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, lesson: false, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
+const fresh = () => ({ photo: null, objectName: '', renaming: false, panel: '', open: null, step: 2, votedFor: null, warned: {}, autoSent: false, starting: false, nameError: '', shots: 0, sentOff: null, ticking: false, burst: false })
 ui = fresh()
 
 const canShare = Boolean(navigator.share) && matchMedia('(pointer: coarse)').matches
@@ -200,6 +204,8 @@ function morph(from, to) {
 const gameKey = (s) => [s.phase, s.round, s.huntId, Boolean(s.tiebreak)].join()
 function gameHtml() {
   const s = { ...state, muted: sound.muted, canShare }
+  if (s.phase === 'hunt') s.remaining = Math.min(s.remaining, s.seconds)
+  if (ui.starting) return screens.starting(s)
   if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() && !(stats && stats.blocked) })
   if (ui.panel === 'players') return screens.playersPanel(s, link)
   if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
@@ -215,6 +221,7 @@ function gameHtml() {
 }
 function screenKey() {
   if (view !== 'game') return view + (view === 'home' || view === 'join' ? '' : form.code || '')
+  if (ui.starting) return gameKey(state) + 'starting'
   if (ui.panel) return 'panel' + ui.panel
   // One step, so a photo that lands while its name is typed never closes the keyboard.
   const step = ui.photo || ui.renaming ? 'edit' : state.mine ? 'sent' : ''
@@ -252,6 +259,7 @@ function paint() {
   }
   fitAll()
   drawScenes()
+  drawDen()
   tick()
 }
 // Long prompts and names get smaller instead of spilling out of their box.
@@ -281,7 +289,7 @@ function fitAll() {
 }
 addEventListener('resize', fitAll)
 if (document.fonts)
-  document.fonts.load('20px Departure').then(() => {
+  Promise.all([document.fonts.load('20px Departure'), document.fonts.load('800 20px Atkinson')]).then(() => {
     lettering = true
     fitAll()
   }, console.warn)
@@ -505,11 +513,14 @@ function accept(s) {
     if (before && before.huntId !== s.huntId && s.phase === 'hunt' && s.round === before.round && !s.tiebreak && before.phase === 'hunt')
       toast('New prompt. The clock restarted.')
     restoreDraft(s)
+    // The clock waits for the start, and the start ends on time even between ticks.
+    const start = s.phase === 'hunt' ? s.remaining - s.seconds : 0
+    ui.starting = start > 0
+    if (ui.starting) setTimeout(tick, start * 1000 + 5)
     // Someone who reloads has seen it already, so they get the scores at once.
     if (before && screens.hasReveal(s)) ui.step = -1
     if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked) track('picture_chosen', { how: 'skipped' })
   }
-  teach(s)
   const first = view !== 'game'
   view = 'game'
   state = s
@@ -526,15 +537,6 @@ function accept(s) {
   if (build === undefined) build = s.build
   // Pick up a new version between rounds. The seat survives a reload.
   if (s.build !== build && s.phase !== 'hunt' && s.phase !== 'vote' && ui.step === 2 && !ui.panel && !$('#krl-camera')) location.reload()
-}
-// A guest's lobby shows the rule. Whoever never saw it gets it once, for the whole
-// of their first hunt.
-function teach(s) {
-  const here = s.code + ':' + s.round
-  if (s.phase === 'hunt') {
-    if (!saved.lesson && s.canHunt !== false && !s.tiebreak) remember({ lesson: here })
-  } else if (saved.lesson ? saved.lesson !== 'done' : s.phase === 'lobby' && s.me !== s.host) remember({ lesson: 'done' })
-  ui.lesson = s.phase === 'hunt' && saved.lesson === here
 }
 // The prompt, the photo alone, the name, and then the scores, on every phone at once.
 // Nothing after that moves by itself.
@@ -583,7 +585,7 @@ function arrive(before) {
   countScene(s, before)
   if (s.phase === 'hunt') {
     if (before) play(s.tiebreak ? 'tie' : 'start')
-    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${s.remaining} seconds.`)
+    say(`${s.tiebreak ? 'Sudden death' : 'Round ' + s.round}. ${s.prompt.replace(/\.$/, '')}. ${Math.min(s.remaining, s.seconds)} seconds.`)
   } else if (s.phase === 'vote') {
     if (before) play(s.tiebreak ? 'tie' : 'reveal')
     say(s.tiebreak ? 'It’s a tie. Vote again.' : `Time to vote. ${s.prompt}`)
@@ -595,7 +597,7 @@ function arrive(before) {
 }
 const hosting = () => state.me === state.host
 // How far into the hunt or the vote it is, in seconds.
-const spent = () => (state.phase === 'vote' ? state.voteSeconds : state.seconds) - (endsAt - Date.now()) / 1000
+const spent = () => Math.max(0, (state.phase === 'vote' ? state.voteSeconds : state.seconds) - (endsAt - Date.now()) / 1000)
 function countScene(s, before) {
   const { round, rounds, seconds, prompt, total: players, tiebreak: sudden } = s
   // Coming back after a refresh is not a new hunt.
@@ -1391,7 +1393,7 @@ function burst() {
   if ( !box.height || box.bottom < 0 || box.top > innerHeight) return
   const x = box.left + box.width / 2
   const y = box.top + box.height / 2
-  const gaps = Array.from(main.querySelectorAll('.slab, .gallery button, input'), (el) => {
+  const gaps = Array.from(main.querySelectorAll('.slab, .go, .gallery button, input'), (el) => {
     const r = el.getBoundingClientRect()
     return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
   })
@@ -1419,6 +1421,14 @@ function tick() {
     fitAll()
   }
   if (!timed) return
+  if (ui.starting) {
+    if (endsAt - Date.now() > state.seconds * 1000) return
+    // It lands, and there is the prompt.
+    ui.starting = false
+    play('burst')
+    buzz(60)
+    return paint()
+  }
   const total = hunting ? state.seconds : state.voteSeconds
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
   for (const el of document.querySelectorAll('.clock')) if (el.textContent !== text) el.textContent = text

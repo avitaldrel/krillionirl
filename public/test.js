@@ -72,7 +72,7 @@ async function player([name, emoji], token, code, open, deck, place) {
     if (!s.ok) continue
     if (s.phase === 'hunt' && s.canHunt && hunt !== s.huntId) {
       hunt = s.huntId
-      await wait(3000 + Math.random() * 9000)
+      await wait(Math.max(0, s.remaining - s.seconds) * 1000 + 3000 + Math.random() * 9000)
       const [file, object] = deck[(s.round * people.length + place) % deck.length]
       const photo = await picture(file).catch(() => null)
       if (photo) await move('submit', { huntId: hunt, object, photo })
