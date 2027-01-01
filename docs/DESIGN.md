@@ -71,3 +71,11 @@ Starting point, January 1, 2027: hosting shows 17 things to tap, the picture scr
 | 3 | 91 | The reveal has a setup: the prompt, a camera flash, the photo, the name, the scores. Someone who scans sees what the game is before typing a name. Ties of any size show every photo. Decisions 19, next tap 18, grandparent 14, human-made 14, reading 9, one-handed 9, fun 8. Worst: still no real room has played it |
 | 4 | 90 | A new reviewer who had never seen the game scored round 3 at 83, and this at 90. The prompt stays on screen while naming, the rabbit's face is in the picture on every phone, the host's first screen fits short iPhones, and every result says why: votes, no votes, or picked by the game. Decisions 18, next tap 18, grandparent 13, human-made 14, reading 10, one-handed 9, fun 8 |
 | 5 | 91 | Nobody wins a round without votes, and a host with one friend reads "Two can play. Three can vote." More polish without real players would be guessing. Next comes a real room |
+
+## Open decision: the theme (January 1, 2027)
+
+Avi: the blue version looks kiddish, the rabbit photo is random, and the music is terrible. Use [krillion.io](https://krillion.io/) as the reference for clean. The rest of the changes are solid, so keep the flow. "There should be a theme… it could be more animated but it should be with a purpose."
+
+Five animated options are in [themes.html](design/themes.html): Descent, Lights out, Darkroom, Permanent collection, The lineup. In each, one idea runs the clock, the vote and the reveal. Nothing in the game changes until Avi picks one.
+
+Music: replace the synthesized loops in `public/sound.js` with recorded tracks. Four 30-second samples are in `docs/design/music`, from HoliznaCC0's [Busted Guitar (LOFI EDIT)](https://freemusicarchive.org/music/holiznacc0/busted-guitar-lofi-edit) and [BASSIC](https://freemusicarchive.org/music/holiznacc0/bassic). Each track's page says CC0 and not AI generated.
