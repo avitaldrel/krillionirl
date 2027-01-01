@@ -28,6 +28,7 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **Results and standings are one screen**, and the next round starts by itself after seven seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
 - **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
 - **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
+- **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made

@@ -124,7 +124,7 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
 - `skip`, `lock {locked}`, `remove {target}`: host only
 - `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
-- `vote {target}`, `next {from: phase+round}`, `leave`
+- `vote {target}`, `next {from: phase+round}`, `leave`. From `end`, `next` goes to `lobby` with the same code and players and every score at 0, and the host sends `start` for another game
 
 `avatar` is a JPEG/PNG/WebP data URL up to 30,000 characters, or `creature:<0-11>`.
 

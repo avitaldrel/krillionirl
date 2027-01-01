@@ -119,6 +119,7 @@ let credentials = null
 let socket = null
 let link = {}
 let build
+let replay // the room whose last game this phone saw end
 let endsAt = 0
 let order = 0
 let polling = false
@@ -542,7 +543,8 @@ function accept(s) {
     restoreDraft(s)
     // Someone who reloads has seen it already, so they get the scores at once.
     if (before && screens.hasReveal(s)) ui.step = -1
-    if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked) track('picture_chosen', { how: 'skipped' })
+    if (before && before.phase === 'end' && s.phase === 'lobby') replay = s.code
+    if (before && before.phase === 'lobby' && s.phase === 'hunt' && !saved.picked && replay !== s.code) track('picture_chosen', { how: 'skipped' })
   }
   teach(s)
   const first = view !== 'game'
@@ -1266,13 +1268,15 @@ const actions = {
     if (state.phase === 'vote') ui.votedFor = target
     paint()
   },
-  start: (b) => act(b, 'Starting', 'start'),
+  async start(b) {
+    const s = await act(b, 'Starting', 'start')
+    if (s && replay === s.code) track('play_again', { players: s.total })
+  },
   async next(b) {
     // A tap meant for the photo must not start the next round.
     if (Date.now() - ui.steppedAt < 700) return
-    const { phase, round, total } = state
-    const s = await act(b, 'Loading', 'next', { from: phase + round })
-    if (s && phase === 'end') track('play_again', { players: total })
+    const { phase, round } = state
+    await act(b, 'Loading', 'next', { from: phase + round })
   },
   kick(b) {
     const { target } = b.dataset

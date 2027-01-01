@@ -367,7 +367,7 @@ function champions(s) {
 
 export function end(s, { step = 2 } = {}, keepsakes = []) {
   const won = champions(s)
-  const foot = s.canNext ? slab('next', 'Play again') : `<footer class="wait">${hostName(s)} can play again</footer>`
+  const foot = s.canNext ? slab('next', 'Back to the room') : `<footer class="wait">${hostName(s)} takes you back to the room</footer>`
   const rest = s.players.filter((p) => !won.includes(p))
   const table = `<ol class="table">${order(s, rest).map((p) => row(s, face(p), p, standing(s, p))).join('')}</ol>`
   if (!won.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
