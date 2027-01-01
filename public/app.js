@@ -234,13 +234,13 @@ function gameHtml() {
   if (s.phase === 'hunt') s.remaining = Math.min(s.remaining, s.seconds)
   if (ui.starting) return screens.starting(s)
   if (ui.panel === 'menu') return screens.menuPanel(s, { muted: sound.muted, stats: counted() })
-  if (ui.panel === 'players') return screens.playersPanel(s, link)
+  if (ui.panel === 'players') return screens.playersPanel(s, link, location.host)
   if (ui.panel === 'code') return screens.codePanel(s, link, location.host)
   if (ui.panel === 'options') return screens.optionsPanel(ui)
   if (ui.panel === 'emoji') return screens.emojiPanel(s, { camera: !ui.blocked })
   if (ui.panel === 'leave') return screens.leavePanel(s)
   if (ui.panel === 'kick') return screens.kickPanel(s, ui.target)
-  if (s.phase === 'lobby') return screens.lobby(s, link, { picked: saved.picked, site: location.host })
+  if (s.phase === 'lobby') return screens.lobby(s, link, { site: location.host })
   if (s.phase === 'hunt') return screens.hunt(s, ui)
   if (s.phase === 'vote') return screens.vote(s, ui)
   if (s.phase === 'end') return screens.end(s, ui, keepsakes.photos)
@@ -406,6 +406,8 @@ function joinFailed(reason, quit = false) {
 async function enter(body, { fallback, via }) {
   const mine = ++entry
   const { code } = body
+  // Whoever just sent a name. A scan with a remembered one goes straight in.
+  const typed = !code || view !== 'home'
   counts.start(code)
   const pass = () => {
     const mine = counts.pass()
@@ -450,14 +452,11 @@ async function enter(body, { fallback, via }) {
       joining = null
       accept(data)
       play('join')
-      if (!saved.picked) {
-        standOut()
-        // The seat is taken. Now they can become somebody. Asked once for each room,
-        // and never a host who refreshed: that would cover the code people are scanning.
-        if (code && state.me !== state.host && state.phase === 'lobby' && saved.asked !== code) {
-          remember({ asked: code })
-          takeSelfie()
-        }
+      if (!saved.picked) standOut()
+      // The seat is taken. Now they can become somebody. Asked once for each room.
+      if ((typed || !saved.picked) && state.phase === 'lobby' && saved.asked !== state.code) {
+        remember({ asked: state.code })
+        takeSelfie(true)
       }
       return data
     }
@@ -1082,10 +1081,13 @@ async function takePhoto() {
     },
   })
 }
-// A picture of you. Without a live camera it drops to the emoji without a word.
-async function takeSelfie() {
-  const instead = (blocked) => () => state && panel('emoji', { blocked })
-  const { phase } = state
+// A picture of you. `offered` when it opens by itself: without a live camera nothing
+// happens then, because they are in already and have an emoji. Whoever asked for it
+// gets to pick one instead.
+async function takeSelfie(offered) {
+  const instead = (blocked) => () => state && !(offered && blocked) && panel('emoji', { blocked })
+  const { phase, code } = state
+  const asked = Date.now()
   try {
     await loadCamera(1)
   } catch {
@@ -1094,10 +1096,11 @@ async function takeSelfie() {
     return instead(true)()
   }
   // The game may have started while the camera was loading.
-  if (!state || state.phase !== phase) return
+  if (!state || state.phase !== phase || state.code !== code) return
+  // Too late to interrupt: they are looking at the lobby, or at something they opened.
+  if (offered && (ui.panel || Date.now() - asked > 3000)) return
   openCamera({
     title: 'Take a selfie to be you',
-    room: 'Room ' + state.code,
     selfie: true,
     size: 320,
     quality: 0.8,
@@ -1314,6 +1317,7 @@ const actions = {
     paint()
   },
   async start(b) {
+    if (state.total < 2) return toast('One more person has to join first.')
     const s = await act(b, 'Starting', 'start')
     if (s && replay === s.code) track('play_again', { players: s.total })
   },

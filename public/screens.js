@@ -63,11 +63,11 @@ const number = (s) => `<h1 class="big room-id number ${s.code.length > 3 ? 'long
 // The square keeps its place until the code is drawn, so nothing below it jumps.
 const qr = (s, link) => (link.code === s.code && link.svg) || '<i></i>'
 // Everything that gets people in: scan it, type it, or send it.
-const invite = (s, link) => `<div class="invite">
-  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Tap to enlarge</span></button>
-  <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : 'Scan or enter this code'}</p>${number(s)}</div>
+const invite = (s, link, site) => `<div class="invite">
+  <button type="button" class="qr" data-do="enlarge" aria-label="Make the QR code for room ${s.code} bigger">${qr(s, link)}<span>Enlarge</span></button>
+  <div class="enter"><p>${s.locked ? 'Locked. Nobody new can join' : `Scan or enter\u00a0at <span class="site">${escape(site)}</span>`}</p>${number(s)}</div>
   <div class="sends">${
-    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big main') : '') + button('copy', 'Copy link', s.canShare ? 'big' : 'big main')
+    s.locked ? button('lock', 'Unlock the room', 'big') : (s.canShare ? button('share', 'Share invite', 'big') : '') + button('copy', 'Copy link', 'big')
   }</div></div>`
 
 /* Before a game */
@@ -154,26 +154,27 @@ export const emojiPanel = (s, { camera }) =>
 /* Lobby */
 
 // A crowd's first tile is how many are in, and then the latest to arrive.
-function faces(s, picked) {
+function faces(s) {
   const count = `<li data-k="count"><span class="face"><b class="big">${s.total}</b></span><span>people</span></li>`
   return `<ul class="faces grow">${s.crowd ? count : ''}${s.players
     .map((p) => `<li data-k="${p.id}">${
       p.id !== s.me
         ? face(p)
-        : button('selfie', picked ? face(p) : '<span class="face self">Take a selfie to be you</span>', 'mine', picked ? 'aria-label="Change your picture"' : '')
+        : button('selfie', face(p), 'mine', 'aria-label="Change your picture"')
     }<span class="name">${escape(p.name)}</span></li>`)
     .join('')}</ul>`
 }
 
-export function lobby(s, link, { picked, site }) {
+export function lobby(s, link, { site }) {
   if (!isHost(s))
-    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s, picked)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
+    return screen('lobby', top(s), `<h1 class="unseen">You’re in room ${s.code}</h1><div class="crowd grow">${faces(s)}<p class="big lesson">When a prompt appears, photograph something that fits.</p></div>`,
       `<footer class="wait">${hostName(s)} starts the game</footer>`)
-  // Get people in, see who is here, start. The rest is in the menu.
+  // Get people in, see who is here, start. The rest is in the menu. Start never
+  // leaves the screen: it is gray until there is somebody to play with.
   const alone = s.total < 2
-  return screen('lobby hosting' + (alone ? ' alone' : ''), head(`<span class="site">${escape(site)}</span>`, menu(s)),
-    `${invite(s, link)}<div class="crowd grow">${faces(s, picked)}${s.total === 2 ? '<p class="few">Two can play. Three can vote.</p>' : ''}</div>`,
-    alone ? '<footer class="wait">Waiting for friends</footer>' : slab('start', 'Start'))
+  return screen('lobby hosting', head('', menu(s)),
+    `${invite(s, link, site)}<div class="crowd grow">${faces(s)}</div>`,
+    `<footer class="launch">${button('start', alone ? 'Start <small>when a friend joins</small>' : 'Start', 'big', `aria-disabled="${alone}"`)}</footer>`)
 }
 
 // The code for a whole room to scan. White to the edges, so it reads from far away.
@@ -197,9 +198,9 @@ export const menuPanel = (s, { muted, stats }) => {
     <button type="button" class="text small" data-do="stats" role="switch" aria-checked="${stats}">Anonymous stats ${stats ? 'on' : 'off'}</button>`)
 }
 
-export const playersPanel = (s, link) =>
+export const playersPanel = (s, link, site) =>
   screen('players', top(s, { left: 'Players', right: close }),
-    `${invite(isHost(s) ? s : { ...s, locked: false }, link)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
+    `${invite(isHost(s) ? s : { ...s, locked: false }, link, site)}<div class="side grow">${isHost(s) && !s.locked ? button('lock', 'Lock the room') : ''}
       <ul class="people">${s.players
         .filter((p) => !p.left)
         .map((p) => `<li data-k="${p.id}"><span class="name">${escape(p.name)}${p.away ? ' <small>away</small>' : ''}</span>${
