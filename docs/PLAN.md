@@ -1,0 +1,111 @@
+# KrillionIRL plan
+
+Source: a live playtest with about seven people on December 31, 2026, plus Avi's notes afterwards. Names and quotes are left out on purpose.
+
+## Long-term goal
+
+**A thousand people in one room, laughing within a minute of scanning the code, with nothing lost and for under $10 a month.**
+
+We probably miss it at first. Each loop must move at least one number below and make none worse.
+
+| Measure | Now | Next | Goal |
+| --- | --- | --- | --- |
+| Players in one room, simulated, zero lost moves | 200 | 300 | 1,000 |
+| Time from someone acting to other phones showing it | 2-8 s | under 1 s | under 0.3 s |
+| Taps from scan to playing, first visit | 1 name + 1 tap | same | same |
+| Taps from prompt to photo sent | 4 + system camera | 2 + a name | 2 + a name |
+| 200-player games a month inside the plan's limits | ~20 (estimate) | 100 | 1,000 |
+| Design review score out of 10, two independent reviewers | not scored | 8 | 9 |
+| Playtest feedback items closed | see below | all P1 | all |
+
+## What players told us
+
+Done before this plan: join mid-game, rejoin, QR code, three-number code, leave button, seat saved on the phone, crowd voting, lock and remove.
+
+| # | Feedback | Decision |
+| --- | --- | --- |
+| 1 | Host swapped the prompt by accident and wrecked everyone's answer | Confirm first: it restarts the clock for everyone |
+| 2 | Move to voting as soon as everyone is in | Ignore people who closed the page, so they never hold it up |
+| 3 | Edit or retake after submitting | Edit button until time is up, photo or text |
+| 4 | Ties need a tiebreaker, "just revote for those two" | Automatic revote between the tied photos. A tied final gets one sudden-death round |
+| 5 | Results and leaderboard flash past | Host starts the next round. Leaderboard is its own clear moment |
+| 6 | Host logs out, game should pass on | Host is the first active player. They get it back when they return |
+| 7 | More time to vote | 45 s, 60 s in a crowd |
+| 8 | Choose the round length | 60, 90, 120 or 180 s, visible rather than hidden |
+| 9 | Sound effects, music, warnings as time runs out | Synthesized sound, mute button, last-10-seconds ticks |
+| 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Each round has a judge: niche, funniest or weirdest. Host can fix one |
+| 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
+| 12 | Fewer letter prompts | About 1 in 10 |
+| 13 | Remove "leave things where they are" | Removed from the hunt screen |
+| 14 | How to play should be much easier. Bigger type in places | Three steps, shown not told |
+| 15 | Show the winner and who made what, bigger | Winner fills the screen with name and photo |
+| 16 | Profile pictures | Optional selfie or a colored creature |
+| 17 | Record answers in a database | Prompt, object and votes. Never names or photos |
+| 18 | Camera should be far more prominent, upload can be small in a corner | Built-in live camera with a big shutter. Upload is a small corner button |
+| 19 | Orange on black looks AI-made. Use Krillion as inspiration | New deep-sea theme. Inspired by Krillion, never copying its logo, art or text |
+| 20 | Save things locally | Save a photo or the round's winner to the phone |
+| 21 | Code stays in the corner of everyone's screen | Code back in the header, tap for the QR |
+| 22 | Must handle hundreds of players | Live rooms on Cloudflare Durable Objects, see below |
+
+Considered and left out: changing a vote (rejected in the playtest), Jackbox-style quotes (Avi was unsure), hidden-role modes (a different game). "Letter must match" stays only for solo and pairs, because voters can judge it themselves.
+
+## Architecture
+
+`server.mjs` keeps the rules as one pure function, `play(rooms, data)`. Hosts are thin:
+
+- **Now:** Vercel function plus Neon. Phones poll. Fine for small games.
+- **Next:** one Cloudflare Durable Object per room, WebSockets that push each change, photos in the object's own storage. One room lives in one place, so there is nothing to race. The free plan allows 100,000 requests a day and does not charge for outgoing messages; the paid plan is $5 a month ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+
+The client works with both: it polls, and stops polling when a live socket is open.
+
+## Contract
+
+Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a snapshot or `{error}` with a 4xx/5xx status. Photos travel as their own files, never inside snapshots.
+
+### Actions
+
+- `create {name, avatar?, location, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
+- `join {name, avatar?, key?}`
+- `state {}`: also marks the player as present
+- `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
+- `start`, `skip`, `lock {locked}`, `remove {target}`: host only
+- `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes
+- `vote {target}`, `next {from: phase+round}`, `leave`
+
+`avatar` is a JPEG/PNG/WebP data URL up to 30,000 characters, or `creature:<0-11>`.
+
+### Snapshot
+
+All of today's fields except `entries[].photo`, plus or changed:
+
+- `phase`: `lobby | hunt | vote | results | end`
+- `judge`: `niche | funny | weird`, this round's question. Always `niche` with one or two players, where rarity decides. `judgeMode` is the room setting
+- `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
+- `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
+- `host`: id of the current host. `players[].away`: boolean
+- `players[].avatar`: `/p/<id>`, `creature:<n>` or null
+- `entries[].src`: `/p/<id>`. `entries[].winner`: boolean in results
+- `mine`: in `hunt`, the player's own `{object, src}` once submitted, otherwise null
+- `champions`: player ids, in `end`
+- `voteSeconds`: length of the current vote, 20 in a revote
+- `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
+
+`GET /p/<id>` returns image bytes with a `Cache-Control` of at most ten minutes. Ids are random UUIDs. A replaced photo gets a new id.
+
+### Rules for presence
+
+A player is away after an `away` action older than 30 s, or 120 s without any request. Any other action makes them present. Away players do not count toward "everyone is in" or "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
+
+## How we work
+
+1. Build in parallel with strict file ownership, so agents never edit the same file.
+2. Integrate and run unit tests, real-browser games and a crowd simulation.
+3. Two independent reviewers, one Opus and one Astra, score it and list the worst problems.
+4. Fix the worst, measure again, record the numbers in the log. Repeat until a loop stops paying.
+5. Deploy only when no game is running.
+
+## Log
+
+| Loop | Result |
+| --- | --- |
+| 0 | 200 simulated players, no errors. Small games replayed in real browsers |
