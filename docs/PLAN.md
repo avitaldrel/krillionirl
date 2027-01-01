@@ -35,7 +35,7 @@ Done before this plan: join mid-game, rejoin, QR code, three-number code, leave 
 | 7 | More time to vote | 45 s, 60 s in a crowd |
 | 8 | Choose the round length | 60, 90, 120 or 180 s, visible rather than hidden |
 | 9 | Sound effects, music, warnings as time runs out | Synthesized sound, mute button, last-10-seconds ticks |
-| 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Each round has a judge: niche, funniest or weirdest. Host can fix one |
+| 10 | People play for laughs, so alternate "most niche" with funniest and weirdest | Built, then dropped on January 1, 2027: only most niche, to keep it simple. See [the design standard](DESIGN.md) |
 | 11 | Voting screen should show the prompt, not ask "which is most niche" at the same size | Prompt is the biggest thing. Judge is a small tag |
 | 12 | Fewer letter prompts | About 1 in 10 |
 | 13 | Remove "leave things where they are" | Removed from the hunt screen |
@@ -112,13 +112,15 @@ Every move is `POST /api` with JSON `{action, code, token, ...}` and returns a s
 
 ### Actions
 
-- `create {name, avatar?, prompts?, rounds 1|3|5, seconds 60|90|120|180, judge: 'mix'|'niche'|'funny'|'weird', solo, key?}`
+- `create {name, avatar?, prompts?, rounds? 1|3|5, seconds? 60|90|120|180, solo?, key?}`: a name is enough. Three rounds of 90 seconds unless the host says otherwise
+- `options {rounds?, seconds?, prompts?}`: host only, in the lobby or after the last round
+- `start {alone?: true}`: `alone` lets one person play in a normal room. Friends can still join, which ends the solo scoring
 - `prompts` is an optional list of up to 30 host-written prompts, 3 to 60 characters each, trimmed, blanks and repeats dropped. `location` is gone: ignore it if an old page sends it, and leave it out of snapshots
 - `join {name, avatar?, key}`: a `key` already seated gets its snapshot back, whatever the phase, even when the room is locked. Sending a new `avatar` with a seated `key` changes the picture
 - Every move except `state` and `away` may carry `order` (see Joining)
 - `state {}`: also marks the player as present
 - `away {}`: the page was closed or hidden. Sent with `navigator.sendBeacon` (so the body may arrive as `text/plain`)
-- `start`, `skip`, `lock {locked}`, `remove {target}`: host only
+- `skip`, `lock {locked}`, `remove {target}`: host only
 - `submit {photo?, object, huntId}`: again during the same hunt replaces the first. Without `photo`, only the text changes. `object` may be empty when the clock ran out, and shows as "No name given"; an empty name never replaces a good one
 - `vote {target}`, `next {from: phase+round}`, `leave`
 
@@ -130,7 +132,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 - `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
-- `judge`: `niche | funny | weird`, this round's question. Always `niche` with one or two players, where rarity decides. `judgeMode` is the room setting
+- `points` and `score`: one a vote, and one more for winning a tiebreak. Without a vote (one or two players) 1 to 4 by how rare the object is
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
 - `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
 - `host`: id of the current host. `players[].away`: boolean

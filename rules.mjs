@@ -11,7 +11,9 @@ function randomInt(min, max) {
   return min + Math.floor((value / 2 ** 32) * (max - min))
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-const judges = ['niche', 'funny', 'weird']
+// Without a vote, the rarer the object the better: common, uncommon, rare, one of a kind.
+const tiers = [10, 40, 70, 100]
+const pointsFor = (object) => tiers.indexOf(rarity(object)) + 1
 // In a crowd each phone gets a few photos and the top of the scoreboard.
 const crowd = 8
 const sample = 6
@@ -89,15 +91,17 @@ function shuffle(list) {
   return list
 }
 
+const roundChoices = [1, 3, 5]
+const secondChoices = [60, 90, 120, 180]
+
 function makeRoom(rooms, data, { code: assigned, longCode }) {
   check(rooms.size < 5000, 'All rooms are busy. Try again later.', 503)
-  const { solo = false, judge = 'mix' } = data
+  const { solo = false } = data
   const rounds = Number(data.rounds ?? 3)
   const seconds = Number(data.seconds ?? 90)
   check(
-    [1, 3, 5].includes(rounds) &&
-      [60, 90, 120, 180].includes(seconds) &&
-      (judge === 'mix' || judges.includes(judge)) &&
+    roundChoices.includes(rounds) &&
+      secondChoices.includes(seconds) &&
       typeof solo === 'boolean',
     'Invalid game settings.'
   )
@@ -120,7 +124,6 @@ function makeRoom(rooms, data, { code: assigned, longCode }) {
     rounds,
     seconds,
     solo,
-    judgeMode: judge,
     version: 0,
     players: [],
     entries: [],
@@ -145,7 +148,8 @@ function avatarFor(value, photos, fallback = null) {
 }
 
 function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250) {
-  check(!room.solo || !room.players.length, 'That’s a solo game.', 403)
+  // Somebody who started alone in a normal room can still be joined.
+  check(!room.solo || !room.players.length || /^\d/.test(room.code), 'That’s a solo game.', 403)
   check(!room.locked, 'Ask the host to unlock this room.', 403)
   check(room.players.length < maxPlayers, 'Room is full. Start another game.', 403)
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
@@ -166,6 +170,7 @@ function addPlayer(room, { name, avatar = null }, key, photos, maxPlayers = 250)
     away: false,
     seat: room.entries.length ? randomInt(room.entries.length) : 0,
   }
+  if (room.players.length) room.solo = false
   room.players.push(player)
   return player
 }
@@ -236,12 +241,6 @@ function eligibility(room) {
 }
 const canNext = (room, me) => me === host(room) || room.ready
 
-function judge(room) {
-  if (room.players.length < 3) return 'niche'
-  if (room.judgeMode !== 'mix') return room.judgeMode
-  return judges[(Math.max(1, room.round) - 1) % judges.length]
-}
-
 function leaders(room) {
   const high = Math.max(...room.players.map((p) => p.score))
   return room.players.filter((p) => p.score === high).map((p) => p.id)
@@ -275,7 +274,7 @@ function finish(room, now, answers, winners) {
     scores.get(e.playerId).score += e.points
     // A host may have written anything in their own prompt, so keep no record.
     if (!room.personal && e.object) answers.push({
-      prompt: room.prompt, judge: judge(room), object: e.object,
+      prompt: room.prompt, judge: 'niche', object: e.object,
       votes: e.votes ?? 0, players: scores.size, time: now,
     })
   }
@@ -300,12 +299,12 @@ function countVotes(room, now, answers) {
     const ids = new Set(room.revote)
     const tied = entries.filter((e) => ids.has(e.playerId))
     const winners = votes.size ? highest(tied.slice(0, sample), count) : tied
-    if (winners.length === 1 && votes.size) winners[0].points += 50
+    if (winners.length === 1 && votes.size) winners[0].points++
     return finish(room, now, answers, winners)
   }
   for (const e of entries) {
     e.votes = count(e)
-    e.points = e.votes * 100
+    e.points = e.votes
   }
   const winners = highest(entries, count)
   if (winners.length > 1 && players.length >= 3 && !room.finalists) {
@@ -340,7 +339,6 @@ export function advance(room, now, answers = []) {
   const { phase, ready, revote, players } = room
   let changed = room.version == null
   room.version ??= 0
-  room.judgeMode ??= 'mix'
   for (const p of players) {
     p.seen ??= room.lastActive ?? now
     const away = now >= awayTime(p)
@@ -444,8 +442,6 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     phase, round, rounds, seconds,
     solo: room.solo,
     prompt: room.prompt,
-    judge: judge(room),
-    judgeMode: room.judgeMode,
     // In a revote the names would give away whose photos are up. Sudden death
     // announces its players before anyone has taken one.
     tied: players.filter((p) => room.finalists?.includes(p.id)).map((p) => p.id),
@@ -553,7 +549,7 @@ export function act(rooms, data, options = {}) {
     me.avatar = avatarFor(data.avatar, photos, me.avatar)
   if (!opening && !repeated) {
     const { players, entries, phase } = room
-    if (['start', 'skip', 'lock', 'remove'].includes(action)) {
+    if (['start', 'skip', 'lock', 'remove', 'options'].includes(action)) {
       check(me === host(room), 'Only the host can do that.', 403)
     }
     switch (action) {
@@ -562,10 +558,11 @@ export function act(rooms, data, options = {}) {
         break
       case 'start':
         check(
-          phase === 'lobby' && (room.solo || players.length >= 2),
+          phase === 'lobby' && (room.solo || data.alone === true || players.length >= 2),
           'Wait for another player.',
           403
         )
+        room.solo = players.length === 1
         hunt(room, now)
         room.round = 1
         break
@@ -587,7 +584,7 @@ export function act(rooms, data, options = {}) {
         const old = entries.find((e) => e.playerId === me.id)
         const object = nameObject(data.object, players.length < 3 ? room.prompt : '')
         const id = photo === undefined && old ? old.id : savePhoto(photos, photo)
-        const entry = { id, playerId: me.id, name: me.name, object, votes: null, points: rarity(object) }
+        const entry = { id, playerId: me.id, name: me.name, object, votes: null, points: pointsFor(object) }
         if (old) Object.assign(old, entry)
         else entries.push(entry)
         break
@@ -637,6 +634,15 @@ export function act(rooms, data, options = {}) {
           room.round++
         }
         break
+      // Between games the host may change what the next one is like.
+      case 'options': {
+        check(phase === 'lobby' || phase === 'end', 'Change this before the next game.', 403)
+        const { rounds = room.rounds, seconds = room.seconds, prompts } = data
+        check(roundChoices.includes(rounds) && secondChoices.includes(seconds), 'Invalid game settings.')
+        if (prompts !== undefined) room.own = ownPrompts(prompts)
+        Object.assign(room, { rounds, seconds })
+        break
+      }
       case 'lock':
         room.locked = data.locked === true
         break

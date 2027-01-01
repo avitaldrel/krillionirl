@@ -34,10 +34,12 @@ Needs Node.js 24.2 or newer. Run `npm start`, then open http://localhost:3177. P
 
 - `npm test` checks the rules.
 - `node checks/join.mjs` tries to break joining with lost replies, bad networks and real browsers. Add `--target worker` for the Cloudflare code. It floods servers on purpose, so it only accepts this computer.
+- `node checks/play.mjs <address>` plays a whole game with four browsers, and works on the live site.
+- `node checks/failures.mjs <address>` forces each kind of failure and shows what the counter says. Never on the live site.
 
 ## Privacy
 
-There are no accounts. Photos are deleted within an hour and rooms within a day of the last move. The game keeps prompts, object names and votes without player names, and daily totals of how many people got in or couldn't. There is no moderation, and three-number codes can be guessed, so lock the room once everyone is in.
+There are no accounts. Photos are deleted within an hour and rooms within a day of the last move. The game keeps prompts, object names and votes without player names, and daily totals of how many people got in or couldn't. Phones also send anonymous statistics to [PostHog](https://posthog.com) about what gets used: never names, photos, object names, room codes or a host's own prompts. `public/stats.js` lists everything that can be sent. A switch in Settings turns it off, and it stays off when the browser asks not to be tracked. There is no moderation, and three-number codes can be guessed, so lock the room once everyone is in.
 
 ## Credits
 

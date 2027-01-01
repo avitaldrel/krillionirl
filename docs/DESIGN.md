@@ -1,0 +1,66 @@
+# Design standard
+
+Avi, January 1, 2027: "It's way too much going on and hard to use, so simplify it and rethink everything from first principles, and have fewer decisions to start, and just make it niche." This replaces the look and the screens before it.
+
+## First principles
+
+A group is standing in a room, a little distracted, phones in hand. The fun is people running around and laughing at photos. The phone should be looked at as little as possible. So the game needs five things, and only these:
+
+1. Get everyone in.
+2. Show one prompt and a clock.
+3. Take a photo and say what it is.
+4. Pick the most niche one.
+5. Show who won.
+
+Every word, button, line, color and screen must serve one of those or go. The player's photos are the decoration. Nothing else is.
+
+From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbox-games-design-party-pack): limit choices, one task at a time, always clear what to do next, as little input as possible. From [Nielsen Norman](https://www.nngroup.com/articles/progressive-disclosure/): show the few things most people need, and put the rest one tap away.
+
+## Decisions
+
+- **One way to win: most niche.** Funny, weird and mix are gone, with every tag and explanation they needed.
+- **Starting takes a name.** Nothing else is asked. Three rounds, 90 seconds. Rounds, time and your own prompts sit behind one "Options" in the lobby, for the host only.
+- **Your picture is a selfie.** One line: "Take a selfie to be you". Optional, never in the way. Without one you are the first letter of your name. The cartoon creatures and the picker are gone.
+- **A vote is a point.** No metres, no depth, no chart to learn.
+- **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
+- **Results and standings are one screen**, and the host moves on.
+- **The rules are one sentence** people can read while waiting.
+
+## What makes a screen look machine-made
+
+Collected from [60 signs of AI slop](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design) and others. We had several. None may come back:
+
+- Neon accents glowing on a dark navy background, or purple and blue gradients. Cream with a serif is the next cliché, not an escape.
+- Wavy dividers, blobs, rulers, ticks and other decoration that carries no information.
+- The same rounded corner on everything, and an outline around every element. Use space and size to group things, not boxes.
+- Everything in a card. Cards in cards. Three matching tiles with an icon each.
+- Pill tags, small labels above headings, dots between facts, arrows on buttons.
+- Mascots, clip art, emoji and stock icons where a word is clearer.
+- Two or three buttons of equal weight. A row of choices nobody asked for.
+- Several type styles on one screen, or all capitals everywhere.
+- Copy that explains what is already obvious, or sounds like an advert.
+- Animation that doesn't tell you something changed.
+
+The test: take the logo off. Could this screen belong to any other app? Then it isn't designed yet.
+
+## Human score
+
+Out of 100, scored by someone who didn't build it, from screenshots and by playing. Each round must fix the lowest line first.
+
+| Points | Question | Full marks |
+| --- | --- | --- |
+| 20 | How many decisions before playing? | Host: a name, then Start. Guest: a name |
+| 20 | Is the next tap obvious within two seconds, on every screen? | One main action, nothing competing |
+| 15 | Would someone's grandparent finish a round without asking? | Yes, with no instructions |
+| 15 | Does it look like a person made it, for this game? | Nothing from the list above, and recognizable with the logo off |
+| 10 | How much is there to read? | Under 25 words on any screen before a game, under 15 during one |
+| 10 | Can it be used one-handed, quickly, in a bright room, at arm's length? | Main action in thumb reach, 48 px targets, strong contrast |
+| 10 | Is it fun? | The reveal makes people look up and react |
+
+Starting point, January 1, 2027: hosting shows 17 things to tap, the picture screen 20, the lobby 92 words. **Score: 46.**
+
+## Rounds
+
+| Round | Score | What changed |
+| --- | --- | --- |
+| 0 | 46 | Decisions 6, next tap 11, grandparent 7, human-made 5, reading 3, one-handed 8, fun 6 |
