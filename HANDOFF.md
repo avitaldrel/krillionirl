@@ -12,9 +12,13 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 ## To release
 
-1. `npm test` and `node checks/join.mjs --target worker`.
-2. From `worker/`, on a clean checkout: `npm ci`, `npx wrangler d1 migrations apply krillionirl-answers --remote`, `npx wrangler deploy`. Do it when nobody is playing.
+Pushing to `main` releases it. Cloudflare (Workers Builds, connected to this repo only) runs the server tests, then deploys. A failed test stops it. Other branches never go live, so work on `next`.
+
+1. On `next`: `npm test`, `cd worker && npm test`, and `node checks/join.mjs --target worker`.
+2. When nobody is playing (`/health` shows rooms opened), merge `next` into `main` and push. A new file in `worker/migrations` has to be applied first, from `worker/`: `npx wrangler d1 migrations apply krillionirl-answers --remote`.
 3. `node checks/play.mjs https://krillionirl.com` plays a whole game in real browsers on the live site.
+
+To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. Then revert the commit on `main`, or the next push brings it back.
 
 ## Avi's standing decisions
 
