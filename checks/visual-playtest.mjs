@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { localGame } from './local-game.mjs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR ?? 'C:/Users/2fire/All Coding/menuvoice2/.codex-worktrees/luna-menu-performance/node_modules','x.js'))('playwright-core')
 const base = process.argv[2] || await localGame()
 const browser = await chromium.launch({ channel:'chrome', args:['--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] })
@@ -33,8 +34,16 @@ try {
   const intro = page.locator('.tutorial-prompt .prompt')
   assert.equal((await intro.innerText()).replace(/\s+/g,' '),prompt)
   assert.ok(await intro.isVisible())
-  await page.waitForTimeout(4000)
-  assert.ok(await intro.isVisible(),'Prompt remains during tutorial step two')
+  assert.ok(await intro.evaluate(e=>{const r=e.getBoundingClientRect(),t=e.firstElementChild.getBoundingClientRect();return r.width>innerWidth*.75 && t.top>=r.top-1 && t.bottom<=r.bottom+1 && t.left>=r.left-1 && t.right<=r.right+1}),'Intro prompt is fully visible and uses the screen width')
+  assert.equal(round.intro,7,'First-round intro is synchronized at seven seconds')
+  assert.equal(await page.locator('.tutorial').evaluate(e=>getComputedStyle(e).getPropertyValue('--t').trim()),'7s')
+  assert.deepEqual(await page.locator('.phone img').evaluateAll(imgs=>imgs.map(img=>img.getAttribute('src'))),['/start/cactus.jpg','/start/skate.jpg','/start/teddy.jpg','/start/toilet.jpg'])
+  assert.ok(await page.locator('.phone img').evaluateAll(imgs=>imgs.every(img=>img.complete && img.naturalWidth>0)),'Four new cliparts loaded')
+  assert.ok(await page.locator('.tutorial .show').evaluate(e=>{const r=e.getBoundingClientRect();return r.height>100 && r.bottom<=innerHeight}),'Demo fits phone')
+  await page.screenshot({path:join(tmpdir(),'krillion-intro-'+width+'.png')})
+  await page.waitForTimeout(2500)
+  const activePrompt = page.locator('.tutorial-prompt .prompt, .seek .prompt')
+  assert.equal((await activePrompt.innerText()).replace(/\s+/g,' '),prompt,'Actual prompt stays visible into hunt')
   await page.waitForSelector('[data-do=camera]',{timeout:20000})
   await page.click('[data-do=camera]')
   await page.waitForSelector('#krl-camera[data-stage=live]')

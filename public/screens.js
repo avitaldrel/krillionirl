@@ -255,8 +255,12 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 // Before the first round every phone shows a small phone taking a picture, and then
 // voting. `late` is how many seconds of it this phone missed. The pictures are in
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
-export const demo = ['duck', 'gnome', 'toaster', 'typewriter'].map((name) => `/start/${name}.jpg`)
-const lesson = (s, late) => `<section class="screen start tutorial" data-late="${late.toFixed(2)}" style="--late:${-late.toFixed(2)}s"><header class="tutorial-prompt"><span>First prompt</span>${fit(s.prompt, 'prompt')}</header>${floors.map(([show, text], i) => `<section class="tutorial-step" style="--i:${i}"><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" data-tutorial="${i}" aria-hidden="true"></canvas></div></section>`).join('')}</section>`
+export const demo = ['cactus', 'skate', 'teddy', 'toilet'].map((name) => `/start/${name}.jpg`)
+const lesson = (s, late) => `<section class="screen start tutorial" style="--late:${-late.toFixed(2)}s"><header class="tutorial-prompt"><span>First prompt</span>${fit(s.prompt, 'prompt')}</header><ol class="steps">
+  <li class="big"><b>1</b><span>Take a picture of something that fits the prompt</span></li><li class="big"><b>2</b><span>Vote for the most\u00a0niche one</span></li></ol>
+  <div class="show" aria-hidden="true"><div class="stand"><i class="cat"></i><div class="phone">${demo
+    .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
+    .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand"></i></div></div></div></section>`
 export const starting = (s, late = 0) =>
   s.intro > 2 ? lesson(s, late) : seek(s, s.tiebreak ? 'Sudden death' : `Round ${s.round}`, 'soon')
 

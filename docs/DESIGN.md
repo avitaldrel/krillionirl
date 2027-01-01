@@ -25,9 +25,9 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **Prompts are about people, not objects.** "You own too many" gets a confession. "Has a hinge" gets a door.
 - **A vote earns 100 points.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
-- **Results and standings are one screen**, and the next round starts by itself after twelve seconds. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
+- **The winner reveal is followed by a dedicated, scrollable leaderboard**, and the next round starts by itself after twelve seconds of standings. Everyone reads the same countdown, guests read who the host is, and the host can start sooner. Avi: people get frustrated when it isn't clear who they are waiting for.
 - **A Vote button under every photo,** as in the first version. "Tap the most niche" left people not knowing how to vote. Tapping a photo still shows it large.
-- **The clock turns bright red and flashes** for its last ten seconds. With reduced motion on, it only turns red.
+- **The clock turns bright red** for its last ten seconds; the digits stay opaque for readability.
 - **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
@@ -108,7 +108,7 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 - **Search:** the page title and the line above the last Play button say it is a photo party game for friends in the same room. "Rules" beside "How it works" opens `/how-to-play` for everyone.
 - **KRILLIONIRL** is in capitals wherever somebody reads it.
 - **Room codes** are two letters and a number, like KF3. Avi asked for a mix with nothing easily confused. Letters come first because a phone's keyboard opens on them: KF3 needs one switch, 3F8 needs three. `roomCode` in `rules.mjs` has the letters left out and why.
-- **Colors:** near-black, cream for the one thing to tap, red for a vote, cream and yellow for the winner, yellow for the word or the clock that changes and for Start, bright red only for a clock that is almost out.
+- **Colors:** near-black, cream for the one thing to tap (including votes), cream and yellow for the winner, yellow for the word or the clock that changes and for Start, bright red only for a clock that is almost out.
 - **Lettering:** Departure Mono for the logo. Everything else changed later, see [the start of a round](#the-start-of-a-round-january-1-2027).
 - **Music:** Make Funk in the lobby, vote and results, Breath in the hunt. Only on the host's phone. Each file is one loop with 0.3 s to spare at both ends.
 - **Sound effects:** Avi said the old synthesized ones were bad, and named Jackbox and Krillion as the reference. So the game has a small funk band, in E like the music: horns, drums, marimba and hand percussion, all real recordings. From Krillion: one hit with weight, one whoosh, and a hook of two to four notes. From Jackbox: real instruments, one style for the whole game, a joke now and then, and never kiddish. Everyday taps are short, dry and quiet, so only the big moments are big. Each player who joins lands a step higher, the last three seconds get a heartbeat, and the final winner gets a longer fanfare with applause. To change one, edit and run `docs/sound/build.py`, then listen in [listen.html](sound/listen.html). Most of each sound has to sit above 300 Hz, or a phone can't play it.
@@ -118,7 +118,7 @@ It shows his two picks and three dry rooms: The drop (IRL crashes through the ce
 
 Avi: the pixel text on the game screen is hard to read, the camera button is hard to use at the bottom edge, and it isn't clear what to do. He turned down a first answer where IRL fell through three floors of rules: nobody knows why it says IRL there. He asked for a clear animation of taking a picture and voting on it, fewer menus, and last night's black and orange version (`42b17bf`) as the reference.
 
-- **Before the first round** every phone shows the four home-page tutorial steps in sync, for 3.5 seconds each, then the prompt.
+- **Before the first round** every phone shows two lines, take a picture of something that fits the prompt and vote for the most niche one, over a small phone that does both. Seven seconds, with the actual first prompt visible from the start, then the hunt page. It is HTML and CSS with four clipart pictures in `public/start`: a cactus, a roller skate, a teddy bear and a toilet. Avi rejected the real photos that were there first (a duck, a garden gnome, a toaster, a typewriter), because people should see at a glance what each thing is.
 - **Before later rounds** only the round shows, for two seconds, in the viewfinder where the prompt is about to appear. A swapped prompt has no start. `intro` in `rules.mjs` holds the clock meanwhile, so nobody loses time.
 - **The prompt page** has the clock, the prompt in a viewfinder, one line, one button and Menu. The room code and Mute are in the menu. The button is right under the prompt, where a thumb rests. How many pictures are in shows once there is one.
 - **The look:** the first version of this page was black and orange. Avi said the orange, which is nowhere else in the game, and the plain font looked like AI made them. So the page is the living room of the home screen with the lights down: wallpaper, floor, cream for the button and the corners, lamp yellow for the clock. The cat sits on the button and jumps when it is tapped. He chose this over a red couch as the button, January 1, 2027. The wall behind the words stays plain.

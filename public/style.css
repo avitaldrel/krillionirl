@@ -1563,10 +1563,10 @@ body[data-scene='hunt'] {
   @keyframes white { 0%, 32% { opacity: 0; } 33% { opacity: 1; } 39%, to { opacity: 0; } }
   @keyframes join { 0%, 47% { transform: scale(0); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.2); } 53%, to { transform: none; } }
   @keyframes lose { 0%, 47% { opacity: 1; } 77% { opacity: 1; } 82%, to { opacity: 0.4; } }
-  @keyframes chosen { 0%, 73% { outline-color: #0000; } 74%, to { outline-color: #d24a57; } }
+  @keyframes chosen { 0%, 73% { outline-color: #0000; } 74%, to { outline-color: var(--hot); } }
   @keyframes voted {
-    0%, 73% { background: var(--red); }
-    74%, to { background: #d24a57; }
+    0%, 73% { background: var(--go); }
+    74%, to { background: var(--hot); }
   }
   /* The tip of the finger is at the top, a little left of its middle. */
   @keyframes hand {
@@ -2068,11 +2068,6 @@ textarea {
 .winner, .band { background: var(--bg); color: var(--ink); border-top: 3px solid var(--hot); }
 .winner h1, .band h1 { color: var(--hot); }
 .ask input[aria-invalid="true"] { border-color: var(--alarm); outline: 2px solid var(--alarm); }
-.tutorial.start { --t: 14s; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.tutorial-step { grid-area: 1 / 1; display: grid; grid-template-rows: auto minmax(0, 1fr); visibility: hidden; animation: tutorial-show 14s steps(1,end) calc(var(--late) + var(--i) * 3.5s) forwards; }
-.tutorial-step h2 { display: flex; gap: 16px; padding: 16px var(--side); font-size: min(26px, 7vw); }
-.tutorial-step h2 b { color: var(--hot); }
-@keyframes tutorial-show { 0% { visibility: visible; } 25%, 100% { visibility: hidden; } }
 @media (max-width: 479px) {
   .ask .body, .keys .ask > .body { justify-content: flex-start; }
   .ask .logo, .keys .ask .logo { display: block; font-size: 32px; line-height: 1; padding: 6px var(--side); margin: 0; }
@@ -2110,12 +2105,18 @@ textarea {
 
 /* Follow-up playtest: give each picture room; the list may scroll instead of
    cropping, and put the scores on their own screen after the winner reveal. */
-.tutorial.start { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
-.tutorial > .tutorial-prompt { grid-area: 1 / 1; display: grid; gap: 3px; padding: 8px var(--side); border-bottom: 2px solid var(--hot); margin: 0; }
+.tutorial.start { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+.tutorial > .tutorial-prompt { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: stretch; gap: 3px; padding: 8px var(--side); border-bottom: 2px solid var(--hot); margin: 0; }
 .tutorial-prompt > span { font-size: 15px; font-weight: 700; color: var(--hot); }
-.tutorial-prompt h1 { min-height: 50px; height: 50px; text-align: left; }
-.tutorial-step { grid-area: 2 / 1; }
-.tutorial-step .view { height: auto; min-height: 0; }
+.tutorial-prompt h1 { width: 100%; min-height: 58px; height: 58px; text-align: left; }
+.tutorial > .steps { grid-area: 2 / 1; padding-block: 12px; gap: 8px; }
+.tutorial > .show { grid-area: 3 / 1; }
+@media (min-aspect-ratio: 1/1) and (min-width: 480px) {
+ .tutorial.start { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
+ .tutorial > .tutorial-prompt { grid-area: 1 / 1 / 2 / 3; }
+ .tutorial > .steps { grid-area: 2 / 1; align-content: center; }
+ .tutorial > .show { grid-area: 2 / 2; }
+}
 .compose > .compose-head { display: flex; flex-direction: column; gap: 2px; align-items: stretch; height: auto; min-height: 72px; padding: 6px var(--side) 0; }
 .compose-head h1 { height: 45px; flex: none; width: 100%; }
 .compose-controls { display: flex; align-items: center; justify-content: space-between; }
@@ -2164,6 +2165,9 @@ textarea {
  .table li { grid-template-columns: minmax(32px, auto) 100px minmax(0, 1fr) auto auto; }
 }
 /* Voting actions use the same warm, tactile control family as Host/Join. */
+.phone .best { outline-color: var(--go); }
+.phone figcaption, .phone .best figcaption { color: var(--on-go); background: var(--go); }
+.phone .shot figcaption { color: var(--quiet); background: none; }
 .gallery .pickme, .open > .slab.red { color: var(--on-go); background: var(--go); box-shadow: inset 0 -5px #a99c80; }
 .gallery .pickme:active, .open > .slab.red:active { background: var(--hot); box-shadow: inset 0 4px #b98f10; }
 .gallery .pickme[aria-busy], .open > .slab.red[aria-busy] { background: var(--hot); }
