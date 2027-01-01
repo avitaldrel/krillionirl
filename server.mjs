@@ -2,7 +2,8 @@ import http from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { outcomes, page, success } from './worker/count.mjs'
+import { broken, outcomes, page, success } from './worker/count.mjs'
+import { played } from './worker/crash.mjs'
 import { play, check, maxPhoto, photoId, photoIds } from './rules.mjs'
 export { play } from './rules.mjs'
 
@@ -61,6 +62,16 @@ export function createServer(answers = []) {
   const count = (list) => {
     for (const o of list) if (!(counted.get(o.id)?.step >= o.step)) counted.set(o.id, { ...o, n: 1 })
   }
+  // What they play on and what broke there.
+  const devices = new Map()
+  const note = (list) => {
+    for (const o of list) if (!devices.has(o.id + o.kind)) devices.set(o.id + o.kind, { ...o, n: 1 })
+  }
+  const gotIn = (kind, attempt) => {
+    const rows = success(kind, attempt)
+    count(rows)
+    note(rows.map((row) => played(row, attempt.device)))
+  }
   const expired = (room) => room && Date.now() - room.lastActive >= 24 * hour
   const cleanup = setInterval(() => {
     for (const [code, room] of rooms)
@@ -110,20 +121,21 @@ export function createServer(answers = []) {
           images.set(id, { type, bytes, expires: Date.now() + hour })
         const after = photoIds(rooms.get(code))
         for (const id of before) if (!after.has(id)) images.delete(id)
-        if (data.attempt && data.action === 'create') count(success('opened', data.attempt))
-        if (data.attempt && data.action === 'join') count(success('in', data.attempt))
+        if (data.attempt && !state.test && data.action === 'create') gotIn('opened', data.attempt)
+        if (data.attempt && !state.test && data.action === 'join') gotIn('in', data.attempt)
         res.writeHead(200, { 'Content-Type': 'application/json' })
         return res.end(JSON.stringify(state))
       }
       if (req.method === 'POST' && path === '/count') {
-        const { phone, list } = await parseBody(req)
-        count(outcomes(phone, list))
+        const { phone, list, device, crashes } = await parseBody(req)
+        if (crashes) note(broken(device, crashes))
+        else count(outcomes(phone, list))
         res.writeHead(200, { 'Content-Type': 'application/json' })
         return res.end('{}')
       }
       if (path === '/health') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-        return res.end(page([...counted.values()]))
+        return res.end(page([...counted.values()], [...devices.values()]))
       }
       if (path.startsWith('/p/')) {
         const id = path.slice(3)
