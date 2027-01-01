@@ -102,6 +102,7 @@ export const home = ({ last, name = '', error, busy }) => `<div class="front"><s
   <div class="body">${logo}<form class="foot" data-type="home" novalidate>${pitch}${problem(error)}
     <label class="who"><span>Your name</span>${nameField(name, 'done')}</label>
     <div class="two">${busy === 'go' ? button('host', 'Opening', 'big host', BUSY) : button('host', 'Host', 'big host')}${button('join', 'Join', 'big')}</div>
+    <p class="count">2–20 players</p>
     ${last ? (busy === 'return' ? button('return', `Joining ${room(last)}`, 'text', BUSY) : button('return', `Back to room ${room(last)}`)) : ''}</form></div></section>
   <nav class="how">${button('how', 'How it works')}<a class="text" href="/how-to-play">Rules</a></nav>${how}</div>`
 
