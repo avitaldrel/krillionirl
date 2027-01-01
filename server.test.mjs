@@ -116,8 +116,8 @@ test('two players score by rarity, host continues and replay resets scores', asy
   assert.equal((await move(a, 'next', { from })).phase, 'end')
   assert.equal((await move(b, 'next', { from: 'end1' })).phase, 'end')
   const again = await move(a, 'next', { from: 'end1' })
-  assert.equal(again.phase, 'hunt')
-  assert.equal(again.round, 1)
+  assert.equal(again.phase, 'lobby')
+  assert.equal(again.round, 0)
   assert.deepEqual(
     again.players.map((p) => p.score),
     [0, 0]
@@ -226,6 +226,66 @@ test('latecomers join a running game by room code, in capitals or not', async (t
   }
   assert.equal((await move(d, 'state')).phase, 'results')
   await move({ code: '000' }, 'join', { name: 'Lost' }, 404)
+})
+
+test('somebody new gets in at every moment of a game, and the end leads back to the lobby', async (t) => {
+  const { players: [a, b, c, d], move } = await game(t, 4)
+  const { code } = a
+  let people = 4
+  const arrive = async (phase, tiebreak = false) => {
+    const s = await move({ code }, 'join', { name: 'New ' + phase })
+    assert.deepEqual([s.phase, s.tiebreak, s.total], [phase, tiebreak, ++people])
+    assert.ok(s.players.some((p) => p.id === s.me))
+    return s
+  }
+  const find = (s, p) => s.entries.find((e) => e.object === 'find ' + p.me).id
+  const submit = (p) => move(p, 'submit', { photo, object: 'find ' + p.me })
+
+  const early = await arrive('lobby')
+  await move(a, 'start')
+  // In the hunt: a photo of their own, in the same round.
+  const hunter = await arrive('hunt')
+  assert.equal(hunter.canHunt, true)
+  for (const p of [a, b, c, d, early]) await submit(p)
+  const vote = await submit(hunter)
+  assert.equal(vote.phase, 'vote')
+  // In the vote: a vote. Theirs makes it three each, which is a tie.
+  const voter = await arrive('vote')
+  assert.equal(voter.canVote, true)
+  for (const [p, rival] of [[a, b], [c, b], [d, b], [b, a], [early, a], [hunter, a]])
+    await move(p, 'vote', { target: find(vote, rival) })
+  const tie = await move(voter, 'vote', { target: find(vote, c) })
+  assert.deepEqual([tie.phase, tie.tiebreak], ['vote', true])
+  const second = await arrive('vote', true)
+  assert.equal(second.canVote, true)
+  const others = [c, d, early, hunter, voter, second]
+  for (const [i, p] of others.entries()) await move(p, 'vote', { target: find(vote, i % 2 ? a : b) })
+  const watcher = await arrive('results')
+  assert.equal(watcher.entries.filter((e) => e.winner).length, 2)
+
+  // Level after the last round. Newcomers watch sudden death and vote in it.
+  assert.equal((await move(a, 'next', { from: 'results1' })).phase, 'hunt')
+  const late = await arrive('hunt', true)
+  assert.equal(late.canHunt, false)
+  await submit(a)
+  const last = await submit(b)
+  for (const p of [...others, watcher, late]) await move(p, 'vote', { target: find(last, b) })
+  assert.equal((await move(a, 'next', { from: 'results2' })).phase, 'end')
+  const end = await arrive('end')
+  assert.deepEqual(end.champions, [b.me])
+
+  // Back in the same room: everyone is there, and the door is open.
+  const lobby = await move(a, 'next', { from: 'end2' })
+  assert.deepEqual([lobby.phase, lobby.code, lobby.host, lobby.round, lobby.total], ['lobby', code, a.me, 0, people])
+  assert.deepEqual([lobby.prompt, lobby.entries, lobby.tied], ['', [], []])
+  assert.ok(lobby.players.every((p) => p.score === 0 && !p.left))
+  // A second tap on the last screen does not start anything.
+  assert.equal((await move(a, 'next', { from: 'end2' })).phase, 'lobby')
+  const friend = await arrive('lobby')
+  await move(friend, 'start', {}, 403)
+  const again = await move(a, 'start')
+  assert.deepEqual([again.phase, again.round, again.total], ['hunt', 1, people])
+  assert.equal((await move(friend, 'state')).canHunt, true)
 })
 
 test('a crowd votes on fair samples and follows its host', async (t) => {
@@ -567,7 +627,7 @@ test('pairs always use rarity and can continue after a minute on each screen', a
   elapse(59)
   assert.equal((await move(b, 'next')).phase, 'end')
   elapse(1)
-  assert.equal((await move(b, 'next')).phase, 'hunt')
+  assert.equal((await move(b, 'next')).phase, 'lobby')
 })
 
 test('nobody wins a round that nobody voted in', async (t) => {

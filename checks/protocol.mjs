@@ -309,7 +309,7 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
         if (steps > 3) await next()
         if (steps > 4) await next()
         const s = await state(room)
-        const wanted = { sudden: 'hunt', again: 'hunt' }[phase] ?? phase
+        const wanted = { sudden: 'hunt', again: 'lobby' }[phase] ?? phase
         if (phase === 'sudden' && !s.tiebreak) return note('sudden death: this server has none, so joining during one was skipped')
         if (s.phase !== wanted) throw Error(`expected ${phase}, got ${s.phase}`)
         const people = await Promise.all(Array.from({ length: 10 }, (_, i) => join(`${phase}-${i}`, room.code, `New ${i}`)))

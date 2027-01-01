@@ -607,16 +607,12 @@ export function act(rooms, data, options = {}) {
         )
           break
         if (phase === 'end') {
+          // Back to the lobby, so friends can still come in before the host starts.
+          clearRound(room)
           room.champions = null
           for (const player of players) player.score = 0
-          if (players.length > 1) {
-            hunt(room, now)
-            room.round = 1
-          } else {
-            clearRound(room)
-            room.phase = 'lobby'
-            room.round = 0
-          }
+          room.phase = 'lobby'
+          room.round = 0
         } else if (room.finalists || players.length < 2) {
           end(room, now)
         } else if (room.round >= room.rounds && leaders(room).length === 1) {

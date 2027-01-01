@@ -26,6 +26,7 @@ From [Jackbox's own design rules](https://www.builtinchicago.org/articles/jackbo
 - **A vote is a point.** No metres, no depth, no chart to learn.
 - **One menu.** Sound, how to play, leave, and the rest live behind one button in the corner. The header is the room code and that button.
 - **Results and standings are one screen**, and the host moves on.
+- **A game ends where it began.** From the winner, "Back to the room" leads to the lobby with its QR code, so friends can come in before the host presses Start. Avi, January 1, 2027.
 - **The rules are one sentence** people can read while waiting.
 
 ## What makes a screen look machine-made
