@@ -115,7 +115,12 @@ h1:focus {
   padding: 40vh 20px 0;
   text-align: center;
 }
-.boot a {
+@media (scripting: none) {
+  .boot { display: none }
+  main { overflow: auto }
+  noscript { padding: 10vh 20px; line-height: 1.5 }
+}
+.boot a, noscript a {
   color: inherit;
 }
 

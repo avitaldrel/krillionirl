@@ -11,6 +11,8 @@ const maxBody = maxPhoto + 2048
 const hour = 60 * 60 * 1000
 
 const mime = {
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
@@ -149,6 +151,7 @@ export function createServer(answers = []) {
         return res.end(image.bytes)
       }
       if (path === '/') path = '/index.html'
+      else if (/^\/[a-z0-9-]+$/.test(path)) path += '.html'
       const type = mime[extname(path)]
       check(
         ['GET', 'HEAD'].includes(req.method) &&
