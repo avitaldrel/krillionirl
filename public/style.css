@@ -494,7 +494,11 @@ header .text {
 .two [aria-busy] {
   font-size: min(32px, 7.4vw);
 }
-.two + .text {
+.count {
+  margin: 10px 0 -6px;
+  text-align: center;
+}
+.count + .text {
   display: block;
   margin: 8px auto -10px;
 }
