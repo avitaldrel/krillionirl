@@ -33,17 +33,48 @@ function check() {
   if (document.readyState !== 'loading' && !document.querySelector('.boot')) return void (name = '')
   // net.js counts this once the game loads. Without an invitation nobody was kept
   // out of a room, so that must not count as somebody who could not join.
-  try {
-    if (new URLSearchParams(location.search).get('join')) localStorage.setItem('krillionirl-boot', Date.now())
-  } catch {}
-  if (tries >= 6) {
-    // The invitation never opened. The home screen is the last thing left to try.
-    name = ''
-    if (location.search) location.replace('/')
-    return
-  }
-  name = 'boot' + (tries + 1)
+  const note = invited ? remember() : null
+  const box = document.querySelector('.boot')
+  if (tries >= 6 && box) return giveUp(box, note)
+  name = 'boot' + Math.min(6, tries + 1)
   location.reload()
+}
+
+const query = new URLSearchParams(location.search)
+const invited = query.get('join')
+// The id stays the same until the game loads, so one person is counted once.
+function remember() {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+  let id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+  try {
+    id = (localStorage.getItem('krillionirl-boot') || '').split(' ')[1] || id
+    localStorage.setItem('krillionirl-boot', Date.now() + ' ' + id)
+  } catch {}
+  return id
+}
+
+// The home page needs the same files, so going there would only lose the invitation.
+function giveUp(box, id) {
+  name = ''
+  const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href })
+  box.setAttribute('role', 'alert')
+  // replaceChildren would leave out Chrome before 86.
+  box.textContent = ''
+  box.append('The game didn’t download. Check your signal, then ', link('try again', location.href), '.')
+  if (invited) box.append(' Or ', link('start from the home page', '/'), ' and type the room code, ' + invited.replace(/\W/g, '').slice(0, 5) + '.')
+  addEventListener('online', () => location.reload())
+  // The game may never load here, and then nothing else would tell /health.
+  const test = query.has('test') || location.hostname === 'test.krillionirl.com' ||
+    (navigator.webdriver && location.hostname === 'krillionirl.com')
+  if (!id || test) return
+  const ua = navigator.userAgent
+  const rough = (/Android/.test(ua) ? 'android' : /iPhone|iPad/.test(ua) ? 'iphone' : 'other') + '-other'
+  import('/net.js').then((net) => net.phoneType(), () => rough).then((phone) =>
+    fetch('/count', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, list: [{ id, step: 1, kind: 'failed', reason: 'load', ago: 0 }] }),
+    })).catch(() => {})
 }
 addEventListener('load', () => {
   restyle()

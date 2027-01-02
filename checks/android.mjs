@@ -1,0 +1,285 @@
+// The game in the Chrome of a real Android, in an emulator or on a phone with USB
+// debugging. Everything runs against a private copy on this computer.
+//   node checks/android.mjs [--only play,lost,hangs,dead,slow] [--shots folder]
+//   --desktop  use this computer's Chrome, to try out the check itself
+// The link is opened the way a scanned QR code opens it, and the taps are touches.
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
+import { createServer } from '../server.mjs'
+
+const { values: flags } = parseArgs({ options: {
+  only: { type: 'string' }, shots: { type: 'string' }, desktop: { type: 'boolean' }, chrome: { type: 'string' },
+} })
+if (flags.shots) mkdirSync(flags.shots, { recursive: true })
+const began = Date.now()
+const problems = []
+const say = (text) => console.log(`${String(Math.round((Date.now() - began) / 1000)).padStart(3)} s  ${text}`)
+const check = (ok, text) => {
+  say(`${ok ? 'ok  ' : 'FAIL'} ${text}`)
+  if (!ok) problems.push(text)
+}
+
+/* The game, with files that can go missing on the way to the phone. */
+
+let fault = null
+const server = createServer()
+const [answer] = server.listeners('request')
+server.removeAllListeners('request')
+server.on('request', (req, res) => {
+  const what = fault?.(req.url)
+  if (what === 'lost') return res.writeHead(503).end()
+  if (what === 'hangs') return
+  answer(req, res)
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const port = server.address().port
+const base = `http://localhost:${port}`
+
+async function api(body) {
+  const response = await fetch(`http://127.0.0.1:${port}/api`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await response.json()
+  if (!response.ok) throw Error(`${body.action}: ${data.error}`)
+  return data
+}
+async function room() {
+  const host = await api({ action: 'create', name: 'Host', rounds: 3, seconds: 90, key: crypto.randomUUID() })
+  const friend = await api({ action: 'join', code: host.code, name: 'Friend', key: crypto.randomUUID() })
+  let order = Date.now()
+  const as = ({ token }) => (action, more) => api({ action, code: host.code, token, order: ++order, ...more })
+  return { code: host.code, host: as(host), friend: as(friend) }
+}
+const health = async () => (await (await fetch(`http://127.0.0.1:${port}/health`)).text()).split('Last 7 days')[0]
+
+/* The phone. */
+
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 30000 }).trim()
+const shell = (...args) => adb('shell', ...args)
+const debug = 9333 + (flags.desktop ? port % 1000 : 0)
+let desktop
+if (flags.desktop) {
+  const chrome = flags.chrome ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome')
+  desktop = spawn(chrome, [`--remote-debugging-port=${debug}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'krl-android-'))}`, '--headless=new', '--mute-audio',
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--window-size=412,915', '--no-first-run',
+    '--user-agent=Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36', 'about:blank'], { stdio: 'ignore' })
+} else {
+  // Skips Chrome's welcome and its camera question. The camera is the emulator's own.
+  const file = join(mkdtempSync(join(tmpdir(), 'krl-android-')), 'flags')
+  writeFileSync(file, 'chrome --disable-fre --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required')
+  adb('push', file, '/data/local/tmp/chrome-command-line')
+  shell('am', 'set-debug-app', '--persistent', 'com.android.chrome')
+  for (const name of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS'])
+    try { shell('pm', 'grant', 'com.android.chrome', 'android.permission.' + name) } catch {}
+  shell('am', 'force-stop', 'com.android.chrome')
+  adb('reverse', `tcp:${port}`, `tcp:${port}`)
+  adb('forward', `tcp:${debug}`, 'localabstract:chrome_devtools_remote')
+}
+const tabs = async () => (await fetch(`http://127.0.0.1:${debug}/json`).then((r) => r.json()).catch(() => [])).filter((t) => t.type === 'page')
+async function until(test, what, ms = 15000) {
+  for (const end = Date.now() + ms; ; await wait(200)) {
+    const found = await test()
+    if (found) return found
+    if (Date.now() > end) throw Error('waited too long for ' + what)
+  }
+}
+
+// Opens a link in a tab of its own, and returns what a check can do there.
+async function open(url) {
+  const before = new Set((await tabs()).map((t) => t.id))
+  if (flags.desktop) {
+    await until(async () => (await tabs()).length, 'Chrome')
+    await fetch(`http://127.0.0.1:${debug}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
+  } else shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`, 'com.android.chrome')
+  const tab = await until(async () => (await tabs()).find((t) => !before.has(t.id) && t.url.startsWith(base)), 'the link to open in Chrome', 60000)
+  const socket = new WebSocket(tab.webSocketDebuggerUrl)
+  await once(socket, 'open')
+  const waiting = new Map()
+  const errors = []
+  let n = 0
+  socket.addEventListener('message', ({ data }) => {
+    const m = JSON.parse(data)
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
+    waiting.get(m.id)?.(m)
+    waiting.delete(m.id)
+  })
+  const send = (method, params = {}) => new Promise((done, fail) => {
+    const id = ++n
+    const timer = setTimeout(() => fail(Error(method + ' got no answer')), 20000)
+    waiting.set(id, (m) => (clearTimeout(timer), m.error ? fail(Error(m.error.message)) : done(m.result)))
+    socket.send(JSON.stringify({ id, method, params }))
+  })
+  await send('Runtime.enable')
+  const run = async (expression) => {
+    // Between two pages there is nothing to ask.
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).catch(() => ({ result: {} }))
+    if (exceptionDetails) return undefined
+    return result.value
+  }
+  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`)
+  const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
+  const page = {
+    send, run, shows, text, errors,
+    see: async (selector, ms) => until(() => shows(selector), selector, ms).catch(async (e) => { throw Error(`${e.message}. The phone shows: "${String(await text()).slice(0, 160)}"`) }),
+    async tap(selector) {
+      await page.see(selector)
+      await wait(400) // Screens slide in, and the game ignores a tap that comes too soon.
+      const at = await shows(selector)
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+    async type(selector, value) {
+      await page.tap(selector)
+      await until(() => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), 'the keyboard to open')
+      await send('Input.insertText', { text: value })
+    },
+    // What is on the glass, Chrome's own bars and keyboard too.
+    async shot(name) {
+      if (!flags.shots) return
+      const png = flags.desktop ? Buffer.from((await send('Page.captureScreenshot')).data, 'base64')
+        : execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 })
+      writeFileSync(join(flags.shots, name + '.png'), png)
+    },
+    async close() {
+      // The next test is a phone that has never been here.
+      await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
+      await wait(300)
+      await send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'all' }).catch(() => {})
+      await send('Page.close').catch(() => {})
+      socket.close()
+    },
+  }
+  return page
+}
+async function enter(page, name, ms) {
+  await page.see('input[name=name]', ms)
+  await page.type('input[name=name]', name)
+  await page.shot('name-' + name)
+  await page.tap('form .slab')
+  await page.see('body[data-scene=lobby] .lobby', 20000)
+}
+
+/* What can happen. */
+
+const tests = {
+  async play() {
+    const r = await room()
+    const page = await open(`${base}/?join=${r.code}`)
+    say('     ' + await page.run('navigator.userAgent'))
+    await enter(page, 'Droid')
+    check((await r.host('state')).players.some((p) => p.name === 'Droid'), 'a scanned link opens, and one tap gets the phone into the room')
+    await page.see('#krl-camera[data-stage=live]', 20000)
+    await wait(700)
+    await page.shot('selfie')
+    await page.tap('[data-cam=shutter]')
+    await until(async () => (await r.host('state')).players.find((p) => p.name === 'Droid').avatar?.startsWith('/p/'), 'the selfie to arrive', 20000)
+    check(true, 'the live camera opens and the selfie arrives')
+    await page.shot('lobby')
+    await r.host('start')
+    await page.see('[data-do=camera]', 30000)
+    await page.shot('prompt')
+    await page.tap('[data-do=camera]')
+    await page.see('#krl-camera[data-stage=live]', 20000)
+    await wait(700)
+    await page.tap('[data-cam=shutter]')
+    await page.type('#object', 'Android mug')
+    await page.shot('naming')
+    await page.tap('.compose .slab')
+    await page.see('.sent')
+    const { huntId } = await r.host('state')
+    const photo = (name) => 'data:image/jpeg;base64,' + readFileSync(new URL(`../public/test/${name}.jpg`, import.meta.url), 'base64')
+    await r.host('submit', { huntId, object: 'Bear', photo: photo('bear') })
+    await r.friend('submit', { huntId, object: 'Duck', photo: photo('duck') })
+    await page.see('.gallery .pickme', 20000)
+    await until(() => page.run('[...document.querySelectorAll(".gallery img")].every((i) => i.complete && i.naturalWidth)'), 'the photos to load')
+    await wait(700)
+    await page.shot('vote')
+    await page.tap('.gallery .pickme')
+    const s = await r.host('state')
+    const mug = s.entries.find((e) => /mug/i.test(e.object))
+    check(Boolean(mug), 'the photo taken on the phone is up for the vote, with its name')
+    await r.host('vote', { target: mug.id })
+    await r.friend('vote', { target: mug.id })
+    await page.see('.reveal[data-step="2"]', 20000)
+    await page.shot('results')
+    check(/Droid/.test(await page.text()), 'the phone votes and sees the results')
+    return page
+  },
+  // One file fails once, and nobody knows to refresh.
+  async lost() {
+    const r = await room()
+    let n = 0
+    fault = (url) => url.startsWith('/app.js') && !n++ && 'lost'
+    const page = await open(`${base}/?join=${r.code}`)
+    await enter(page, 'Lost', 20000)
+    check(n > 1, 'a phone that lost a file fetches it again and gets in')
+    return page
+  },
+  // Neither arrives nor fails.
+  async hangs() {
+    const r = await room()
+    let n = 0
+    fault = (url) => url.startsWith('/screens.js') && !n++ && 'hangs'
+    const page = await open(`${base}/?join=${r.code}`)
+    await enter(page, 'Hung', 35000)
+    check(n > 1, 'a phone with a file that never arrives starts over by itself and gets in')
+    return page
+  },
+  async slow() {
+    const r = await room()
+    const page = await open(`${base}/how-to-play`)
+    await page.send('Network.enable')
+    await page.send('Network.setCacheDisabled', { cacheDisabled: true })
+    // These files are not compressed here, so this is about 3 times slower than it says.
+    await page.send('Network.emulateNetworkConditions', { offline: false, latency: 840, downloadThroughput: 60000, uploadThroughput: 30000 })
+    const at = Date.now()
+    await page.send('Page.navigate', { url: `${base}/?join=${r.code}` })
+    await page.see('input[name=name]', 60000)
+    check(true, `on a very slow connection the name box is there after ${Math.round((Date.now() - at) / 1000)} s`)
+    await enter(page, 'Slow')
+    return page
+  },
+  // The game can't be downloaded at all, for as long as it takes to give up.
+  async dead() {
+    const r = await room()
+    fault = (url) => url.startsWith('/app.js') && 'lost'
+    const page = await open(`${base}/?join=${r.code}`)
+    await until(async () => /didn’t download/.test(await page.text()), 'the phone to say what is wrong', 70000)
+    await page.shot('no-download')
+    check((await page.text()).includes(r.code) && (await page.run('location.search')) === `?join=${r.code}`, 'a phone that can’t download the game says so and keeps the invitation')
+    await until(async () => /Didn’t download<\/span> <b>1</.test(await health()), 'the failure to be counted').then(
+      async () => check(/<span>Android/.test(await health()), 'that failure is counted, though the game never loaded'),
+      (e) => check(false, e.message))
+    fault = null
+    await page.tap('.boot a')
+    await enter(page, 'Back', 20000)
+    await until(async () => !/Didn’t download/.test(await health()), 'the count to change').then(
+      () => check(true, 'after Try again they get in, and count as one person who got in'),
+      (e) => check(false, e.message))
+    return page
+  },
+}
+const wanted = flags.only?.split(',') ?? Object.keys(tests)
+setTimeout(() => (console.log('This took too long.'), finish(1)), 420000).unref()
+function finish(code) {
+  desktop?.kill()
+  process.exit(code)
+}
+for (const name of wanted) {
+  fault = null
+  try {
+    const page = await tests[name]()
+    for (const e of page.errors) problems.push(`${name}: ${e}`)
+    await page.close()
+  } catch (error) {
+    check(false, `${name}: ${error.message}`)
+    if (flags.shots && !flags.desktop)
+      try { writeFileSync(join(flags.shots, `stuck-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 })) } catch {}
+  }
+}
+console.log(problems.length ? `\nProblems:\n${[...new Set(problems)].join('\n')}` : '\nNo problems.')
+finish(problems.length ? 1 : 0)
