@@ -1,15 +1,16 @@
-# Plays the game in Chrome on real Android systems, old and new, in an emulator.
-# The Chrome that comes with each one is as old as the system, which is the point.
-name: Android
+# Plays the game in Chrome on real Android systems, old and new, in an emulator, and in
+# Safari in an iPhone simulator. The Chrome that comes with each Android is as old as the
+# system, which is the point.
+name: Phones
 on:
   push:
     branches-ignore: [main]
-    paths: ['public/**', 'rules.mjs', 'server.mjs', 'checks/android.mjs', '.github/workflows/android.yml']
+    paths: ['public/**', 'rules.mjs', 'server.mjs', 'checks/phone.mjs', '.github/workflows/phones.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.ref }}
+  group: phones-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   android:
@@ -40,9 +41,33 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: node checks/android.mjs --shots shots
+          script: node checks/phone.mjs --shots shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-${{ matrix.api }}
+          path: shots
+  iphone:
+    name: iPhone
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start an iPhone
+        run: |
+          id=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+          sudo safaridriver --enable
+          echo "PHONE=$id" >> "$GITHUB_ENV"
+      - run: node checks/phone.mjs --iphone "$PHONE" --shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone
           path: shots

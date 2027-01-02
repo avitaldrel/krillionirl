@@ -2187,3 +2187,9 @@ textarea {
 .table .memory { display: grid; grid-template-columns: minmax(0,1fr); height: auto; padding: 10px var(--side); gap: 6px; }
 .table .memory img { width: 100%; height: auto; max-height: 260px; object-fit: contain; background: var(--deep); }
 .table .memory span { font-weight: 400; font-size: 16px; color: var(--quiet); }
+/* Chrome before 88 and Safari before 15 have no aspect-ratio. Without a height, the
+   viewfinder is a line, and so is every photo taken through it. */
+@supports not (aspect-ratio: 1) {
+  .cam-view { height: 133vw; }
+  .faces li > .face, .faces .mine { min-height: 30vw; }
+}

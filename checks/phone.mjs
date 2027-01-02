@@ -1,7 +1,8 @@
-// The game in the Chrome of a real Android, in an emulator or on a phone with USB
-// debugging. Everything runs against a private copy on this computer.
-//   node checks/android.mjs [--only play,lost,hangs,dead,slow] [--shots folder]
-//   --desktop  use this computer's Chrome, to try out the check itself
+// The game in the browser of a real Android or iPhone system, in an emulator or on a
+// phone with USB debugging. Everything runs against a private copy on this computer.
+//   node checks/phone.mjs [--only play,lost,hangs,dead,slow] [--shots folder]
+//   --iphone <id>  Safari in a booted iPhone simulator, on a Mac
+//   --desktop      this computer's Chrome, to try out the check itself
 // The link is opened the way a scanned QR code opens it, and the taps are touches.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -13,7 +14,7 @@ import { parseArgs } from 'node:util'
 import { createServer } from '../server.mjs'
 
 const { values: flags } = parseArgs({ options: {
-  only: { type: 'string' }, shots: { type: 'string' }, desktop: { type: 'boolean' }, chrome: { type: 'string' },
+  only: { type: 'string' }, shots: { type: 'string' }, desktop: { type: 'boolean' }, iphone: { type: 'string' }, chrome: { type: 'string' },
 } })
 if (flags.shots) mkdirSync(flags.shots, { recursive: true })
 const began = Date.now()
@@ -67,7 +68,7 @@ if (flags.desktop) {
   desktop = spawn(chrome, [`--remote-debugging-port=${debug}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'krl-android-'))}`, '--headless=new', '--mute-audio',
     '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--window-size=412,915', '--no-first-run',
     '--user-agent=Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36', 'about:blank'], { stdio: 'ignore' })
-} else {
+} else if (!flags.iphone) {
   // Skips Chrome's welcome and its camera question. The camera is the emulator's own.
   const file = join(mkdtempSync(join(tmpdir(), 'krl-android-')), 'flags')
   writeFileSync(file, 'chrome --disable-fre --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required')
@@ -90,8 +91,51 @@ async function until(test, what, ms = 15000) {
   }
 }
 
+// Apple's own driver. It has one window, so every test uses the same.
+let session
+async function driver(method, path, body) {
+  const response = await fetch('http://127.0.0.1:4444/session' + path, { method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(180000) })
+  const { value } = await response.json()
+  if (!response.ok) throw Error(`${path}: ${value?.message ?? response.status}`)
+  return value
+}
+async function openSafari(url) {
+  if (!session) {
+    desktop = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
+    await until(() => fetch('http://127.0.0.1:4444/status').then((r) => r.ok, () => false), 'safaridriver')
+    session = '/' + (await driver('POST', '', { capabilities: { alwaysMatch: {
+      browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })).sessionId
+    await driver('POST', session + '/timeouts', { pageLoad: 10000, script: 15000 })
+  }
+  // A file that hangs holds the page back, and that is what some tests are about.
+  const go = (to) => driver('POST', session + '/url', { url: to }).catch((e) => { if (!/time/i.test(e.message)) throw e })
+  // A phone that has never been here.
+  await go(base + '/how-to-play')
+  const run = (expression) => driver('POST', session + '/execute/sync', { script: `return ${expression}`, args: [] }).catch(() => undefined)
+  await run('(localStorage.clear(), sessionStorage.clear(), window.name = "", true)')
+  await go(url)
+  const element = async (selector) => Object.values(await driver('POST', session + '/element', { using: 'css selector', value: selector }))[0]
+  return {
+    run,
+    touch: async (selector) => driver('POST', `${session}/element/${await element(selector)}/click`, {}),
+    write: async (selector, text) => driver('POST', `${session}/element/${await element(selector)}/value`, { text }),
+    picture: () => {
+      const file = join(tmpdir(), 'krl-iphone.png')
+      execFileSync('xcrun', ['simctl', 'io', flags.iphone, 'screenshot', file], { stdio: 'ignore', timeout: 30000 })
+      return readFileSync(file)
+    },
+    // The simulator has no camera.
+    camera: () => run(`(navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas'), pen = c.getContext('2d'); c.width = 720; c.height = 960
+      setInterval(() => { pen.fillStyle = '#2a6'; pen.fillRect(0, 0, 720, 960); pen.fillStyle = '#fd3'; pen.fillRect(200, 300 + Math.random() * 20, 300, 300) }, 50)
+      return c.captureStream(20) }, true)`),
+    close: async () => {},
+    errors: [],
+  }
+}
+
 // Opens a link in a tab of its own, and returns what a check can do there.
-async function open(url) {
+async function openChrome(url) {
   const before = new Set((await tabs()).map((t) => t.id))
   if (flags.desktop) {
     await until(async () => (await tabs()).length, 'Chrome')
@@ -122,10 +166,34 @@ async function open(url) {
     if (exceptionDetails) return undefined
     return result.value
   }
-  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, end: window.visualViewport ? visualViewport.height : innerHeight } : null })()`)
+  return {
+    run, send, errors,
+    touch: async (selector, { x, y }) => {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+    write: (selector, text) => send('Input.insertText', { text }),
+    // What is on the glass, Chrome's own bars and keyboard too.
+    picture: async () => flags.desktop ? Buffer.from((await send('Page.captureScreenshot')).data, 'base64')
+      : execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 }),
+    camera: async () => {},
+    close: async () => {
+      // The next test is a phone that has never been here.
+      await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
+      await wait(300)
+      await send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'all' }).catch(() => {})
+      await send('Page.close').catch(() => {})
+      socket.close()
+    },
+  }
+}
+async function open(url) {
+  const phone = await (flags.iphone ? openSafari : openChrome)(url)
+  const { run } = phone
+  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, height: r.height, end: window.visualViewport ? visualViewport.height : innerHeight } : null })()`)
   const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
   const page = open.page = {
-    send, run, shows, text, errors,
+    ...phone, shows, text,
     see: async (selector, ms) => until(() => shows(selector), selector, ms).catch(async (e) => { throw Error(`${e.message}. The phone shows: "${String(await text()).slice(0, 160)}"`) }),
     async tap(selector) {
       await page.see(selector)
@@ -138,28 +206,15 @@ async function open(url) {
         at = await shows(selector)
         return at && last && at.y === last.y && at.y < at.end - 8
       }, selector + ' to be where a person can tap it', 10000)
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] })
-      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await phone.touch(selector, at)
     },
     async type(selector, value) {
       await page.tap(selector)
       await until(() => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), selector + ' to take a tap')
-      await send('Input.insertText', { text: value })
+      await phone.write(selector, value)
     },
-    // What is on the glass, Chrome's own bars and keyboard too.
     async shot(name) {
-      if (!flags.shots) return
-      const png = flags.desktop ? Buffer.from((await send('Page.captureScreenshot')).data, 'base64')
-        : execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 })
-      writeFileSync(join(flags.shots, name + '.png'), png)
-    },
-    async close() {
-      // The next test is a phone that has never been here.
-      await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
-      await wait(300)
-      await send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'all' }).catch(() => {})
-      await send('Page.close').catch(() => {})
-      socket.close()
+      if (flags.shots) writeFileSync(join(flags.shots, name + '.png'), await phone.picture())
     },
   }
   return page
@@ -179,10 +234,12 @@ const tests = {
     const r = await room()
     const page = await open(`${base}/?join=${r.code}`)
     say('     ' + await page.run('navigator.userAgent'))
+    await page.camera()
     await enter(page, 'Droid')
     check((await r.host('state')).players.some((p) => p.name === 'Droid'), 'a scanned link opens, and one tap gets the phone into the room')
     await page.see('#krl-camera[data-stage=live]', 20000)
     await wait(700)
+    check((await page.shows('.cam-view')).height > 150, 'the viewfinder is as big as a picture')
     await page.shot('selfie')
     await page.tap('[data-cam=shutter]')
     await until(async () => (await r.host('state')).players.find((p) => p.name === 'Droid').avatar?.startsWith('/p/'), 'the selfie to arrive', 20000)
@@ -215,6 +272,8 @@ const tests = {
     const s = await r.host('state')
     const mug = s.entries.find((e) => /mug/i.test(e.object))
     check(Boolean(mug), 'the photo taken on the phone is up for the vote, with its name')
+    const [width, height] = await until(() => page.run(`(() => { const i = window.krlMug = window.krlMug || Object.assign(new Image(), { src: ${JSON.stringify(mug.src)} }); return i.complete && i.naturalWidth && [i.naturalWidth, i.naturalHeight] })()`), 'the photo to load')
+    check(height > 300 && width / height > 0.4 && width / height < 2, `and it is a whole photo, ${width} by ${height}`)
     await r.host('vote', { target: mug.id })
     await r.friend('vote', { target: mug.id })
     await page.see('.reveal[data-step="2"]', 20000)
@@ -263,7 +322,7 @@ const tests = {
     await page.shot('no-download')
     check((await page.text()).includes(r.code) && (await page.run('location.search')) === `?join=${r.code}`, 'a phone that can’t download the game says so and keeps the invitation')
     await until(async () => (await failed()) === before + 1, 'the failure to be counted').then(
-      async () => check(/<span>Android/.test(await health()), 'that failure is counted, though the game never loaded'),
+      async () => check((flags.iphone ? /<span>iPhone/ : /<span>Android/).test(await health()), 'that failure is counted, though the game never loaded'),
       (e) => check(false, e.message))
     fault = null
     await page.tap('.boot a')
@@ -273,7 +332,7 @@ const tests = {
       (e) => check(false, e.message))
   },
 }
-const wanted = flags.only?.split(',') ?? Object.keys(tests)
+const wanted = flags.only?.split(',') ?? Object.keys(tests).filter((name) => name !== 'slow' || !flags.iphone)
 setTimeout(() => (console.log('This took too long.'), finish(1)), 420000).unref()
 function finish(code) {
   desktop?.kill()
@@ -285,8 +344,7 @@ for (const name of wanted) {
     await tests[name]()
   } catch (error) {
     check(false, `${name}: ${error.message}`)
-    if (flags.shots && !flags.desktop)
-      try { writeFileSync(join(flags.shots, `stuck-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 })) } catch {}
+    await open.page?.shot('stuck-' + name).catch(() => {})
   }
   for (const e of open.page?.errors ?? []) problems.push(`${name}: ${e}`)
   await open.page?.close()
