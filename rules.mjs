@@ -257,13 +257,16 @@ function leaders(room) {
   return room.players.filter((p) => p.score === high).map((p) => p.id)
 }
 
+// Without a single point there is nobody to call the winner.
+const scorers = (room) => room.players.some((p) => p.score > 0) ? leaders(room) : []
+
 function end(room, now) {
   // Sudden death decides the game, even when its winner got no points for it.
   const won = new Set(room.finalists && room.entries.filter((e) => e.winner).map((e) => e.playerId))
   const champions = room.players.filter((p) => won.has(p.id)).map((p) => p.id)
   clearRound(room)
   room.finalists = null
-  room.champions = champions.length ? champions : leaders(room)
+  room.champions = champions.length ? champions : scorers(room)
   room.phase = 'end'
   room.since = now
 }
@@ -405,7 +408,7 @@ function advancePhase(room, now, answers) {
   if (room.phase === 'results' || room.phase === 'end') {
     room.ready = room.phase === 'end' && now >= room.since + 60_000 && !isCrowd(room)
     if (room.phase === 'end') {
-      room.champions ??= leaders(room)
+      room.champions ??= scorers(room)
       return
     }
     if (entries.length && entries[0].winner == null) {
@@ -462,7 +465,7 @@ function removePlayer(room, player, now, kicked) {
   if (room.players.length < fewest && !['lobby', 'end'].includes(phase)) return end(room, now)
   if (phase === 'end') {
     room.champions = room.champions?.filter((id) => id !== player.id)
-    if (!room.champions?.length) room.champions = leaders(room)
+    if (!room.champions?.length) room.champions = scorers(room)
   }
   if (phase === 'results' && room.entries.length && !room.entries.some((e) => e.winner))
     for (const e of highest(room.entries, (e) => e.points)) e.winner = true
@@ -496,6 +499,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     avatar: p.avatar?.startsWith('/p/') ? src(p.avatar.slice(3)) : p.avatar ?? null,
     voted: Boolean(p.vote), submitted: finds.has(p.id),
     ...(phase === 'hunt' && { hunting: waited(p) }),
+    ...(reveal && { place: places.get(standing(p)) }),
   })
   const rows = listed.map(row)
   const seen = new Set(listed)

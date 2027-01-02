@@ -646,7 +646,8 @@ test('when the only voter leaves a tie, three rivals vote and two share the win'
         // Two are not enough to go on.
         if (count === 2 && exit === 'leave') {
           assert.equal(view.phase, 'end')
-          return assert.deepEqual(view.champions, rivals.map((p) => p.me))
+          // Nobody has a point yet while the only round is still in a revote.
+          return assert.deepEqual(view.champions, scene === 'revote' ? [] : rivals.map((p) => p.me))
         }
         if (count === 2) {
           assert.equal(view.phase, 'results')
@@ -1184,8 +1185,16 @@ test('a winner without any points is still shown, and nobody wins when nobody di
     await move(a, 'state')
     const end = await move(a, 'next')
     assert.equal(end.phase, 'end')
-    if (sends) assert.deepEqual(end.champions, [b.me])
-    assert.match(screens.end(end), sends ? /Player 1 wins/ : /Nobody wins/)
+    assert.deepEqual(end.champions, sends ? [b.me] : [])
+    const says = sends ? /Player 1 wins/ : /Nobody wins/
+    assert.match(screens.end(end), says)
+    // Who comes or goes afterwards changes nothing.
+    await move({ code: a.code }, 'join', { name: 'Late' })
+    assert.match(screens.end(await move(a, 'state')), says)
+    if (sends) {
+      await move(a, 'leave')
+      assert.match(screens.end(await move(b, 'state')), says)
+    }
   })
 })
 
@@ -1202,6 +1211,44 @@ test('a crowd sees its champion, whoever tied', async (t) => {
   assert.deepEqual(end.champions, [last.me])
   assert.ok(end.players.some((p) => p.id === last.me))
   assert.equal(end.place, 2)
+})
+
+test('a crowd counts every champion and gives everyone the same places', async (t) => {
+  const { players, move, elapse } = await game(t, 10)
+  const [host, second] = players
+  await move(host, 'start')
+  for (const [i, p] of players.entries()) if (i) await move(p, 'submit', { photo, object: 'find ' + i })
+  await move(host, 'submit', { photo, object: 'zzq' })
+  // Everybody but the host gets one vote.
+  const open = new Set(players.slice(1).map((p) => 'find ' + players.indexOf(p)))
+  const pick = async (i) => {
+    if (i === players.length) return open.size === 0
+    const view = await move(players[i], 'state')
+    views.set(i, view.entries.filter((e) => !e.mine && e.object !== 'zzq'))
+    return pick(i + 1)
+  }
+  const views = new Map()
+  await pick(0)
+  const match = (i, used) => {
+    if (used.size === open.size) return []
+    if (i === players.length) return null
+    for (const e of views.get(i)) if (!used.has(e.object)) {
+      const rest = match(i + 1, new Set([...used, e.object]))
+      if (rest) return [[i, e.id], ...rest]
+    }
+    return match(i + 1, used)
+  }
+  for (const [i, target] of match(0, new Set())) await move(players[i], 'vote', { target })
+  for (let i = 0; i < 2 && (await move(host, 'state')).phase === 'vote'; i++) elapse(61)
+  assert.equal((await move(host, 'next')).tied.length, 9)
+  elapse(90)
+  // The rivals' phones are all asleep, so sudden death is over without a photo.
+  const end = await move(host, 'state')
+  assert.equal(end.phase, 'end')
+  assert.equal(end.champions.length, 9)
+  assert.match(screens.end(end), /9 winners/)
+  for (const view of [end, await move(second, 'state')])
+    assert.equal(view.players.find((p) => p.id === host.me).place, 10)
 })
 
 test('the hunt waits for somebody who comes back in the middle of it, while they are back', async (t) => {

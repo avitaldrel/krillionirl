@@ -323,11 +323,9 @@ export const hasReveal = (s) => (s.phase === 'results' ? winnersOf(s).length > 0
 const reveal = (cls, step, setup, photo, band, s, scores, foot) => `<section class="screen reveal ${cls}" data-step="${step}">${top(s)}
   <div class="body wide"><div class="won grow">${photo}</div><div class="side"><div class="winner">${band}</div><div class="scores">${scores}</div></div>${step < 0 ? `<div class="setup">${fit(setup, 'prompt')}</div>` : ''}</div>${foot}</section>`
 
-// Equal scores share a place. In a crowd only the server knows mine.
 const won = (s, p) => s.phase === 'end' && (s.champions || []).includes(p.id)
-const placeOf = (s, p) => (p.id === s.me && s.place) || (won(s, p) ? 1 : 1 + s.players.filter((q) => won(s, q) || q.score > p.score).length)
 const row = (s, pic, p, small, won = 0) =>
-  `<li data-k="${p.id || p.name}" class="${p.id === s.me ? 'you' : ''}"><i class="big">${placeOf(s, p)}</i><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><em>${won ? `+${won}` : ''}</em><b class="big">${p.score}</b></li>`
+  `<li data-k="${p.id || p.name}" class="${p.id === s.me ? 'you' : ''}"><i class="big">${p.place}</i><span class="pic">${pic}</span><span><span class="name">${escape(p.name)}</span>${small ? `<small>${small}</small>` : ''}</span><em>${won ? `+${won}` : ''}</em><b class="big">${p.score}</b></li>`
 const board = (when, rows) => `<div class="board"><h2>Leaderboard</h2><span>${when}</span></div><ol class="table" tabindex="0" aria-label="Leaderboard scores">${rows}</ol>`
 // The top three, then you, then everyone else for whoever scrolls.
 function order(s, players) {
@@ -387,22 +385,21 @@ export function results(s, { step = 2 } = {}) {
 
 /* Final */
 
-// Nobody wins when nobody scored, unless sudden death still picked somebody.
-const champions = (s) =>
-  s.players.some((p) => p.score > 0) || (s.champions || []).length < s.total ? s.players.filter((p) => won(s, p)) : []
+// Empty when nobody wins. A crowd's phone gets only some of the champions.
+const champions = (s) => s.players.filter((p) => won(s, p))
 
 export function end(s, { step = 2 } = {}, keepsakes = []) {
   const winners = champions(s)
   const foot = s.canNext ? slab('next', 'Back to the room') : `<footer class="wait">${hostName(s)} takes you back to the room</footer>`
-  const rest = s.players.filter((p) => !winners.includes(p))
+  const count = s.champions.length
   const ids = winners.map((p) => p.id)
   const photos = keepsakes.filter((k) => ids.includes(k.player)).slice(-3)
   const memories = photos.map((k) => `<li class="memory"><span>Winning photo: ${objectOf(k)}</span><img src="${escape(k.src)}" alt="${objectOf(k)}"></li>`).join('')
   const table = board('Final scores', order(s, s.players).map((p) => row(s, face(p), p, standing(s, p))).join('') + memories)
   if (!winners.length) return screen('none', top(s), `<h1 class="big">Nobody wins</h1>${table}`, foot)
-  const names = winners.length < 4 ? `${list(winners.map((p) => p.name))} ${winners.length > 1 ? 'win' : 'wins'}` : rest.length ? `${winners.length} winners` : 'Everybody wins'
+  const names = count < 4 ? `${list(winners.map((p) => p.name))} ${count > 1 ? 'win' : 'wins'}` : s.players.length > winners.length ? `${count} winners` : 'Everybody wins'
   return reveal('final', step, 'Most niche person here',
     winners.slice(0, 6).map(face).join(''),
-    `${fit(names, 'name')}<p>${plural(winners[0].score, 'point')}${winners.length > 1 ? ' each' : ''}</p>`,
+    `${fit(names, 'name')}<p>${plural(winners[0].score, 'point')}${count > 1 ? ' each' : ''}</p>`,
     s, table, foot)
 }

@@ -254,6 +254,7 @@ try {
   check(true, 'the next screen comes by itself')
   const [, , last] = await final
   await shot(cat, '7-champion')
+  check(await cat.locator('.memory img').first().evaluate((img) => { const t = img.closest('.table').getBoundingClientRect(); return img.offsetHeight > 120 && t.height >= Math.min(img.closest('.table').scrollHeight, 400) }), 'the winning photo under the final scores is not cut off')
   check(/most niche person/i.test(last[-1].text) && !/cat/i.test(last[-1].text) && !/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
   await ann.waitForTimeout(800)
   await shot(ann, '7-champion-host')
