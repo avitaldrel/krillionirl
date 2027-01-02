@@ -62,12 +62,17 @@ async function api(body) {
   if (!response.ok) throw Error(`${body.action}: ${data.error}`)
   return data
 }
+let pulse
 async function room() {
   const host = await api({ action: 'create', name: 'Host', rounds: 3, seconds: 90, key: crypto.randomUUID() })
   const friend = await api({ action: 'join', code: host.code, name: 'Friend', key: crypto.randomUUID() })
   let order = Date.now()
   const as = ({ token }) => (action, more) => api({ action, code: host.code, token, order: ++order, ...more })
-  return { code: host.code, host: as(host), friend: as(friend) }
+  const r = { code: host.code, host: as(host), friend: as(friend) }
+  // Somebody who goes quiet counts as away, and a round doesn't wait for them.
+  clearInterval(pulse)
+  pulse = setInterval(() => [r.host, r.friend].forEach((one) => one('state').catch(() => {})), 2000)
+  return r
 }
 const health = async () => (await (await fetch(`http://127.0.0.1:${port}/health`)).text()).split('Last 7 days')[0]
 
