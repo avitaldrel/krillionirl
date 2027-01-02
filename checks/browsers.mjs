@@ -297,7 +297,7 @@ export async function browsers({ base, seed, rate = 0.45, only, tally, fail, not
   const sees = async (page, room, what, timeout) => {
     const { prompt } = await room.state()
     try {
-      await page.waitForFunction((text) => document.querySelector('main .start') || document.querySelector('main').innerText.replace(/\s+/g, ' ').toLowerCase().includes(text.toLowerCase()), prompt, { timeout, polling: 50 })
+      await page.waitForFunction((text) => document.querySelector('main .start') || (document.querySelector('main')?.innerText ?? '').replace(/\s+/g, ' ').toLowerCase().includes(text.toLowerCase()), prompt, { timeout, polling: 50 })
     } catch { throw Error(what) }
   }
   both('no-websocket', async ({ room, phone, scan, people }) => {

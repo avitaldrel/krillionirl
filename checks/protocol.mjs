@@ -308,7 +308,15 @@ export async function protocol({ base, seed, rate = 0.45, only, tally, fail, not
         if (steps > 0) await direct(room, 'start')
         if (steps > 1) await submit()
         if (steps > 2) await vote(phase === 'sudden')
-        if (steps > 3) await next()
+        if (steps > 3) {
+          await next()
+          // The shortest game has three rounds.
+          while (phase !== 'sudden' && (await now()) === 'hunt') {
+            await submit()
+            await vote(false)
+            await next()
+          }
+        }
         if (steps > 4) await next()
         const s = await state(room)
         const wanted = { sudden: 'hunt', again: 'lobby' }[phase] ?? phase
