@@ -96,7 +96,7 @@ let session
 async function driver(method, path, body) {
   const response = await fetch('http://127.0.0.1:4444/session' + path, { method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(180000) })
   const { value } = await response.json()
-  if (!response.ok) throw Error(`${path}: ${value?.message ?? response.status}`)
+  if (!response.ok) throw Error(`${path}: ${value?.error} ${value?.message ?? ''}`)
   return value
 }
 async function openSafari(url) {
@@ -104,20 +104,30 @@ async function openSafari(url) {
     desktop = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
     await until(() => fetch('http://127.0.0.1:4444/status').then((r) => r.ok, () => false), 'safaridriver')
     session = '/' + (await driver('POST', '', { capabilities: { alwaysMatch: {
-      browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })).sessionId
-    await driver('POST', session + '/timeouts', { pageLoad: 10000, script: 15000 })
+      // Some tests are about pages that never finish loading.
+      pageLoadStrategy: 'none', browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })).sessionId
+    await driver('POST', session + '/timeouts', { pageLoad: 10000, script: 5000 })
   }
-  // A file that hangs holds the page back, and that is what some tests are about.
-  const go = (to) => driver('POST', session + '/url', { url: to }).catch((e) => { if (!/time/i.test(e.message)) throw e })
-  // A phone that has never been here.
-  await go(base + '/how-to-play')
   const run = (expression) => driver('POST', session + '/execute/sync', { script: `return ${expression}`, args: [] }).catch(() => undefined)
+  // A phone that has never been here.
+  await until(async () => {
+    await driver('POST', session + '/url', { url: base + '/how-to-play' }).catch(() => {})
+    await wait(1500)
+    return run('location.pathname === "/how-to-play" && document.readyState === "complete"')
+  }, 'Safari to let go of the last page', 60000)
   await run('(localStorage.clear(), sessionStorage.clear(), window.name = "", true)')
-  await go(url)
+  await run(`(setTimeout(() => location.assign(${JSON.stringify(url)}), 50), true)`)
+  await until(() => run('location.pathname !== "/how-to-play"'), 'the link to open in Safari', 30000)
   const element = async (selector) => Object.values(await driver('POST', session + '/element', { using: 'css selector', value: selector }))[0]
   return {
     run,
     touch: async (selector) => driver('POST', `${session}/element/${await element(selector)}/click`, {}),
+    // A new Safari explains itself in a bubble, and the first tap anywhere closes it.
+    settle: async () => {
+      await wait(2500)
+      await driver('POST', `${session}/element/${await element('.logo, h1, main')}/click`, {}).catch(() => {})
+      await wait(1000)
+    },
     write: async (selector, text) => driver('POST', `${session}/element/${await element(selector)}/value`, { text }),
     picture: () => {
       const file = join(tmpdir(), 'krl-iphone.png')
@@ -177,6 +187,7 @@ async function openChrome(url) {
     picture: async () => flags.desktop ? Buffer.from((await send('Page.captureScreenshot')).data, 'base64')
       : execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 }),
     camera: async () => {},
+    settle: async () => {},
     close: async () => {
       // The next test is a phone that has never been here.
       await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
@@ -207,10 +218,21 @@ async function open(url) {
         return at && last && at.y === last.y && at.y < at.end - 8
       }, selector + ' to be where a person can tap it', 10000)
       await phone.touch(selector, at)
+      return at
     },
     async type(selector, value) {
-      await page.tap(selector)
-      await until(() => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), selector + ' to take a tap')
+      const focused = () => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)
+      await page.see(selector)
+      // The game often puts the cursor there itself. Then a person just types.
+      await wait(1500)
+      for (let i = 1; !(await focused()); i++) {
+        const at = await page.tap(selector)
+        await wait(1500)
+        if (await focused()) break
+        const hit = await run(`(() => { const e = document.elementFromPoint(${at.x}, ${at.y}), a = document.activeElement; return (e && e.outerHTML.slice(0, 80)) + ', the cursor is in ' + (a && a.outerHTML.slice(0, 80)) + ', the screen ends at ' + visualViewport.height })()`)
+        say(`     a tap on ${selector} at ${Math.round(at.y)} did nothing. It hit ${hit}`)
+        if (i === 3) throw Error(`${selector} does not take a tap`)
+      }
       await phone.write(selector, value)
     },
     async shot(name) {
@@ -221,6 +243,7 @@ async function open(url) {
 }
 async function enter(page, name, ms) {
   await page.see('input[name=name]', ms)
+  await page.settle()
   await page.type('input[name=name]', name)
   await page.shot('name-' + name)
   await page.tap('form .slab')
