@@ -122,18 +122,23 @@ async function open(url) {
     if (exceptionDetails) return undefined
     return result.value
   }
-  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`)
+  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, end: window.visualViewport ? visualViewport.height : innerHeight } : null })()`)
   const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
   const page = open.page = {
     send, run, shows, text, errors,
     see: async (selector, ms) => until(() => shows(selector), selector, ms).catch(async (e) => { throw Error(`${e.message}. The phone shows: "${String(await text()).slice(0, 160)}"`) }),
     async tap(selector) {
-      let at = await page.see(selector)
-      // Screens slide in, a keyboard makes them smaller, and the game ignores a tap that comes too soon.
-      for (let last; !last || last.y !== at.y; await wait(400)) [last, at] = [at, (await shows(selector)) ?? at]
-      // A person can't tap what is off the screen.
-      if (!(await run(`${at.y} < (window.visualViewport ? visualViewport.height : innerHeight) - 8`))) throw Error(`${selector} is off the screen`)
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+      await page.see(selector)
+      // Screens slide in, and a keyboard that opens for the first time takes seconds. So
+      // wait until it stays put, and where a person can see it: not below the screen or the keys.
+      let at, last
+      await until(async () => {
+        await wait(400)
+        last = at
+        at = await shows(selector)
+        return at && last && at.y === last.y && at.y < at.end - 8
+      }, selector + ' to be where a person can tap it', 10000)
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] })
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     },
     async type(selector, value) {
