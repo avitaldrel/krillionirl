@@ -1224,6 +1224,13 @@ function reveal() {
   const box = faulty.getBoundingClientRect()
   if (box.top < seen.offsetTop + 60 || box.bottom > seen.offsetTop + seen.height - 60) faulty.scrollIntoView({ block: 'center' })
 }
+// Chrome before 108, the last one for Android 6 and older, puts the bottom of the page
+// behind its address bar, and the big button with it.
+if (!window.CSS || !CSS.supports('height', '100dvh')) {
+  const fill = () => document.documentElement.style.setProperty('--full', innerHeight + 'px')
+  fill()
+  addEventListener('resize', fill)
+}
 if (window.visualViewport) {
   // The keyboard covers the page instead of shrinking it. So the screen takes the
   // part that is left, and the button stays above the keys.
@@ -1536,7 +1543,7 @@ function tick() {
   const total = hunting ? state.seconds : state.voteSeconds
   const text = left > 99 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : String(left)
   for (const el of document.querySelectorAll('.clock'))
-    if (el.textContent !== text || el.childNodes.length !== 1) el.replaceChildren(document.createTextNode(text))
+    if (el.textContent !== text || el.childNodes.length !== 1) el.textContent = text
   if (resting) return
   if (busy && hunting && left <= 30 && left > 20 && total > 45) warn('30 seconds left', 30)
   if (busy && left <= 10 && left) {

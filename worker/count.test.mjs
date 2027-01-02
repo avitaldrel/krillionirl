@@ -84,7 +84,7 @@ test('every reason is counted once, however often it is sent', async (t) => {
 })
 
 test('failures without a connection arrive later, even after the page was closed', async (t) => {
-  const { net, totals, counts } = await open(t)
+  const { net, totals, counts, make, join } = await open(t)
   net.mode = 'off'
   const store = memory()
   const first = counts(store)
@@ -106,6 +106,20 @@ test('failures without a connection arrive later, even after the page was closed
   other.setItem('krillionirl-boot', Date.now())
   counts(other)
   await until(async () => (await totals())['failed load'] === 1)
+  // boot.js gave up and told the server itself. The same person then gets in.
+  const gaveUp = memory()
+  const id = crypto.randomUUID()
+  await globalThis.fetch('/count', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, list: [{ id, step: 1, kind: 'failed', reason: 'load', ago: 0 }] }) })
+  await until(async () => (await totals())['failed load'] === 2)
+  gaveUp.setItem('krillionirl-boot', Date.now() + ' ' + id)
+  const back = counts(gaveUp)
+  const { data: { code } } = await make()
+  back.start(code)
+  assert.equal((await join(back, code)).status, 200)
+  back.done(code)
+  await until(async () => (await totals())['in bumpy'] === 1)
+  assert.equal((await totals())['failed load'], 1)
 })
 
 test('one person is one attempt, whatever happens on the way in', async (t) => {

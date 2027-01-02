@@ -264,10 +264,10 @@ export function counter({
   try {
     Object.assign(saved, JSON.parse(storage().getItem(name)))
     // boot.js leaves this when the game itself would not load.
-    const failed = Number(storage().getItem('krillionirl-boot'))
+    const [failed, id] = (storage().getItem('krillionirl-boot') || '').split(' ')
     if (failed) {
       storage().removeItem('krillionirl-boot')
-      saved.open = saved.open || { id: newKey(), step: 1, kind: 'failed', reason: 'load', at: failed }
+      saved.open = saved.open || { id: id || newKey(), step: 1, kind: 'failed', reason: 'load', at: Number(failed) }
       keep()
     }
   } catch {}
