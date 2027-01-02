@@ -123,7 +123,7 @@ Avi: the pixel text on the game screen is hard to read, the camera button is har
 - **The prompt page** has the clock, the prompt in a viewfinder, one line, one button and Menu. The room code and Mute are in the menu. The button is right under the prompt, where a thumb rests. How many pictures are in shows once there is one.
 - **The look:** the first version of this page was black and orange. Avi said the orange, which is nowhere else in the game, and the plain font looked like AI made them. So the page is the living room of the home screen with the lights down: wallpaper, floor, cream for the button and the corners, lamp yellow for the clock. The cat sits on the button and jumps when it is tapped. He chose this over a red couch as the button, January 1, 2027. The wall behind the words stays plain.
 - **Lettering:** Grandstander for the hunt (the start, the prompt, the camera and the name), Atkinson Hyperlegible Next for everything else people read, both in normal capitals. Departure Mono is for the logo, home pitch, Host and Join buttons, and inside the drawn rooms.
-- The tutorial includes a static, readable actual prompt; reduced motion keeps each drawing settled.
+- With reduced motion on, the small phone shows the vote. All three lines are always bright.
 
 - Guests now see the same lobby QR, room code, available Share invite and Copy link controls as the host. Only the host sees Start and room-management controls. Guests see the host status instead.
 

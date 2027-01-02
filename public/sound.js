@@ -148,7 +148,8 @@ function wake() {
   if (!Context || muted || document.hidden) return
   if (!kit) {
     try {
-      // Respects the silent switch and mixes with the host's own music on iPhone.
+      // Plays from an iPhone's speaker with the silent switch on. It also pauses
+      // whatever the host was listening to.
       if (navigator.audioSession) navigator.audioSession.type = 'playback'
       kit = rig(new Context({ latencyHint: 'interactive' }))
       kit.ctx.onstatechange = conduct

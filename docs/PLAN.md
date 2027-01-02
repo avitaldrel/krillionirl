@@ -145,7 +145,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 - `entries[].rarer`: true for a winner picked by rarity, because the votes were level. No extra points without a vote. A real thing on the lists can be rarest, then a typo of one, then an unknown name, then nonsense
 - `tied`: player ids competing in a revote or in sudden death, otherwise empty
 - `hunters`, `voters`: how many people this round is waiting for. `players[].left`: true for someone who left
-- `champions`: player ids, in `end`
+- `champions`: player ids, in `end`. The winner of sudden death, otherwise the most points. A champion is first in the standings, also over a rival with as many points
 - `remaining`: seconds left in `hunt` and `vote`, and in `results` until the next round starts by itself (5.5 for the reveal, then 12). Only the host may send `next` sooner. It waits while every phone is away
 - `voteSeconds`: length of the current vote, 20 in a revote
 - `live`: true when the host offers `GET /live?code=&token=` as a WebSocket that pushes whole snapshots
@@ -154,7 +154,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 ### Rules for presence
 
-A player is away after an `away` action older than 30 s (120 s in the lobby, where a host often leaves the page to send the invite), or 120 s without any request. Any other action makes them present. Players present at hunt start remain eligible until they submit, leave, are removed, or time expires. Away players do not count toward "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
+A player is away after an `away` action older than 30 s (120 s in the lobby, where a host often leaves the page to send the invite), or 120 s without any request. Any other action makes them present. The hunt waits for players present at its start until they submit, leave, are removed, or time expires. Somebody who was away then is waited for only while they are back. Away players do not count toward "everyone voted", and are skipped for host. Opening the phone's own camera hides the page, so the client must not send `away` while a photo is being chosen.
 
 ## Added before launch
 

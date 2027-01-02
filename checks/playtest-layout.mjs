@@ -35,6 +35,8 @@ try {
  await page.waitForSelector('#krl-camera[data-stage=live]')
  const skip=await bounds('[data-cam=close]'), shutter=await bounds('[data-cam=shutter]')
  assert.ok(Math.abs(skip.y-shutter.y)<10,'Skip beside shutter')
+ const words=await bounds('#krl-camera-title span')
+ assert.ok(words.y+words.height<=shutter.y,'Selfie words are not cut off by the buttons')
  await page.click('[data-cam=close]')
  await page.waitForSelector('.hosting')
  const code=await page.locator('.number').innerText()

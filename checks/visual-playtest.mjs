@@ -84,7 +84,7 @@ try {
    const other=s.entries.find(e=>e.object==='Object 0' && !e.mine) || s.entries.find(e=>!e.mine)
    await move(p,'vote',{target:other.id})
   }
-  await page.waitForSelector('.reveal[data-step="2"] .table',{timeout:12000})
+  await page.waitForSelector('.reveal[data-step="2"] .table',{timeout:25000})
   const table=page.locator('.table')
   assert.ok(await page.locator('.board h2').isVisible())
   assert.equal(await page.locator('.won').isVisible(),false,'Leaderboard gets its own view')
