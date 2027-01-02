@@ -174,7 +174,9 @@ async function openChrome(url) {
   }
   return {
     run, send, errors,
-    touch: async (selector, { x, y }) => {
+    touch: async (selector, { x, y: down, top }) => {
+      // A keyboard can push the page up. Chrome counts from what is left of it.
+      const y = down - top
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     },
@@ -188,7 +190,7 @@ async function openChrome(url) {
       await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
       await wait(300)
       await send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'all' }).catch(() => {})
-      await send('Page.close').catch(() => {})
+      // Closing the only tab would leave Chrome at its list of tabs.
       socket.close()
     },
   }
@@ -196,7 +198,7 @@ async function openChrome(url) {
 async function open(url) {
   const phone = await (flags.iphone ? openSafari : openChrome)(url)
   const { run } = phone
-  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, height: r.height, end: window.visualViewport ? visualViewport.height : innerHeight } : null })()`)
+  const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(), v = window.visualViewport || { offsetTop: 0, height: innerHeight }; return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, height: r.height, top: v.offsetTop, end: v.offsetTop + v.height } : null })()`)
   const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
   const page = open.page = {
     ...phone, shows, text,
@@ -210,7 +212,7 @@ async function open(url) {
         await wait(400)
         last = at
         at = await shows(selector)
-        return at && last && at.y === last.y && at.y < at.end - 8
+        return at && last && at.y === last.y && at.y > at.top && at.y < at.end - 8
       }, selector + ' to be where a person can tap it', 10000)
       await phone.touch(selector, at)
       return at
