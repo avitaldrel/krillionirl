@@ -32,7 +32,7 @@ try {
   const prompt = round.prompt
   await page.waitForSelector('.tutorial .steps')
   const steps = page.locator('.tutorial .steps li')
-  assert.deepEqual(await steps.locator('span').allTextContents(),['Everyone gets the same prompt','Photograph something that fits','Everyone votes'])
+  assert.deepEqual(await steps.locator('span').allTextContents(),['Everyone gets the same prompt','Photograph something that fits','Vote for the most niche one'])
   assert.equal(await page.locator('.tutorial .prompt').count(),0,'No first-prompt heading in directions')
   assert.ok(await steps.evaluateAll(items=>items.every(e=>{const r=e.getBoundingClientRect(),t=e.lastElementChild.getBoundingClientRect(),c=getComputedStyle(e);return parseFloat(c.fontSize)>=26 && c.opacity==='1' && t.top>=r.top-1 && t.bottom<=r.bottom+1 && t.right<=innerWidth && r.top>=0})), 'Tutorial text is big, fully visible and not faded')
   assert.equal(round.intro,12,'First-round intro is synchronized at twelve seconds')
@@ -84,7 +84,7 @@ try {
    const other=s.entries.find(e=>e.object==='Object 0' && !e.mine) || s.entries.find(e=>!e.mine)
    await move(p,'vote',{target:other.id})
   }
-  await page.waitForSelector('.reveal[data-step="2"] .table',{timeout:12000})
+  await page.waitForSelector('.reveal[data-step="2"] .table',{timeout:25000})
   const table=page.locator('.table')
   assert.ok(await page.locator('.board h2').isVisible())
   assert.equal(await page.locator('.won').isVisible(),false,'Leaderboard gets its own view')

@@ -57,17 +57,20 @@ export const prompts = [
   'Bought at 3 a.m.',
 ]
 
+// What a game opens with, because anyone understands it at once. Only easy letters.
+export const letterPrompts = [...'ABCDFGHLMPRSTW'].map((letter) => `Find something that starts with ${letter}`)
+
 // Nothing comes up twice until every prompt has. `used` then starts over, keeping
 // only the last one, so a skip never draws the one on the screen.
-export const letterPrompts = ['Find something that starts with A', 'Find something that starts with B', 'Find something that starts with C', 'Find something that starts with D', 'Find something that starts with F', 'Find something that starts with G', 'Find something that starts with H', 'Find something that starts with L', 'Find something that starts with M', 'Find something that starts with P', 'Find something that starts with R', 'Find something that starts with S', 'Find something that starts with T', 'Find something that starts with W']
-
 export function pickPrompt(used = [], letter = false) {
   const seen = new Set(used.map((item) => item.toLowerCase()))
   const set = letter ? letterPrompts : prompts
   const fresh = set.filter((item) => !seen.has(item.toLowerCase()))
   if (!fresh.length) {
-    if (letter) return pickPrompt(used, false)
-    used.splice(0, used.length - 1)
+    // Letters run out on their own, so a game can always open with one.
+    const letters = new Set(letterPrompts.map((item) => item.toLowerCase()))
+    const kept = letter ? used.slice(0, -1).filter((item) => !letters.has(item.toLowerCase())) : []
+    used.splice(0, used.length, ...kept, used.at(-1))
     return pickPrompt(used, letter)
   }
   return fresh[Math.floor(Math.random() * fresh.length)]

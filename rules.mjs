@@ -244,6 +244,12 @@ function eligibility(room) {
     cards: tied && room.entries.filter((e) => tied.has(e.playerId)).slice(0, sample),
   }
 }
+// Everyone here when the hunt began is waited for, even with their phone locked.
+// Somebody who was away then is waited for only while they are back.
+function awaited(room, eligible = eligibility(room)) {
+  const began = new Set(room.huntPlayers)
+  return (p) => eligible.hunt(p) && (began.has(p.id) || !p.away)
+}
 const canNext = (room, me) => me === host(room) || room.ready
 
 function leaders(room) {
@@ -251,11 +257,16 @@ function leaders(room) {
   return room.players.filter((p) => p.score === high).map((p) => p.id)
 }
 
+// Without a single point there is nobody to call the winner.
+const scorers = (room) => room.players.some((p) => p.score > 0) ? leaders(room) : []
+
 function end(room, now) {
-  const finalWinners = room.finalists && room.entries.filter((e) => e.winner).map((e) => e.playerId)
+  // Sudden death decides the game, even when its winner got no points for it.
+  const won = new Set(room.finalists && room.entries.filter((e) => e.winner).map((e) => e.playerId))
+  const champions = room.players.filter((p) => won.has(p.id)).map((p) => p.id)
   clearRound(room)
   room.finalists = null
-  room.champions = finalWinners?.length ? room.players.filter((p) => finalWinners.includes(p.id)).map((p) => p.id) : leaders(room)
+  room.champions = champions.length ? champions : scorers(room)
   room.phase = 'end'
   room.since = now
 }
@@ -397,14 +408,14 @@ function advancePhase(room, now, answers) {
   if (room.phase === 'results' || room.phase === 'end') {
     room.ready = room.phase === 'end' && now >= room.since + 60_000 && !isCrowd(room)
     if (room.phase === 'end') {
-      room.champions ??= leaders(room)
+      room.champions ??= scorers(room)
       return
     }
     if (entries.length && entries[0].winner == null) {
       const top = highest(entries, (e) => e.points)
       for (const e of entries) e.winner = top.includes(e)
     }
-    // No round starts in an empty room. Whoever comes back gets the seven seconds.
+    // No round starts in an empty room. Whoever comes back gets the whole wait.
     if (deserted) room.deadline = 0
     else if (!room.deadline) room.deadline = now + pause
     else if (now >= room.deadline) onward(room, now)
@@ -412,16 +423,15 @@ function advancePhase(room, now, answers) {
   }
   if (room.phase === 'hunt') {
     if (now < room.deadline + grace) {
-      const eligible = eligibility(room)
-      const hunting = players.filter((p) => eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away)))
+      const hunting = players.filter(awaited(room))
       // The count settles it until the last few, and this runs for every move.
       if (deserted || entries.length < hunting.length) return
       const done = new Set(entries.map((e) => e.playerId))
       if (hunting.some((p) => !done.has(p.id))) return
     }
-    // The only photo has nothing to be voted against.
+    // The only photo has nothing to be voted against, and is worth one vote.
     if (entries.length < 2) {
-      for (const e of entries) e.points = 0
+      for (const e of entries) e.points = 100
       return finish(room, now, answers, entries)
     }
     shuffle(entries)
@@ -453,7 +463,10 @@ function removePlayer(room, player, now, kicked) {
   }
   room.entries = room.entries.filter((e) => e.playerId !== player.id)
   if (room.players.length < fewest && !['lobby', 'end'].includes(phase)) return end(room, now)
-  if (phase === 'end') room.champions = leaders(room)
+  if (phase === 'end') {
+    room.champions = room.champions?.filter((id) => id !== player.id)
+    if (!room.champions?.length) room.champions = scorers(room)
+  }
   if (phase === 'results' && room.entries.length && !room.entries.some((e) => e.winner))
     for (const e of highest(room.entries, (e) => e.points)) e.winner = true
   const ids = new Set(room.entries.map((e) => e.id))
@@ -469,10 +482,14 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
   const eligible = eligibility(room)
   const finds = new Map(entries.map((e) => [e.playerId, e]))
   const all = [...players, ...(room.left ?? [])]
-  const ranked = [...all].sort((a, b) => b.score - a.score)
+  const waited = awaited(room, eligible)
+  // A champion is first, also over a rival with as many points.
+  const won = new Set(phase === 'end' ? room.champions : [])
+  const standing = (p) => won.has(p.id) ? Infinity : p.score
+  const ranked = [...all].sort((a, b) => won.has(b.id) - won.has(a.id) || b.score - a.score)
   const places = new Map()
   ranked.forEach((p, i) => {
-    if (!places.has(p.score)) places.set(p.score, i + 1)
+    if (!places.has(standing(p))) places.set(standing(p), i + 1)
   })
   const top = phase === 'lobby' ? players.slice(-crowd) : ranked.slice(0, crowd)
   const listed = isCrowd(room) ? all.filter((p) => p === owner || top.includes(p)) : all
@@ -481,7 +498,8 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     ...(p.token && p.token === room.creator && { creator: true }),
     avatar: p.avatar?.startsWith('/p/') ? src(p.avatar.slice(3)) : p.avatar ?? null,
     voted: Boolean(p.vote), submitted: finds.has(p.id),
-    ...(phase === 'hunt' && { hunting: eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away)) }),
+    ...(phase === 'hunt' && { hunting: waited(p) }),
+    ...(reveal && { place: places.get(standing(p)) }),
   })
   const rows = listed.map(row)
   const seen = new Set(listed)
@@ -505,7 +523,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
     submits: entries.length,
     votes: players.filter((p) => p.vote).length,
     // The people everyone is waiting for, and those who are done already.
-    hunters: phase === 'hunt' ? players.filter((p) => eligible.hunt(p) && (room.huntPlayers?.includes(p.id) || (!room.huntPlayers && !p.away) || finds.has(p.id))).length : 0,
+    hunters: phase === 'hunt' ? players.filter((p) => waited(p) || (eligible.hunt(p) && finds.has(p.id))).length : 0,
     voters: phase === 'vote' ? players.filter((p) => eligible.vote(p) && (!p.away || p.vote)).length : 0,
     crowd: isCrowd(room),
     locked: Boolean(room.locked),
@@ -524,7 +542,7 @@ export function snapshots(room, now, { src = (id) => '/p/' + id, ...extra } = {}
       token: me.token,
       order: me.order ?? 0,
       me: me.id,
-      place: places.get(me.score),
+      place: places.get(standing(me)),
       canNext: reveal && (me === owner || room.ready),
       canHunt: phase === 'hunt' && eligible.hunt(me),
       canVote: phase === 'vote' && eligible.vote(me),

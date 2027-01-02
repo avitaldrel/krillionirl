@@ -176,7 +176,7 @@ try {
   await ann.click('[data-do=start]')
   await Promise.all(rest.map((p) => p.waitForSelector('.tutorial .steps')))
   const introSteps = await Promise.all(rest.map((p) => p.locator('.tutorial .steps li span').allTextContents()))
-  check(introSteps.every(steps => steps.length === 3 && steps[2] === 'Everyone votes'), 'every phone has three readable tutorial directions ending in voting')
+  check(introSteps.every(steps => steps.length === 3 && steps[2] === 'Vote for the most niche one'), 'every phone has three readable tutorial directions ending in voting')
   await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]', { timeout: 20000 })))
   await shot(ben, '2-hunt')
   const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase()
@@ -254,6 +254,7 @@ try {
   check(true, 'the next screen comes by itself')
   const [, , last] = await final
   await shot(cat, '7-champion')
+  check(await cat.locator('.memory img').first().evaluate((img) => { const t = img.closest('.table').getBoundingClientRect(); return img.offsetHeight > 120 && t.height >= Math.min(img.closest('.table').scrollHeight, 400) }), 'the winning photo under the final scores is not cut off')
   check(/most niche person/i.test(last[-1].text) && !/cat/i.test(last[-1].text) && !/[a-z]/i.test(last[0].text) && /cat wins/i.test(last[1].text), 'the last screen shows the winner, then the name')
   await ann.waitForTimeout(800)
   await shot(ann, '7-champion-host')
