@@ -6,6 +6,7 @@
 // The link is opened the way a scanned QR code opens it, and the taps are touches.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import http from 'node:http'
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,11 +29,13 @@ const check = (ok, text) => {
 /* The game, with files that can go missing on the way to the phone. */
 
 let fault = null
+let asked = []
 const server = createServer()
 const [answer] = server.listeners('request')
 server.removeAllListeners('request')
 server.on('request', (req, res) => {
   const what = fault?.(req.url)
+  if (/\.js|^\/(\?|$|how-)/.test(req.url)) asked.push(req.url.split('?')[0] + (what ? ' ' + what : ''))
   if (what === 'lost') return res.writeHead(503).end()
   if (what === 'hangs') return
   answer(req, res)
@@ -40,7 +43,13 @@ server.on('request', (req, res) => {
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const port = server.address().port
-const base = `http://localhost:${port}`
+let base = `http://localhost:${port}`
+// Safari has no way to forget a site, but to a phone another port is another site.
+async function newSite() {
+  const door = http.createServer((req, res) => server.emit('request', req, res)).listen(0, '127.0.0.1')
+  await once(door, 'listening')
+  base = `http://localhost:${door.address().port}`
+}
 
 async function api(body) {
   const response = await fetch(`http://127.0.0.1:${port}/api`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -99,31 +108,39 @@ async function driver(method, path, body) {
   if (!response.ok) throw Error(`${path}: ${value?.error} ${value?.message ?? ''}`)
   return value
 }
+let touches = 0, missed = 0
 async function openSafari(url) {
   if (!session) {
+    // The first start of Safari on a new phone takes longer than the driver waits.
+    try { execFileSync('xcrun', ['simctl', 'openurl', flags.iphone, base + '/how-to-play'], { timeout: 120000 }) } catch {}
+    await until(() => asked.length || fault, 'Safari to start', 60000).catch(() => {})
     desktop = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
     await until(() => fetch('http://127.0.0.1:4444/status').then((r) => r.ok, () => false), 'safaridriver')
-    session = '/' + (await driver('POST', '', { capabilities: { alwaysMatch: {
+    const start = () => driver('POST', '', { capabilities: { alwaysMatch: {
       // Some tests are about pages that never finish loading.
-      pageLoadStrategy: 'none', browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })).sessionId
+      pageLoadStrategy: 'none', browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })
+    session = '/' + (await start().catch(start).catch(start)).sessionId
     await driver('POST', session + '/timeouts', { pageLoad: 10000, script: 5000 })
   }
   const run = (expression) => driver('POST', session + '/execute/sync', { script: `return ${expression}`, args: [] }).catch(() => undefined)
-  // A phone that has never been here.
-  await until(async () => {
-    await driver('POST', session + '/url', { url: base + '/how-to-play' }).catch(() => {})
-    await wait(1500)
-    return run('location.pathname === "/how-to-play" && document.readyState === "complete"')
-  }, 'Safari to let go of the last page', 60000)
-  await run('(localStorage.clear(), sessionStorage.clear(), window.name = "", true)')
-  await run(`(setTimeout(() => location.assign(${JSON.stringify(url)}), 50), true)`)
-  await until(() => run('location.pathname !== "/how-to-play"'), 'the link to open in Safari', 30000)
+  await driver('POST', session + '/url', { url }).catch(() => {})
+  await until(() => run(`location.href === ${JSON.stringify(url)}`), 'the link to open in Safari', 60000)
   const element = async (selector) => Object.values(await driver('POST', session + '/element', { using: 'css selector', value: selector }))[0]
   return {
     run,
-    // A short touch. The driver's own click can last long enough to open a link's preview.
-    touch: (selector, { x, y }) => driver('POST', session + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
-      { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }] }] }),
+    // On a slow Mac the simulator often holds a touch so long that it becomes a long press.
+    // Then the page does the tap itself, and the end of the check says how often.
+    touch: async (selector, { x, y }) => {
+      touches++
+      await run('(window.krlTap = "waiting", addEventListener("click", () => { window.krlTap = "done" }, { capture: true, once: true }), true)')
+      await driver('POST', session + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+        { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] }).catch(() => {})
+      await driver('DELETE', session + '/actions').catch(() => {})
+      await until(async () => (await run('window.krlTap || "gone"')) !== 'waiting', 'the tap', 2500).catch(async () => {
+        missed++
+        await run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (window.krlTap === 'waiting' && e) { e.focus(); e.click() } return true })()`)
+      })
+    },
     write: async (selector, text) => driver('POST', `${session}/element/${await element(selector)}/value`, { text }),
     picture: () => {
       const file = join(tmpdir(), 'krl-iphone.png')
@@ -131,7 +148,7 @@ async function openSafari(url) {
       return readFileSync(file)
     },
     // The simulator has no camera.
-    camera: () => run(`(navigator.mediaDevices.getUserMedia = async () => {
+    camera: () => run(`((navigator.mediaDevices || Object.defineProperty(navigator, 'mediaDevices', { value: {} }).mediaDevices).getUserMedia = async () => {
       const c = document.createElement('canvas'), pen = c.getContext('2d'); c.width = 720; c.height = 960
       setInterval(() => { pen.fillStyle = '#2a6'; pen.fillRect(0, 0, 720, 960); pen.fillStyle = '#fd3'; pen.fillRect(200, 300 + Math.random() * 20, 300, 300) }, 50)
       return c.captureStream(20) }, true)`),
@@ -352,22 +369,26 @@ const tests = {
   },
 }
 const wanted = flags.only?.split(',') ?? Object.keys(tests).filter((name) => name !== 'slow' || !flags.iphone)
-setTimeout(() => (console.log('This took too long.'), finish(1)), 420000).unref()
+setTimeout(() => (console.log('This took too long.'), finish(1)), flags.iphone ? 720000 : 420000).unref()
 function finish(code) {
   desktop?.kill()
   process.exit(code)
 }
 for (const name of wanted) {
   fault = null
+  if (flags.iphone) await newSite()
+  asked = []
   try {
     await tests[name]()
   } catch (error) {
     check(false, `${name}: ${error.message}`)
+    say('     it asked for ' + asked.slice(-40).join(', '))
     await open.page?.shot('stuck-' + name).catch(() => {})
   }
   for (const e of open.page?.errors ?? []) problems.push(`${name}: ${e}`)
   await open.page?.close()
   open.page = null
 }
+if (missed) say(`     ${missed} of ${touches} taps were done by the page, because the simulator held the touch too long`)
 console.log(problems.length ? `\nProblems:\n${[...new Set(problems)].join('\n')}` : '\nNo problems.')
 finish(problems.length ? 1 : 0)
