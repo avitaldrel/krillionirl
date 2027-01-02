@@ -60,7 +60,9 @@ jobs:
           node-version: 24
       - name: Start an iPhone
         run: |
-          id=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid')
+          # A new Safari 26 covers the page with a tip about its menu, and no tap gets past it.
+          id=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-18")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl list devices available | grep -B30 "$id" | grep -E "^--|$id" | tail -2
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id"
           sudo safaridriver --enable

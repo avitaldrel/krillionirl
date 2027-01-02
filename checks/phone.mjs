@@ -121,13 +121,9 @@ async function openSafari(url) {
   const element = async (selector) => Object.values(await driver('POST', session + '/element', { using: 'css selector', value: selector }))[0]
   return {
     run,
-    touch: async (selector) => driver('POST', `${session}/element/${await element(selector)}/click`, {}),
-    // A new Safari explains itself in a bubble, and the first tap anywhere closes it.
-    settle: async () => {
-      await wait(2500)
-      await driver('POST', `${session}/element/${await element('.logo, h1, main')}/click`, {}).catch(() => {})
-      await wait(1000)
-    },
+    // A short touch. The driver's own click can last long enough to open a link's preview.
+    touch: (selector, { x, y }) => driver('POST', session + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+      { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }] }] }),
     write: async (selector, text) => driver('POST', `${session}/element/${await element(selector)}/value`, { text }),
     picture: () => {
       const file = join(tmpdir(), 'krl-iphone.png')
@@ -187,7 +183,6 @@ async function openChrome(url) {
     picture: async () => flags.desktop ? Buffer.from((await send('Page.captureScreenshot')).data, 'base64')
       : execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 }),
     camera: async () => {},
-    settle: async () => {},
     close: async () => {
       // The next test is a phone that has never been here.
       await send('Page.navigate', { url: 'about:blank' }).catch(() => {})
@@ -243,7 +238,6 @@ async function open(url) {
 }
 async function enter(page, name, ms) {
   await page.see('input[name=name]', ms)
-  await page.settle()
   await page.type('input[name=name]', name)
   await page.shot('name-' + name)
   await page.tap('form .slab')
