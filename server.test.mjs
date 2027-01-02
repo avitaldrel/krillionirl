@@ -873,15 +873,15 @@ test('a photo without a name counts and is never recorded', async (t) => {
   assert.deepEqual(answers.map((x) => x.object), ['mug'])
 })
 
-test('the only photo wins without inventing votes or points', async (t) => {
+test('the only photo wins 100 points without inventing votes', async (t) => {
   const { players: [a, b], move, elapse, answers } = await game(t, 3)
   await move(a, 'start')
   await move(b, 'submit', { photo, object: 'astrolabe' })
   elapse(79)
   const result = await move(a, 'state')
   assert.equal(result.phase, 'results')
-  assert.deepEqual(result.entries.map((e) => [e.playerId, e.winner, e.votes, e.points]), [[b.me, true, null, 0]])
-  assert.deepEqual(result.players.map((p) => p.score), [0, 0, 0])
+  assert.deepEqual(result.entries.map((e) => [e.playerId, e.winner, e.votes, e.points]), [[b.me, true, null, 100]])
+  assert.deepEqual(result.players.map((p) => p.score), [0, 100, 0])
   assert.deepEqual(answers.map((x) => x.object), ['astrolabe'])
 })
 
@@ -1136,8 +1136,9 @@ test('legacy one-round room may retain its setting or move to the new choices', 
   await move(host, 'options', { rounds: 1 }, 400)
 })
 
-// Two of `count` players tie, and only one of them sends a photo in sudden death.
-async function onePhotoFinal(t, count = 4) {
+// Two of `count` players tie. Nobody votes in sudden death, so the rarer object wins,
+// which is worth no points.
+async function rarerFinal(t, count = 4) {
   const g = await game(t, count)
   const { players, move, elapse } = g
   const [a, b] = players
@@ -1146,9 +1147,11 @@ async function onePhotoFinal(t, count = 4) {
   await move(a, 'vote', { target: (await move(a, 'state')).entries.find((e) => e.object === 'zzq 1').id })
   await move(b, 'vote', { target: (await move(b, 'state')).entries.find((e) => e.object === 'zzq 0').id })
   for (let i = 0; i < 2 && (await move(a, 'state')).phase === 'vote'; i++) elapse(61)
+  for (const p of players) await move(p, 'state')
   assert.deepEqual((await move(a, 'next')).tied, [a.me, b.me])
-  await move(b, 'submit', { photo })
-  elapse(66)
+  await move(a, 'submit', { photo, object: 'mug' })
+  assert.equal((await move(b, 'submit', { photo, object: 'astrolabe' })).phase, 'vote')
+  elapse(46)
   const result = await move(a, 'state')
   assert.equal(result.phase, 'results')
   assert.deepEqual(result.entries.filter((e) => e.winner).map((e) => e.playerId), [b.me])
@@ -1156,7 +1159,7 @@ async function onePhotoFinal(t, count = 4) {
 }
 
 test('the winner of sudden death is first, over a rival with as many points', async (t) => {
-  const { players: [a, b, c, d], move } = await onePhotoFinal(t)
+  const { players: [a, b, c, d], move } = await rarerFinal(t)
   const end = await move(a, 'next')
   assert.deepEqual(end.champions, [b.me])
   assert.equal(end.players.find((p) => p.id === a.me).score, end.players.find((p) => p.id === b.me).score)
@@ -1169,7 +1172,7 @@ test('the winner of sudden death is first, over a rival with as many points', as
 })
 
 test('a game always has a champion when the winner of sudden death leaves first', async (t) => {
-  const { players: [a, b], move } = await onePhotoFinal(t)
+  const { players: [a, b], move } = await rarerFinal(t)
   await move(b, 'leave')
   assert.deepEqual((await move(a, 'next')).champions, [a.me])
 })
@@ -1180,9 +1183,13 @@ test('a winner without any points is still shown, and nobody wins when nobody di
     await move(a, 'start')
     elapse(90)
     assert.equal((await move(a, 'next')).tiebreak, true)
-    if (sends) await move(b, 'submit', { photo })
-    elapse(90)
-    await move(a, 'state')
+    if (sends) {
+      await move(a, 'submit', { photo, object: 'mug' })
+      await move(b, 'submit', { photo, object: 'astrolabe' })
+    }
+    // Two rivals could only vote for each other, so there is no vote.
+    elapse(67)
+    assert.equal((await move(a, 'state')).phase, 'results')
     const end = await move(a, 'next')
     assert.equal(end.phase, 'end')
     assert.deepEqual(end.champions, sends ? [b.me] : [])

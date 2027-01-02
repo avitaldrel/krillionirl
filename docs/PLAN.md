@@ -135,7 +135,7 @@ All of today's fields except `entries[].photo`, plus or changed:
 
 - `version`: whole number that grows with every change
 - `phase`: `lobby | hunt | vote | results | end`
-- `points` and `score`: 100 per actual vote, including revotes. Rarity and only-photo wins add no points
+- `points` and `score`: 100 per actual vote, including revotes. The only photo of a round gets 100 without a vote. Winning by rarity adds nothing
 - `tiebreak`: true in `vote` when this is a revote between tied photos, or in `hunt` when this is the sudden-death round
 - `canVote`, `canHunt`: false for tied players in a revote, and for everyone not tied in sudden death
 - `host`: id of the current host. `players[].away`: boolean

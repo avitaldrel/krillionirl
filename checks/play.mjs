@@ -176,7 +176,7 @@ try {
   await ann.click('[data-do=start]')
   await Promise.all(rest.map((p) => p.waitForSelector('.tutorial .steps')))
   const introSteps = await Promise.all(rest.map((p) => p.locator('.tutorial .steps li span').allTextContents()))
-  check(introSteps.every(steps => steps.length === 3 && steps[2] === 'Everyone votes'), 'every phone has three readable tutorial directions ending in voting')
+  check(introSteps.every(steps => steps.length === 3 && steps[2] === 'Vote for the most niche one'), 'every phone has three readable tutorial directions ending in voting')
   await Promise.all(rest.map((p) => p.waitForSelector('[data-do=camera]', { timeout: 20000 })))
   await shot(ben, '2-hunt')
   const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase()

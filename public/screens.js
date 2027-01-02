@@ -90,7 +90,7 @@ const nameField = (name) =>
 const floors = [
   ['prompt', 'Everyone gets the same prompt'],
   ['photo', 'Photograph something that fits. You have 90 seconds'],
-  ['vote', 'Everyone votes'],
+  ['vote', 'Vote for the most niche one'],
 ]
 const how = `<div class="floors">${floors
   .map(([show, text], i) => `<section><h2 class="big"><b>${i + 1}</b><span>${text}</span></h2><div class="view"><canvas class="scene" data-show="${show}" aria-hidden="true"></canvas></div></section>`)
@@ -256,7 +256,7 @@ const seek = (s, title, cls = '') => `<section class="screen seek ${cls}"><heade
 // public/start, and --t in style.css has to stay equal to rulesSeconds in rules.mjs.
 export const demo = ['cactus', 'skate', 'teddy', 'toilet'].map((name) => `/start/${name}.jpg`)
 const lesson = (late) => `<section class="screen start tutorial" style="--late:${-late.toFixed(2)}s"><ol class="steps">
-  <li class="big"><b>1</b><span>Everyone gets the same prompt</span></li><li class="big"><b>2</b><span>Photograph something that fits</span></li><li class="big"><b>3</b><span>Everyone votes</span></li></ol>
+  <li class="big"><b>1</b><span>Everyone gets the same prompt</span></li><li class="big"><b>2</b><span>Photograph something that fits</span></li><li class="big"><b>3</b><span>Vote for the most niche one</span></li></ol>
   <div class="show" aria-hidden="true"><div class="stand"><i class="cat"></i><div class="phone">${demo
     .map((src, i) => `<figure class="${['shot', 'best', 'c', 'd'][i]}"><img src="${src}" alt=""><figcaption>${i ? 'Vote' : 'Yours'}</figcaption></figure>`)
     .join('')}<i class="aim"></i><i class="press"></i><i class="white"></i><i class="hand"></i></div></div></div></section>`

@@ -429,9 +429,9 @@ function advancePhase(room, now, answers) {
       const done = new Set(entries.map((e) => e.playerId))
       if (hunting.some((p) => !done.has(p.id))) return
     }
-    // The only photo has nothing to be voted against.
+    // The only photo has nothing to be voted against, and is worth one vote.
     if (entries.length < 2) {
-      for (const e of entries) e.points = 0
+      for (const e of entries) e.points = 100
       return finish(room, now, answers, entries)
     }
     shuffle(entries)

@@ -98,7 +98,7 @@ export const guides = [
     slug: 'krillion-scoring',
     title: 'Krillion IRL scoring | Votes, points and ties',
     heading: 'How does scoring work in Krillion IRL?',
-    answer: 'Each vote in Krillion IRL earns 100 points, including a revote. If only one photo comes in, it wins the round with zero points. The player with the most points at the end wins.',
+    answer: 'Each vote in Krillion IRL earns 100 points, including a revote. If only one photo comes in, it wins the round and earns 100 points. The player with the most points at the end wins.',
     sections: [
       ['votes', 'Can I vote for my own photo in Krillion IRL?',
         'No. In Krillion IRL, you vote for another player’s find. If three friends vote for yours, you earn 300 points that carry over to the next round.'],
