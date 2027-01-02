@@ -30,14 +30,28 @@ let checked = false
 function check() {
   if (checked) return
   checked = true
-  if (document.readyState !== 'loading' && !document.querySelector('.boot')) return void (name = '')
+  again(tries)
+}
+const loaded = () => document.readyState !== 'loading' && !document.querySelector('.boot')
+// Without a connection, reloading would trade this page for the browser's own error, and
+// Safari never leaves that by itself. So leave only once the page can be had again. An
+// answer that hangs is fine: then this page stays up while the next one is on its way.
+const reachable = () => new Promise((yes, no) => {
+  setTimeout(yes, 5000)
+  fetch(location.href, { cache: 'no-store' }).then((r) => (r.ok ? yes() : no()), no)
+})
+function again(tries) {
+  if (loaded()) return void (name = '')
   // net.js counts this once the game loads. Without an invitation nobody was kept
   // out of a room, so that must not count as somebody who could not join.
   const note = invited ? remember() : null
   const box = document.querySelector('.boot')
   if (tries >= 6 && box) return giveUp(box, note)
   name = 'boot' + Math.min(6, tries + 1)
-  location.reload()
+  reachable().then(
+    // It may have loaded after all in the meantime.
+    () => (loaded() ? (name = '') : location.reload()),
+    () => setTimeout(() => again(tries + 1), 1500 * (tries + 1)))
 }
 
 const query = new URLSearchParams(location.search)
@@ -62,7 +76,7 @@ function giveUp(box, id) {
   box.textContent = ''
   box.append('The game didn’t download. Check your signal, then ', link('try again', location.href), '.')
   if (invited) box.append(' Or ', link('start from the home page', '/'), ' and type the room code, ' + invited.replace(/\W/g, '').slice(0, 5) + '.')
-  addEventListener('online', () => location.reload())
+  addEventListener('online', () => reachable().then(() => location.reload(), () => {}))
   // The game may never load here, and then nothing else would tell /health.
   const test = query.has('test') || location.hostname === 'test.krillionirl.com' ||
     (navigator.webdriver && location.hostname === 'krillionirl.com')

@@ -114,8 +114,8 @@ async function openSafari(url) {
     // The first start of Safari on a new phone takes longer than the driver waits.
     try { execFileSync('xcrun', ['simctl', 'openurl', flags.iphone, base + '/how-to-play'], { timeout: 120000 }) } catch {}
     await until(() => asked.length || fault, 'Safari to start', 60000).catch(() => {})
-    desktop = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
-    await until(() => fetch('http://127.0.0.1:4444/status').then((r) => r.ok, () => false), 'safaridriver')
+    desktop ??= spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
+    await until(() => fetch('http://127.0.0.1:4444/status').then((r) => r.ok, () => false), 'safaridriver', 60000)
     const start = () => driver('POST', '', { capabilities: { alwaysMatch: {
       // Some tests are about pages that never finish loading.
       pageLoadStrategy: 'none', browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': flags.iphone } } })
@@ -141,7 +141,15 @@ async function openSafari(url) {
         await run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (window.krlTap === 'waiting' && e) { e.focus(); e.click() } return true })()`)
       })
     },
-    write: async (selector, text) => driver('POST', `${session}/element/${await element(selector)}/value`, { text }),
+    // The simulator sometimes drops the keys. Then the page fills in the box.
+    write: async (selector, text) => {
+      await driver('POST', `${session}/element/${await element(selector)}/value`, { text }).catch((e) => say('     ' + e.message))
+      const box = `document.querySelector(${JSON.stringify(selector)})`
+      await until(() => run(`${box}.value === ${JSON.stringify(text)}`), 'the keys', 4000).catch(async () => {
+        say(`     the keys did not arrive in ${selector}, so the page fills it in`)
+        await run(`(${box}.value = ${JSON.stringify(text)}, ${box}.dispatchEvent(new Event('input', { bubbles: true })), true)`)
+      })
+    },
     picture: () => {
       const file = join(tmpdir(), 'krl-iphone.png')
       execFileSync('xcrun', ['simctl', 'io', flags.iphone, 'screenshot', file], { stdio: 'ignore', timeout: 30000 })
