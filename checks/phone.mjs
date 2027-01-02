@@ -38,8 +38,12 @@ server.on('request', (req, res) => {
   if (/\.js|^\/(\?|$|how-)/.test(req.url)) asked.push(req.url.split('?')[0] + (what ? ' ' + what : ''))
   if (what === 'lost') return res.writeHead(503).end()
   if (what === 'hangs') return
+  if (what === 'offline') return req.socket.destroy()
   answer(req, res)
 })
+// Taking a screenshot stops this program for seconds, and then its own requests would
+// find a connection that has just been closed.
+server.keepAliveTimeout = 120000
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const port = server.address().port
@@ -47,6 +51,7 @@ let base = `http://localhost:${port}`
 // Safari has no way to forget a site, but to a phone another port is another site.
 async function newSite() {
   const door = http.createServer((req, res) => server.emit('request', req, res)).listen(0, '127.0.0.1')
+  door.keepAliveTimeout = 120000
   await once(door, 'listening')
   base = `http://localhost:${door.address().port}`
 }
@@ -85,6 +90,8 @@ if (flags.desktop) {
   shell('am', 'set-debug-app', '--persistent', 'com.android.chrome')
   for (const name of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS'])
     try { shell('pm', 'grant', 'com.android.chrome', 'android.permission.' + name) } catch {}
+  // "Pixel Launcher isn't responding" would lie on top of the page.
+  shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
   // An emulator thinks it has a real keyboard, and hides the one on the screen.
   shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
   shell('am', 'force-stop', 'com.android.chrome')
@@ -109,6 +116,8 @@ async function driver(method, path, body) {
   return value
 }
 let touches = 0, missed = 0
+// Whether the page noticed a tap. A page that is gone noticed it too.
+const landed = (run) => until(async () => (await run('window.krlTap || "gone"')) !== 'waiting', 'the tap', 2500)
 async function openSafari(url) {
   if (!session) {
     // The first start of Safari on a new phone takes longer than the driver waits.
@@ -132,11 +141,10 @@ async function openSafari(url) {
     // Then the page does the tap itself, and the end of the check says how often.
     touch: async (selector, { x, y }) => {
       touches++
-      await run('(window.krlTap = "waiting", addEventListener("click", () => { window.krlTap = "done" }, { capture: true, once: true }), true)')
       await driver('POST', session + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
         { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] }).catch(() => {})
       await driver('DELETE', session + '/actions').catch(() => {})
-      await until(async () => (await run('window.krlTap || "gone"')) !== 'waiting', 'the tap', 2500).catch(async () => {
+      await landed(run).catch(async () => {
         missed++
         await run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (window.krlTap === 'waiting' && e) { e.focus(); e.click() } return true })()`)
       })
@@ -225,22 +233,32 @@ async function open(url) {
   const { run } = phone
   const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(), v = window.visualViewport || { offsetTop: 0, height: innerHeight }; return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2, height: r.height, top: v.offsetTop, end: v.offsetTop + v.height } : null })()`)
   const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
+  async function tapOnce(selector) {
+    // Screens slide in, and a keyboard that opens for the first time takes seconds. So
+    // wait until it stays put, and where a person can see it: not below the screen or the keys.
+    let at, last
+    await until(async () => {
+      await wait(400)
+      last = at
+      at = await shows(selector)
+      return at && last && at.y === last.y && at.y > at.top && at.y < at.end - 8
+    }, selector + ' to be where a person can tap it', 10000)
+    await run(`(window.krlTap = 'waiting', addEventListener('click', (e) => { if (e.target.closest(${JSON.stringify(selector)})) window.krlTap = 'done' }, true), true)`)
+    await phone.touch(selector, at)
+    return at
+  }
   const page = open.page = {
     ...phone, shows, text,
     see: async (selector, ms) => until(() => shows(selector), selector, ms).catch(async (e) => { throw Error(`${e.message}. The phone shows: "${String(await text()).slice(0, 160)}"`) }),
     async tap(selector) {
       await page.see(selector)
-      // Screens slide in, and a keyboard that opens for the first time takes seconds. So
-      // wait until it stays put, and where a person can see it: not below the screen or the keys.
-      let at, last
-      await until(async () => {
-        await wait(400)
-        last = at
-        at = await shows(selector)
-        return at && last && at.y === last.y && at.y > at.top && at.y < at.end - 8
-      }, selector + ' to be where a person can tap it', 10000)
-      await phone.touch(selector, at)
-      return at
+      for (let i = 1; ; i++) {
+        const at = await tapOnce(selector)
+        if (await landed(run).then(() => true, () => false)) return at
+        // Chrome's "Back online" bar can push the button away from under the finger.
+        say(`     a tap on ${selector} at ${Math.round(at.y)} missed`)
+        if (i === 3) throw Error(`${selector} does not take a tap`)
+      }
     },
     async type(selector, value) {
       const focused = () => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)
@@ -358,7 +376,9 @@ const tests = {
   // The game can't be downloaded at all, for as long as it takes to give up.
   async dead() {
     const r = await room()
-    fault = (url) => url.startsWith('/app.js') && 'lost'
+    // For a while there is no connection at all. A page that reloads then would be gone.
+    let first
+    fault = (url) => url.startsWith('/?') && Date.now() - (first ??= Date.now()) > 1000 && Date.now() - first < 10000 ? 'offline' : url.startsWith('/app.js') && 'lost'
     const failed = async () => Number(/Didn’t download<\/span> <b>(\d+)</.exec(await health())?.[1] ?? 0)
     const before = await failed()
     const page = await open(`${base}/?join=${r.code}`)
