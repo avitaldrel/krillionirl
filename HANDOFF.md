@@ -18,7 +18,7 @@ Read [the plan](docs/PLAN.md) first. It holds the goals, decisions and contract.
 
 ## To release
 
-Pushing to `main` releases it. Cloudflare (Workers Builds, connected to this repo only) runs the server tests, then deploys. A failed test stops it. Other branches never go live. Push yours and GitHub runs every test and a four-phone game on it (`.github/workflows/branch.yml`), so there is no need to run them all here.
+Pushing to `main` releases it. Cloudflare (Workers Builds, connected to this repo only) runs the server tests, then deploys. A failed test stops it. Other branches never go live. Push yours and GitHub runs every test and a four-phone game on it (`.github/workflows/branch.yml`), and plays in Chrome on emulated Android 11, 13 and 15 (`.github/workflows/android.yml`, `checks/android.mjs`; its screenshots are attached to the run), so there is no need to run them all here.
 
 1. Wait for GitHub's run on your branch to pass. If joining changed, also run `node checks/join.mjs --target worker`. For bigger changes, update the test copy and run `checks/site.mjs` and `checks/play.mjs` on it. There, play.mjs says a host on a short phone can't see every button, only because that address is long enough to wrap.
 2. When nobody is playing (`/health` shows rooms opened), merge the branch into `main` and push. A new file in `worker/migrations` has to be applied first, from `worker/`: `npx wrangler d1 migrations apply krillionirl-answers --remote`.
@@ -36,4 +36,4 @@ To undo a release: Cloudflare, Workers, krillionirl, Deployments, roll back. The
 
 ## Not verified
 
-Real iPhones and Androids, the camera and sound on them, in-app browsers, 200 phones on one venue's Wi-Fi, and whether the prompts are funny.
+Real iPhones and Android phones in hand (Android is only tested in emulators), the camera and sound on them, in-app browsers, 200 phones on one venue's Wi-Fi, and whether the prompts are funny.

@@ -75,6 +75,8 @@ if (flags.desktop) {
   shell('am', 'set-debug-app', '--persistent', 'com.android.chrome')
   for (const name of ['CAMERA', 'RECORD_AUDIO', 'POST_NOTIFICATIONS'])
     try { shell('pm', 'grant', 'com.android.chrome', 'android.permission.' + name) } catch {}
+  // An emulator thinks it has a real keyboard, and hides the one on the screen.
+  shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
   shell('am', 'force-stop', 'com.android.chrome')
   adb('reverse', `tcp:${port}`, `tcp:${port}`)
   adb('forward', `tcp:${debug}`, 'localabstract:chrome_devtools_remote')
@@ -122,19 +124,21 @@ async function open(url) {
   }
   const shows = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`)
   const text = () => run('document.body ? document.body.innerText.replace(/\\s+/g, " ") : ""')
-  const page = {
+  const page = open.page = {
     send, run, shows, text, errors,
     see: async (selector, ms) => until(() => shows(selector), selector, ms).catch(async (e) => { throw Error(`${e.message}. The phone shows: "${String(await text()).slice(0, 160)}"`) }),
     async tap(selector) {
-      await page.see(selector)
-      await wait(400) // Screens slide in, and the game ignores a tap that comes too soon.
-      const at = await shows(selector)
+      let at = await page.see(selector)
+      // Screens slide in, a keyboard makes them smaller, and the game ignores a tap that comes too soon.
+      for (let last; !last || last.y !== at.y; await wait(400)) [last, at] = [at, (await shows(selector)) ?? at]
+      // A person can't tap what is off the screen.
+      if (!(await run(`${at.y} < (window.visualViewport ? visualViewport.height : innerHeight) - 8`))) throw Error(`${selector} is off the screen`)
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     },
     async type(selector, value) {
       await page.tap(selector)
-      await until(() => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), 'the keyboard to open')
+      await until(() => run(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), selector + ' to take a tap')
       await send('Input.insertText', { text: value })
     },
     // What is on the glass, Chrome's own bars and keyboard too.
@@ -178,9 +182,13 @@ const tests = {
     await page.tap('[data-cam=shutter]')
     await until(async () => (await r.host('state')).players.find((p) => p.name === 'Droid').avatar?.startsWith('/p/'), 'the selfie to arrive', 20000)
     check(true, 'the live camera opens and the selfie arrives')
+    await until(async () => !(await page.shows('#krl-camera')), 'the camera to close')
+    await wait(600)
     await page.shot('lobby')
     await r.host('start')
     await page.see('[data-do=camera]', 30000)
+    await until(async () => !(await page.shows('.tutorial')), 'the how-to-play to end', 30000)
+    await wait(1000)
     await page.shot('prompt')
     await page.tap('[data-do=camera]')
     await page.see('#krl-camera[data-stage=live]', 20000)
@@ -207,7 +215,6 @@ const tests = {
     await page.see('.reveal[data-step="2"]', 20000)
     await page.shot('results')
     check(/Droid/.test(await page.text()), 'the phone votes and sees the results')
-    return page
   },
   // One file fails once, and nobody knows to refresh.
   async lost() {
@@ -217,7 +224,6 @@ const tests = {
     const page = await open(`${base}/?join=${r.code}`)
     await enter(page, 'Lost', 20000)
     check(n > 1, 'a phone that lost a file fetches it again and gets in')
-    return page
   },
   // Neither arrives nor fails.
   async hangs() {
@@ -227,7 +233,6 @@ const tests = {
     const page = await open(`${base}/?join=${r.code}`)
     await enter(page, 'Hung', 35000)
     check(n > 1, 'a phone with a file that never arrives starts over by itself and gets in')
-    return page
   },
   async slow() {
     const r = await room()
@@ -241,26 +246,26 @@ const tests = {
     await page.see('input[name=name]', 60000)
     check(true, `on a very slow connection the name box is there after ${Math.round((Date.now() - at) / 1000)} s`)
     await enter(page, 'Slow')
-    return page
   },
   // The game can't be downloaded at all, for as long as it takes to give up.
   async dead() {
     const r = await room()
     fault = (url) => url.startsWith('/app.js') && 'lost'
+    const failed = async () => Number(/Didn’t download<\/span> <b>(\d+)</.exec(await health())?.[1] ?? 0)
+    const before = await failed()
     const page = await open(`${base}/?join=${r.code}`)
     await until(async () => /didn’t download/.test(await page.text()), 'the phone to say what is wrong', 70000)
     await page.shot('no-download')
     check((await page.text()).includes(r.code) && (await page.run('location.search')) === `?join=${r.code}`, 'a phone that can’t download the game says so and keeps the invitation')
-    await until(async () => /Didn’t download<\/span> <b>1</.test(await health()), 'the failure to be counted').then(
+    await until(async () => (await failed()) === before + 1, 'the failure to be counted').then(
       async () => check(/<span>Android/.test(await health()), 'that failure is counted, though the game never loaded'),
       (e) => check(false, e.message))
     fault = null
     await page.tap('.boot a')
     await enter(page, 'Back', 20000)
-    await until(async () => !/Didn’t download/.test(await health()), 'the count to change').then(
+    await until(async () => (await failed()) === before, 'the count to change').then(
       () => check(true, 'after Try again they get in, and count as one person who got in'),
       (e) => check(false, e.message))
-    return page
   },
 }
 const wanted = flags.only?.split(',') ?? Object.keys(tests)
@@ -272,14 +277,15 @@ function finish(code) {
 for (const name of wanted) {
   fault = null
   try {
-    const page = await tests[name]()
-    for (const e of page.errors) problems.push(`${name}: ${e}`)
-    await page.close()
+    await tests[name]()
   } catch (error) {
     check(false, `${name}: ${error.message}`)
     if (flags.shots && !flags.desktop)
       try { writeFileSync(join(flags.shots, `stuck-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30000 })) } catch {}
   }
+  for (const e of open.page?.errors ?? []) problems.push(`${name}: ${e}`)
+  await open.page?.close()
+  open.page = null
 }
 console.log(problems.length ? `\nProblems:\n${[...new Set(problems)].join('\n')}` : '\nNo problems.')
 finish(problems.length ? 1 : 0)
